@@ -1,0 +1,153 @@
+from typing import Optional, List, Dict, Any, Union
+from datetime import datetime
+from enum import Enum
+from uuid import UUID
+from pydantic import BaseModel, Field
+
+class DeliberationStatus(str, Enum):
+    DRAFT = "draft"
+    ACTIVE = "active"
+    PAUSED = "paused"
+    COMPLETED = "completed"
+
+class ModuleType(str, Enum):
+    TEXT = "text"
+    LIKERT = "likert"
+    SELECT = "select"
+    DISTRIBUTION = "distribution"
+    VOTE = "vote"
+    PLAINTEXT = "plaintext"
+    AI_CHATBOT = "ai_chatbot"
+
+class ModuleBase(BaseModel):
+    id: str
+    type: ModuleType
+    title: str
+    description: Optional[str] = None
+    required: bool = False
+    pageIndex: int = 0
+
+class TextModule(ModuleBase):
+    type: ModuleType = ModuleType.TEXT
+    minLength: Optional[int] = None
+    maxLength: Optional[int] = None
+    placeholder: Optional[str] = None
+
+class LikertModule(ModuleBase):
+    type: ModuleType = ModuleType.LIKERT
+    minLabel: str
+    maxLabel: str
+    steps: int = 5
+
+class SelectModule(ModuleBase):
+    type: ModuleType = ModuleType.SELECT
+    options: List[str]
+    multiple: bool = False
+    maxSelections: Optional[int] = None
+
+class DistributionModule(ModuleBase):
+    type: ModuleType = ModuleType.DISTRIBUTION
+    options: List[str]
+    totalPoints: int = 100
+
+class VoteModule(ModuleBase):
+    type: ModuleType = ModuleType.VOTE
+    upvoteEnabled: bool = True
+    downvoteEnabled: bool = True
+    neutralEnabled: bool = True
+
+class PlainTextModule(ModuleBase):
+    type: ModuleType = ModuleType.PLAINTEXT
+    content: str
+
+class AIChatbotModule(ModuleBase):
+    type: ModuleType = ModuleType.AI_CHATBOT
+    maxRounds: int = 5
+    modelType: str = "gpt-3.5-turbo"
+    systemPrompt: str = "You are a helpful assistant."
+    apiKeyField: Optional[str] = None  # This will store a reference to the API key, not the actual key
+
+Module = Union[TextModule, LikertModule, SelectModule, DistributionModule, VoteModule, PlainTextModule, AIChatbotModule]
+
+class DeliberationConfig(BaseModel):
+    modules: List[Module] = Field(default_factory=list)
+    totalPages: int = 1
+
+class DeliberationBase(BaseModel):
+    title: str
+    description: str
+    config: DeliberationConfig = Field(default_factory=DeliberationConfig)
+
+class DeliberationCreate(DeliberationBase):
+    modules: Optional[List[Union[Module, Dict[str, Any]]]] = None
+    totalPages: Optional[int] = None
+
+    def model_dump(self):
+        data = super().model_dump()
+        if self.modules is not None and self.totalPages is not None:
+            # Convert modules to dictionaries to ensure they're JSON serializable
+            serialized_modules = []
+            for module in self.modules:
+                try:
+                    # Convert each module to dict if it's a Pydantic model
+                    if hasattr(module, "model_dump"):
+                        serialized_modules.append(module.model_dump())
+                    else:
+                        # If it's already a dict, use it as is but ensure type is a string
+                        module_dict = dict(module)
+                        # Convert type to enum if it's a string
+                        if isinstance(module_dict.get("type"), str):
+                            try:
+                                # Ensure case-insensitive matching for type
+                                type_value = module_dict["type"].lower()
+                                if type_value in [t.value for t in ModuleType]:
+                                    module_dict["type"] = ModuleType(type_value)
+                            except ValueError:
+                                # If the type string is not a valid enum value, keep it as is
+                                pass
+                        serialized_modules.append(module_dict)
+                except Exception as e:
+                    # Log the error and continue with the next module
+                    print(f"Error serializing module: {e}")
+                    continue
+            
+            data["config"] = {"modules": serialized_modules, "totalPages": self.totalPages}
+            # Remove the extra fields that were just for convenience
+            data.pop("modules", None)
+            data.pop("totalPages", None)
+        return data
+
+class DeliberationUpdate(BaseModel):
+    title: Optional[str] = None
+    description: Optional[str] = None
+    config: Optional[DeliberationConfig] = None
+    status: Optional[DeliberationStatus] = None
+
+class DeliberationInDBBase(DeliberationBase):
+    id: UUID
+    creator_id: int
+    created_at: datetime
+    updated_at: datetime
+    status: DeliberationStatus = DeliberationStatus.DRAFT
+    participant_count: int = 0
+    response_count: int = 0
+
+    class Config:
+        from_attributes = True
+
+class Deliberation(DeliberationInDBBase):
+    pass
+
+class DeliberationInDB(DeliberationInDBBase):
+    pass
+
+# Public schema for non-authenticated users
+class DeliberationPublic(BaseModel):
+    id: UUID
+    title: str
+    description: str
+    config: DeliberationConfig
+    status: DeliberationStatus
+
+    class Config:
+        from_attributes = True 

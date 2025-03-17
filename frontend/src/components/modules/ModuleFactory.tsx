@@ -1,0 +1,135 @@
+import React from 'react';
+import { Module, ModuleBase } from '../../types/modules';
+import TextModule from './TextModule';
+import LikertModule from './LikertModule';
+import SelectModule from './SelectModule';
+import DistributionModule from './DistributionModule';
+import VoteModule from './VoteModule';
+import PlainTextModule from './PlainTextModule';
+import AIChatbotModule from './AIChatbotModule';
+
+interface ModuleFactoryProps {
+  module: Module;
+  onDelete: (id: string) => void;
+  onUpdateId?: (oldId: string, newId: string) => boolean;
+  onUpdateModule?: (updatedModule: ModuleBase) => void;
+  isEditing?: boolean;
+  isDragging?: boolean;
+  value?: any;
+  onChange?: (value: any) => void;
+  comments?: any[];
+  onVote?: (commentId: string, voteType: 'up' | 'down' | 'neutral') => void;
+  moduleValues?: Record<string, any>;
+  moduleReferences?: Record<string, any>;
+  existingModuleIds?: string[];
+  existingModules?: Module[];
+  showDebug?: boolean;
+}
+
+const ModuleFactory: React.FC<ModuleFactoryProps> = ({
+  module,
+  onDelete,
+  onUpdateId,
+  onUpdateModule,
+  isEditing,
+  isDragging = false,
+  value,
+  onChange,
+  comments,
+  onVote,
+  moduleValues = {},
+  moduleReferences = {},
+  existingModuleIds = [],
+  existingModules = [],
+  showDebug = false
+}) => {
+  // Common props for all module types
+  const baseProps = {
+    onDelete,
+    onUpdateId,
+    onUpdateModule,
+    isEditing,
+    isDragging,
+    moduleValues: moduleReferences || moduleValues,
+    existingModuleIds,
+    existingModules,
+    showDebug
+  };
+
+  switch (module.type) {
+    case 'text':
+      return (
+        <TextModule
+          module={module}
+          {...baseProps}
+          value={value}
+          onChange={onChange}
+        />
+      );
+    
+    case 'likert':
+      return (
+        <LikertModule
+          module={module}
+          {...baseProps}
+          value={value}
+          onChange={onChange}
+        />
+      );
+    
+    case 'select':
+      return (
+        <SelectModule
+          module={module}
+          {...baseProps}
+          value={value}
+          onChange={onChange}
+        />
+      );
+    
+    case 'distribution':
+      return (
+        <DistributionModule
+          module={module}
+          {...baseProps}
+          value={value}
+          onChange={onChange}
+        />
+      );
+    
+    case 'vote':
+      return (
+        <VoteModule
+          module={module}
+          {...baseProps}
+          comments={comments}
+          onVote={onVote}
+        />
+      );
+    
+    case 'plaintext':
+      return (
+        <PlainTextModule
+          module={module}
+          {...baseProps}
+          showDebug={showDebug}
+        />
+      );
+    
+    case 'ai_chatbot':
+      return (
+        <AIChatbotModule
+          module={module}
+          {...baseProps}
+          value={value}
+          onChange={onChange}
+          moduleValues={moduleValues}
+        />
+      );
+    
+    default:
+      return null;
+  }
+};
+
+export default ModuleFactory; 

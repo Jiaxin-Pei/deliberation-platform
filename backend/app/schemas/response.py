@@ -1,0 +1,33 @@
+from typing import Optional, Dict, Any
+from datetime import datetime
+from uuid import UUID
+from pydantic import BaseModel, Field
+
+class ResponseBase(BaseModel):
+    deliberation_id: UUID
+    session_id: str
+    vote: str
+    opinion_text: Optional[str] = None
+    response_metadata: Dict[str, Any] = Field(default_factory=dict)
+
+class ResponseCreate(ResponseBase):
+    pass
+
+class ResponseUpdate(BaseModel):
+    vote: Optional[str] = None
+    opinion_text: Optional[str] = None
+    response_metadata: Optional[Dict[str, Any]] = None
+
+class ResponseInDBBase(ResponseBase):
+    id: int
+    created_at: datetime
+    updated_at: datetime
+
+    class Config:
+        from_attributes = True
+
+class Response(ResponseInDBBase):
+    pass
+
+class ResponseInDB(ResponseInDBBase):
+    pass 

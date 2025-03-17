@@ -1,0 +1,142 @@
+from typing import List, Optional, Dict, Any
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.orm import Session
+from uuid import UUID
+from ...core.deps import get_db, get_current_user, get_session_id
+from ...crud import response as response_crud, deliberation as deliberation_crud, participant as participant_crud
+from ...schemas.response import Response, ResponseCreate, ResponseUpdate
+from ...schemas.deliberation import DeliberationStatus
+from ...models.user import User
+
+router = APIRouter()
+
+@router.get("/deliberation/{deliberation_id}", response_model=List[Response])
+def list_responses(
+    deliberation_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=100)
+):
+    """List all responses for a deliberation."""
+    deliberation = deliberation_crud.get_deliberation(db=db, deliberation_id=deliberation_id)
+    if not deliberation:
+        raise HTTPException(status_code=404, detail="Deliberation not found")
+    if deliberation.creator_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Not enough permissions")
+    return response_crud.get_responses(
+        db=db,
+        deliberation_id=deliberation_id,
+        skip=skip,
+        limit=limit
+    )
+
+@router.post("/deliberation/{deliberation_id}", response_model=Response)
+def create_response(
+    deliberation_id: UUID,
+    response: ResponseCreate,
+    db: Session = Depends(get_db),
+    session_id: str = Depends(get_session_id)
+):
+    """Create a new anonymous response for a deliberation."""
+    deliberation = deliberation_crud.get_deliberation(db=db, deliberation_id=deliberation_id)
+    if not deliberation:
+        raise HTTPException(status_code=404, detail="Deliberation not found")
+    if deliberation.status != DeliberationStatus.ACTIVE:
+        raise HTTPException(status_code=400, detail="Deliberation is not active")
+    
+    # Check if session has already responded
+    existing_response = response_crud.get_response_by_session(
+        db=db,
+        deliberation_id=deliberation_id,
+        session_id=session_id
+    )
+    if existing_response:
+        raise HTTPException(status_code=400, detail="You have already submitted a response")
+    
+    # Create response with all required fields
+    response_data = ResponseCreate(
+        deliberation_id=deliberation_id,
+        session_id=session_id,
+        vote=response.vote,
+        opinion_text=response.opinion_text,
+        response_metadata=response.metadata if hasattr(response, "metadata") else response.response_metadata
+    )
+    
+    return response_crud.create_response(
+        db=db,
+        response=response_data
+    )
+
+@router.get("/{response_id}", response_model=Response)
+def get_response(
+    response_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Get a specific response by ID."""
+    response = response_crud.get_response(db=db, response_id=response_id)
+    if not response:
+        raise HTTPException(status_code=404, detail="Response not found")
+    deliberation = deliberation_crud.get_deliberation(db=db, deliberation_id=response.deliberation_id)
+    if deliberation.creator_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Not enough permissions")
+    return response
+
+@router.put("/{response_id}", response_model=Response)
+def update_response(
+    response_id: int,
+    response_update: ResponseUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Update a response."""
+    response = response_crud.get_response(db=db, response_id=response_id)
+    if not response:
+        raise HTTPException(status_code=404, detail="Response not found")
+    deliberation = deliberation_crud.get_deliberation(db=db, deliberation_id=response.deliberation_id)
+    if deliberation.creator_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Not enough permissions")
+    return response_crud.update_response(
+        db=db,
+        response_id=response_id,
+        response=response_update
+    )
+
+@router.delete("/{response_id}")
+def delete_response(
+    response_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Delete a response."""
+    response = response_crud.get_response(db=db, response_id=response_id)
+    if not response:
+        raise HTTPException(status_code=404, detail="Response not found")
+    deliberation = deliberation_crud.get_deliberation(db=db, deliberation_id=response.deliberation_id)
+    if deliberation.creator_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Not enough permissions")
+    success = response_crud.delete_response(db=db, response_id=response_id)
+    if not success:
+        raise HTTPException(status_code=500, detail="Failed to delete response")
+    return {"message": "Response deleted successfully"}
+
+@router.get("/deliberation/{deliberation_id}/stats", response_model=Dict[str, Any])
+def get_response_stats(
+    deliberation_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_current_user)
+):
+    """Get statistics for a deliberation's responses."""
+    deliberation = deliberation_crud.get_deliberation(db=db, deliberation_id=deliberation_id)
+    if not deliberation:
+        raise HTTPException(status_code=404, detail="Deliberation not found")
+    
+    # Only allow stats access if user is creator or deliberation allows visualization
+    if not (deliberation.creator_id == current_user.id if current_user else False) and not deliberation.allow_visualization:
+        raise HTTPException(status_code=403, detail="Not enough permissions")
+    
+    return response_crud.get_response_stats(
+        db=db,
+        deliberation_id=deliberation_id
+    ) 
