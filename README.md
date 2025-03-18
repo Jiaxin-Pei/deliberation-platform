@@ -1,125 +1,165 @@
-# Deliberation.io
+# Deliberation Platform
 
-A modern online deliberation platform that enables structured discussions and decision-making processes.
+A platform for structured deliberation and consensus-building.
 
-## Features
+## Project Structure
 
-- User authentication and authorization
-- Create and manage deliberations
-- Invite participants to join deliberations
-- Structured discussion with open text responses
-- Voting system with visualization
-- Real-time results and analytics
-- Mobile-responsive design
+- **Frontend**: React application with TypeScript
+- **Backend**: FastAPI application with SQLAlchemy ORM
+- **Database**: PostgreSQL
 
-## Tech Stack
+## Prerequisites
 
-### Backend
-- FastAPI (Python web framework)
-- SQLAlchemy (ORM)
-- PostgreSQL (Database)
-- JWT (Authentication)
+- Docker and Docker Compose
+- Git
 
-### Frontend
-- React (UI framework)
-- TypeScript
-- Material-UI (Component library)
-- Recharts (Data visualization)
-- Axios (HTTP client)
+## Local Development
 
-## Getting Started
+### Setting Up Environment Variables
 
-### Prerequisites
+1. Create `.env` files for both the backend and frontend using the provided examples:
 
-- Python 3.8+
-- Node.js 14+
-- PostgreSQL
-
-### Backend Setup
-
-1. Create a virtual environment:
 ```bash
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
+# For backend
+cp backend/.env.example backend/.env
+
+# For frontend
+cp frontend/.env.example frontend/.env
 ```
 
-2. Install dependencies:
+2. Modify the environment variables in the `.env` files as needed for your local environment.
+
+### Running with Docker Compose
+
+The easiest way to run the application locally is to use Docker Compose:
+
+```bash
+# Build and start all services
+docker-compose up -d
+
+# View logs
+docker-compose logs -f
+
+# Stop all services
+docker-compose down
+```
+
+### Manual Development Setup
+
+#### Backend
+
+1. Set up a Python virtual environment:
+
 ```bash
 cd backend
+python -m venv venv
+source venv/bin/activate  # On Windows: venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-3. Set up environment variables:
+2. Run the backend server:
+
 ```bash
-cp .env.example .env
-# Edit .env with your configuration
+cd backend
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-4. Initialize the database:
-```bash
-python init_db.py
-```
-
-5. Run the development server:
-```bash
-uvicorn main:app --reload
-```
-
-### Frontend Setup
+#### Frontend
 
 1. Install dependencies:
+
 ```bash
 cd frontend
 npm install
 ```
 
-2. Start the development server:
+2. Run the frontend development server:
+
 ```bash
+cd frontend
 npm start
 ```
 
-The application will be available at:
-- Frontend: http://localhost:3000
-- Backend API: http://localhost:8000
-- API Documentation: http://localhost:8000/docs
+## Cloud Deployment
 
-## Project Structure
+### Preparing for Deployment
 
-```
-deliberation-platform/
-├── backend/
-│   ├── app/
-│   │   ├── api/
-│   │   ├── core/
-│   │   ├── db/
-│   │   ├── models/
-│   │   └── schemas/
-│   ├── tests/
-│   ├── requirements.txt
-│   └── main.py
-├── frontend/
-│   ├── src/
-│   │   ├── components/
-│   │   ├── hooks/
-│   │   ├── pages/
-│   │   └── App.tsx
-│   ├── package.json
-│   └── tsconfig.json
-└── README.md
+1. Update the environment variables for your production environment. Key variables to modify:
+   - `DATABASE_URL` - Your production database connection string
+   - `SECRET_KEY` - A secure, random string for JWT token generation
+   - `REACT_APP_API_BASE_URL` - Your production API URL
+
+2. If you're deploying to a platform that supports Docker Compose (like DigitalOcean App Platform), you can use the provided `docker-compose.yml` file.
+
+### Deployment Options
+
+#### Option 1: Deploy with Docker Compose
+
+Most cloud providers that support Docker containers will work with this approach:
+
+1. Clone the repository on your server
+2. Create environment variables
+3. Run with Docker Compose:
+
+```bash
+docker-compose -f docker-compose.yml up -d
 ```
 
-## API Documentation
+#### Option 2: Deploy services separately
 
-The API documentation is available at http://localhost:8000/docs when running the backend server. It provides detailed information about all available endpoints, request/response schemas, and authentication requirements.
+Some cloud services might require deploying the frontend and backend separately:
 
-## Contributing
+1. **Backend**:
+   - Build the Docker image: `docker build -t deliberation-api ./backend`
+   - Push to your container registry
+   - Deploy on your cloud platform with the required environment variables
 
-1. Fork the repository
-2. Create your feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add some amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
+2. **Frontend**:
+   - Build the Docker image: `docker build -t deliberation-ui ./frontend`
+   - Push to your container registry
+   - Deploy on your cloud platform with the required environment variables
 
-## License
+#### Option 3: Platform-specific deployment
 
-This project is licensed under the MIT License - see the LICENSE file for details.
+Many platforms have specific deployment processes:
+
+- **Heroku**: Create Procfile and deploy each service separately
+- **Vercel/Netlify**: Deploy frontend directly from Git repository
+- **AWS**: Use Elastic Beanstalk, ECS, or EKS
+- **Google Cloud**: Use Cloud Run or GKE
+- **Azure**: Use App Service or AKS
+
+## Database Migrations
+
+When deploying, make sure to run migrations:
+
+```bash
+# Inside the backend container
+alembic upgrade head
+```
+
+In Docker Compose, this is handled automatically in the startup command.
+
+## Additional Configuration
+
+### SSL/TLS
+
+For production, you should configure SSL/TLS:
+
+1. For Docker Compose deployments, use a reverse proxy like Traefik or Nginx
+2. For cloud platforms, use their SSL/TLS features
+
+### Backups
+
+Set up regular database backups:
+
+```bash
+# Example PostgreSQL backup command
+pg_dump -U postgres -d deliberation_platform > backup.sql
+```
+
+## Troubleshooting
+
+- If you encounter CORS issues, make sure the `CORS_ORIGINS` environment variable includes your frontend domain
+- Database connection issues: Check the `DATABASE_URL` format and credentials
+- If the frontend can't connect to the backend, verify the `REACT_APP_API_BASE_URL` is correct

@@ -22,6 +22,8 @@ import {
 import axios from 'axios';
 import ModuleFactory from '../components/modules/ModuleFactory';
 import { Module } from '../types/modules';
+import { processModuleReferences } from '../utils/moduleReferences';
+import api from '../utils/api';  // Import our API utility
 
 // Generate a unique session ID
 const generateSessionId = (): string => {
@@ -75,14 +77,21 @@ const Participate: React.FC = () => {
     const fetchDeliberation = async () => {
       setLoading(true);
       try {
-        const response = await axios.get(`http://localhost:8000/api/deliberations/${id}/public`);
+        const response = await api.get(`/api/deliberations/${id}/public`);
         setDeliberation(response.data);
         
         // Initialize the module values with empty data
         const initialValues: Record<string, any> = {};
         if (response.data.config && response.data.config.modules) {
           response.data.config.modules.forEach((module: Module) => {
-            initialValues[module.id] = getDefaultValueForModule(module);
+            // Create comprehensive module data object with both module config and value
+            initialValues[module.id] = {
+              // Module configuration
+              ...module,
+              
+              // Module value
+              value: getDefaultValueForModule(module)
+            };
           });
         }
         setModuleValues(initialValues);
@@ -126,7 +135,10 @@ const Participate: React.FC = () => {
   const handleModuleChange = (moduleId: string, value: any) => {
     setModuleValues(prev => ({
       ...prev,
-      [moduleId]: value
+      [moduleId]: {
+        ...prev[moduleId],
+        value: value
+      }
     }));
   };
 
@@ -141,7 +153,9 @@ const Participate: React.FC = () => {
     let valid = true;
     for (const module of currentPageModules) {
       if (module.required) {
-        const value = moduleValues[module.id];
+        const moduleData = moduleValues[module.id];
+        const value = moduleData?.value;
+        
         // Check if the value is empty based on module type
         switch (module.type) {
           case 'text':
@@ -199,18 +213,24 @@ const Participate: React.FC = () => {
       const firstVoteModule = deliberation.config.modules.find(m => 
         m.type === 'likert' || m.type === 'select');
       if (firstVoteModule && moduleValues[firstVoteModule.id]) {
-        defaultVote = String(moduleValues[firstVoteModule.id]);
+        defaultVote = String(moduleValues[firstVoteModule.id].value);
       }
 
       // Extract some text from the first text module if available
       let defaultOpinion = "";
       const firstTextModule = deliberation.config.modules.find(m => m.type === 'text');
       if (firstTextModule && moduleValues[firstTextModule.id]) {
-        defaultOpinion = String(moduleValues[firstTextModule.id]);
+        defaultOpinion = String(moduleValues[firstTextModule.id].value);
       }
 
-      await axios.post(
-        `http://localhost:8000/api/responses/deliberation/${id}`,
+      // Create response metadata with just the values
+      const responseMetadata: Record<string, any> = {};
+      Object.keys(moduleValues).forEach(moduleId => {
+        responseMetadata[moduleId] = moduleValues[moduleId].value;
+      });
+
+      await api.post(
+        `/api/responses/deliberation/${id}`,
         {
           deliberation_id: id,
           session_id: sessionId,
@@ -218,7 +238,7 @@ const Participate: React.FC = () => {
           vote: defaultVote || "no-vote", // Vote is required
           opinion_text: defaultOpinion || "", // Opinion text is optional
           // Store the complete module values in response_metadata
-          response_metadata: moduleValues  // This matches what the backend model expects
+          response_metadata: responseMetadata  // This matches what the backend model expects
         },
         {
           headers: {
@@ -470,9 +490,21 @@ const Participate: React.FC = () => {
                         border: `1px solid ${theme.palette.divider}`
                       }}
                     >
-                      <Typography variant="body1">
-                        {renderResponseValue(module, moduleValues[module.id])}
-                      </Typography>
+                      {/* For plaintext modules, we'll use ModuleFactory to properly render any references */}
+                      {module.type === 'plaintext' ? (
+                        <ModuleFactory
+                          module={module}
+                          onDelete={() => {}}
+                          isEditing={false}
+                          value={moduleValues[module.id]?.value}
+                          moduleValues={moduleValues}
+                          moduleReferences={moduleValues}
+                        />
+                      ) : (
+                        <Typography variant="body1">
+                          {renderResponseValue(module, moduleValues[module.id]?.value, moduleValues)}
+                        </Typography>
+                      )}
                     </Box>
                   </CardContent>
                 </Card>
@@ -520,9 +552,10 @@ const Participate: React.FC = () => {
                     module={module}
                     onDelete={() => {}}
                     isEditing={false}
-                    value={moduleValues[module.id]}
+                    value={moduleValues[module.id]?.value}
                     onChange={(value) => handleModuleChange(module.id, value)}
                     moduleValues={moduleValues}
+                    moduleReferences={moduleValues}
                   />
                 </Box>
               ))}
@@ -611,14 +644,19 @@ const Participate: React.FC = () => {
 };
 
 // Helper function to render the response value based on module type
-const renderResponseValue = (module: Module, value: any): string => {
+const renderResponseValue = (
+  module: Module, 
+  value: any, 
+  moduleValues: Record<string, any> = {}
+): string => {
   if (value === undefined || value === null) {
     return 'No response';
   }
 
   switch (module.type) {
     case 'text':
-      return value || 'No text provided';
+      // For text modules, we should also process any module references that might be in the text
+      return value ? processModuleReferences(value, moduleValues, module.id) : 'No text provided';
     
     case 'likert':
       if ('steps' in module) {

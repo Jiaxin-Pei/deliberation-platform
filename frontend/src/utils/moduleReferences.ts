@@ -68,7 +68,17 @@ export const getAvailableProperties = (
   maxDepth: number = 3,
   currentDepth: number = 0
 ): Array<{path: string, type: string, value?: any}> => {
-  if (!obj || typeof obj !== 'object' || currentDepth >= maxDepth) {
+  // Return empty array for null, undefined, or primitive values
+  if (obj === null || obj === undefined || typeof obj !== 'object') {
+    return [{
+      path: prefix.slice(0, -1), // Remove trailing dot if present
+      type: typeof obj,
+      value: obj
+    }];
+  }
+  
+  // Check max depth
+  if (currentDepth >= maxDepth) {
     return [];
   }
   
@@ -295,7 +305,7 @@ export const processModuleReferences = (
               
             // Common properties first (blue)
             commonProps.forEach(prop => {
-              if (prop in module) {
+              if (typeof module === 'object' && module !== null && prop in module) {
                 const type = typeof module[prop];
                 suggestionHtml += `<span 
                   style="cursor: pointer; background: rgba(25, 118, 210, 0.1); border: 1px solid rgba(25, 118, 210, 0.3); 
@@ -308,7 +318,7 @@ export const processModuleReferences = (
             
             // Then type-specific properties (green)
             typeSpecificProps.forEach(prop => {
-              if (prop in module && !commonProps.includes(prop)) {
+              if (typeof module === 'object' && module !== null && prop in module && !commonProps.includes(prop)) {
                 const type = typeof module[prop];
                 suggestionHtml += `<span 
                   style="cursor: pointer; background: rgba(76, 175, 80, 0.1); border: 1px solid rgba(76, 175, 80, 0.3); 
@@ -412,7 +422,9 @@ export const processModuleReferences = (
     }
     
     // If we're typing a property path (ends with dot or partial property)
-    if (propertyPath.endsWith('.') || !propertyPath.includes('.') && !(propertyPath in moduleValue)) {
+    if (propertyPath.endsWith('.') || 
+        (!propertyPath.includes('.') && 
+         (typeof moduleValue !== 'object' || moduleValue === null || !(propertyPath in moduleValue)))) {
       // Get all properties with types
       const allProperties = getAvailableProperties(moduleValue);
       

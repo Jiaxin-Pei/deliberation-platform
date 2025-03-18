@@ -5,6 +5,7 @@ from fastapi.exceptions import RequestValidationError
 from typing import Dict, Any
 from .api.api import api_router
 from .core.config import settings
+import os
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -13,10 +14,17 @@ app = FastAPI(
     openapi_url=f"{settings.API_V1_STR}/openapi.json"
 )
 
+# Get CORS origins from environment or use default
+cors_origins = os.getenv("CORS_ORIGINS", "*")
+if cors_origins != "*":
+    allowed_origins = cors_origins.split(",")
+else:
+    allowed_origins = ["*"]
+
 # Set all CORS enabled origins
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
