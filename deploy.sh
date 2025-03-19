@@ -1,25 +1,19 @@
 #!/bin/bash
 
-# Deployment script for the Deliberation Platform
-set -e
-
-# Function to display help message
+# Show help message
 show_help() {
-    echo "Deliberation Platform Deployment Script"
-    echo ""
-    echo "Usage: ./deploy.sh [options]"
+    echo "Usage: $0 [OPTIONS]"
+    echo "Deploy the Deliberation Platform"
     echo ""
     echo "Options:"
-    echo "  -h, --help          Display this help message"
-    echo "  -e, --env FILE      Specify environment file (default: .env)"
-    echo "  -b, --build         Build Docker images"
-    echo "  -p, --push          Push Docker images to registry"
-    echo "  -d, --deploy        Deploy to cloud provider"
-    echo "  -m, --migrate       Run database migrations"
-    echo "  -a, --all           Perform all actions (build, push, deploy, migrate)"
-    echo ""
-    echo "Example:"
-    echo "  ./deploy.sh --env .env.production --all"
+    echo "  -h, --help                Show this help message"
+    echo "  -e, --env FILE           Specify environment file (default: .env)"
+    echo "  -b, --build              Build Docker images"
+    echo "  -p, --push               Push Docker images to registry"
+    echo "  -d, --deploy             Deploy to server"
+    echo "  -m, --migrate            Run database migrations"
+    echo "  -a, --all                Perform all actions (build, push, deploy, migrate)"
+    echo "  --environment ENV        Set deployment environment (development/staging/production)"
 }
 
 # Default values
@@ -28,10 +22,11 @@ BUILD=false
 PUSH=false
 DEPLOY=false
 MIGRATE=false
+ENVIRONMENT="development"
 
 # Parse command line arguments
 while [[ $# -gt 0 ]]; do
-    case "$1" in
+    case $1 in
         -h|--help)
             show_help
             exit 0
@@ -63,6 +58,10 @@ while [[ $# -gt 0 ]]; do
             MIGRATE=true
             shift
             ;;
+        --environment)
+            ENVIRONMENT="$2"
+            shift 2
+            ;;
         *)
             echo "Unknown option: $1"
             show_help
@@ -71,78 +70,108 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-# Load environment variables
-if [ -f "$ENV_FILE" ]; then
-    echo "Loading environment from $ENV_FILE"
-    export $(grep -v '^#' "$ENV_FILE" | xargs)
-else
+# Check if environment file exists
+if [ ! -f "$ENV_FILE" ]; then
     echo "Environment file $ENV_FILE not found!"
+    echo "Please copy .env.example to $ENV_FILE and update the values."
     exit 1
 fi
 
-# Set up variables
-REGISTRY=${DOCKER_REGISTRY:-""}
-BACKEND_IMAGE=${BACKEND_IMAGE:-"deliberation-api"}
-FRONTEND_IMAGE=${FRONTEND_IMAGE:-"deliberation-ui"}
-TAG=${TAG:-"latest"}
+# Load environment variables
+set -a
+source "$ENV_FILE"
+set +a
+
+# Validate required environment variables
+required_vars=(
+    "DOMAIN_NAME"
+    "DB_HOST"
+    "DB_PORT"
+    "DB_NAME"
+    "DB_USER"
+    "DB_PASSWORD"
+    "API_PORT"
+    "SECRET_KEY"
+)
+
+for var in "${required_vars[@]}"; do
+    if [ -z "${!var}" ]; then
+        echo "Error: Required environment variable $var is not set in $ENV_FILE"
+        exit 1
+    fi
+done
+
+# Set up SSL if enabled
+if [ "$SSL_ENABLED" = "true" ]; then
+    if [ -z "$SSL_CERT_PATH" ] || [ -z "$SSL_KEY_PATH" ]; then
+        echo "Error: SSL is enabled but SSL_CERT_PATH or SSL_KEY_PATH is not set"
+        exit 1
+    fi
+fi
+
+# Function to check if Docker is running
+check_docker() {
+    if ! docker info >/dev/null 2>&1; then
+        echo "Error: Docker is not running or not accessible"
+        exit 1
+    fi
+}
 
 # Build Docker images
 if [ "$BUILD" = true ]; then
-    echo "Building Docker images..."
-    docker build -t ${REGISTRY}${BACKEND_IMAGE}:${TAG} ./backend
-    docker build -t ${REGISTRY}${FRONTEND_IMAGE}:${TAG} ./frontend \
-        --build-arg REACT_APP_API_BASE_URL=${API_URL:-http://localhost:8000}
-    echo "Build completed successfully!"
+    echo "Building Docker images for environment: $ENVIRONMENT"
+    check_docker
+    docker-compose build --no-cache
 fi
 
 # Push Docker images
 if [ "$PUSH" = true ]; then
-    if [ -z "$REGISTRY" ]; then
-        echo "Warning: DOCKER_REGISTRY is not set in $ENV_FILE. Not pushing images."
+    echo "Pushing Docker images to registry"
+    check_docker
+    if [ -n "$DOCKER_REGISTRY" ]; then
+        docker-compose push
     else
-        echo "Pushing Docker images to registry..."
-        docker push ${REGISTRY}${BACKEND_IMAGE}:${TAG}
-        docker push ${REGISTRY}${FRONTEND_IMAGE}:${TAG}
-        echo "Push completed successfully!"
+        echo "Warning: DOCKER_REGISTRY is not set, skipping push"
     fi
 fi
 
-# Deploy to cloud provider
+# Deploy application
 if [ "$DEPLOY" = true ]; then
-    echo "Deploying to cloud provider..."
+    echo "Deploying application for environment: $ENVIRONMENT"
+    check_docker
     
-    # This part will depend on your specific cloud provider
-    # You might need to use platform-specific commands here
-    
-    if [ -n "$DEPLOY_COMMAND" ]; then
-        echo "Running custom deployment command: $DEPLOY_COMMAND"
-        eval "$DEPLOY_COMMAND"
-    else
-        echo "Using Docker Compose for deployment..."
-        # Export environment variables for docker-compose
-        export REACT_APP_API_BASE_URL=${API_URL:-http://localhost:8000}
-        export SECRET_KEY=${SECRET_KEY:-"your-secret-key-here"}
-        
-        # Deploy using docker-compose
-        docker-compose -f docker-compose.yml up -d
+    # Backup database if enabled
+    if [ "$BACKUP_ENABLED" = true ] && [ -d "$BACKUP_DIR" ]; then
+        echo "Creating database backup..."
+        BACKUP_FILE="$BACKUP_DIR/backup-$(date +%Y%m%d-%H%M%S).sql.gz"
+        docker-compose exec -T db pg_dump -U "$DB_USER" "$DB_NAME" | gzip > "$BACKUP_FILE"
     fi
     
-    echo "Deployment completed successfully!"
+    # Stop and remove existing containers
+    docker-compose down
+    
+    # Start new containers
+    docker-compose up -d
+    
+    # Wait for services to be ready
+    echo "Waiting for services to be ready..."
+    sleep 10
 fi
 
 # Run database migrations
 if [ "$MIGRATE" = true ]; then
     echo "Running database migrations..."
-    
-    if [ "$DEPLOY" = true ]; then
-        # If we've just deployed, the containers are already running
-        docker exec deliberation-api alembic upgrade head
-    else
-        # Otherwise, run a temporary container to perform migrations
-        docker run --rm --env-file $ENV_FILE ${REGISTRY}${BACKEND_IMAGE}:${TAG} alembic upgrade head
-    fi
-    
-    echo "Migrations completed successfully!"
+    docker-compose exec -T api alembic upgrade head
 fi
 
-echo "Deployment script completed!" 
+echo "Deployment completed successfully!"
+
+# Print access information
+echo "Application URLs:"
+if [ "$SSL_ENABLED" = true ]; then
+    echo "Frontend: https://$DOMAIN_NAME"
+    echo "API: https://$DOMAIN_NAME:$API_PORT"
+else
+    echo "Frontend: http://$DOMAIN_NAME"
+    echo "API: http://$DOMAIN_NAME:$API_PORT"
+fi 
