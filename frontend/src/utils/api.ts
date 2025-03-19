@@ -1,7 +1,10 @@
 import axios from 'axios';
 
-// Get the API base URL from environment variables or use a default
-const API_BASE_URL = process.env.REACT_APP_API_BASE_URL || 'http://localhost:8000';
+const API_BASE_URL = process.env.REACT_APP_API_BASE_URL;
+
+if (!API_BASE_URL) {
+  throw new Error('REACT_APP_API_BASE_URL environment variable is not set');
+}
 
 // Create an axios instance with the base URL
 const api = axios.create({
