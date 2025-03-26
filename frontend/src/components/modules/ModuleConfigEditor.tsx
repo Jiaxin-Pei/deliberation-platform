@@ -17,7 +17,8 @@ import {
   Typography,
   Chip,
   Tooltip,
-  IconButton
+  IconButton,
+  FormHelperText
 } from '@mui/material';
 import { Delete as DeleteIcon, Info as InfoIcon, Add as AddIcon } from '@mui/icons-material';
 import { Module, ModuleType } from '../../types/modules';
@@ -30,6 +31,7 @@ interface ModuleConfigEditorProps {
   module: Module;
   existingModuleIds?: string[];
   existingModules?: Module[];
+  pageIndex: number;
 }
 
 const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
@@ -38,7 +40,8 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
   onSave,
   module,
   existingModuleIds = [],
-  existingModules = []
+  existingModules = [],
+  pageIndex
 }) => {
   // Initialize state based on the provided module
   const [title, setTitle] = useState(module.title);
@@ -69,7 +72,7 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
   
   // Select module settings
   const [options, setOptions] = useState<string[]>(
-    module.type === 'select' || module.type === 'distribution' ? [...module.options] : []
+    module.type === 'select' ? [...module.options] : []
   );
   const [newOption, setNewOption] = useState('');
   const [multiple, setMultiple] = useState(
@@ -80,8 +83,15 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
   );
   
   // Distribution module settings
-  const [totalPoints, setTotalPoints] = useState(
-    module.type === 'distribution' ? module.totalPoints : 100
+  const [sourceLikertModule, setSourceLikertModule] = useState(
+    module.type === 'distribution' && module.sourceLikertModule ? module.sourceLikertModule : ''
+  );
+  const [showDistributionPlot, setShowDistributionPlot] = useState(
+    module.type === 'distribution' ? module.showDistributionPlot !== false : true
+  );
+  const [initialDistributionString, setInitialDistributionString] = useState(
+    module.type === 'distribution' && module.initialDistribution ? 
+    JSON.stringify(module.initialDistribution, null, 2) : ''
   );
   
   // Vote module settings
@@ -152,8 +162,13 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
         break;
       
       case 'distribution':
-        setOptions([...module.options]);
-        setTotalPoints(module.totalPoints);
+        if (module.sourceLikertModule) {
+          setSourceLikertModule(module.sourceLikertModule);
+        }
+        setShowDistributionPlot(module.showDistributionPlot !== false);
+        if (module.initialDistribution) {
+          setInitialDistributionString(JSON.stringify(module.initialDistribution, null, 2));
+        }
         break;
       
       case 'vote':
@@ -219,9 +234,14 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
         break;
         
       case 'select':
-      case 'distribution':
         if (options.length < 2) {
           newErrors.options = 'At least 2 options are required';
+        }
+        break;
+        
+      case 'distribution':
+        if (!sourceLikertModule) {
+          newErrors.sourceLikertModule = 'A source Likert module is required';
         }
         break;
         
@@ -281,8 +301,29 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
 
       case 'distribution':
         const distributionModule = updatedModule as any;
-        distributionModule.options = [...options];
-        distributionModule.totalPoints = totalPoints;
+        distributionModule.sourceLikertModule = sourceLikertModule || undefined;
+        distributionModule.showDistributionPlot = showDistributionPlot === false ? false : undefined;
+        
+        // Parse and validate the initialDistribution
+        let initialDistribution: Record<string, number> | undefined;
+        if (initialDistributionString.trim()) {
+          try {
+            initialDistribution = JSON.parse(initialDistributionString);
+            // Validate that all keys are strings and values are numbers
+            if (initialDistribution) {
+              const isValid = Object.entries(initialDistribution).every(
+                ([key, value]) => !isNaN(parseInt(key)) && typeof value === 'number'
+              );
+              if (!isValid) {
+                initialDistribution = undefined;
+              }
+            }
+          } catch (e) {
+            initialDistribution = undefined;
+          }
+        }
+        
+        distributionModule.initialDistribution = initialDistribution;
         break;
 
       case 'vote':
@@ -439,7 +480,7 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
             </Stack>
           )}
 
-          {(module.type === 'select' || module.type === 'distribution') && (
+          {module.type === 'select' && (
             <Stack spacing={2}>
               <Typography variant="subtitle1">Options</Typography>
               <Stack direction="row" spacing={1}>
@@ -476,45 +517,84 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
                 )}
               </Box>
 
-              {module.type === 'select' && (
-                <>
-                  <FormControlLabel
-                    control={
-                      <Switch
-                        checked={multiple}
-                        onChange={(e) => setMultiple(e.target.checked)}
-                      />
-                    }
-                    label="Allow Multiple Selections"
-                  />
-                  
-                  {multiple && (
-                    <TextField
-                      type="number"
-                      label="Maximum Number of Selections"
-                      value={maxSelections || ''}
-                      onChange={(e) => setMaxSelections(parseInt(e.target.value) || undefined)}
-                      helperText="Leave blank to allow any number of selections"
+              <>
+                <FormControlLabel
+                  control={
+                    <Switch
+                      checked={multiple}
+                      onChange={(e) => setMultiple(e.target.checked)}
                     />
-                  )}
-                </>
-              )}
-
-              {module.type === 'distribution' && (
-                <TextField
-                  type="number"
-                  label="Total Points"
-                  value={totalPoints}
-                  onChange={(e) => setTotalPoints(parseInt(e.target.value) || 100)}
-                  required
+                  }
+                  label="Allow Multiple Selections"
                 />
-              )}
-
+                
+                {multiple && (
+                  <TextField
+                    type="number"
+                    label="Maximum Number of Selections"
+                    value={maxSelections || ''}
+                    onChange={(e) => setMaxSelections(parseInt(e.target.value) || undefined)}
+                    helperText="Leave blank to allow any number of selections"
+                  />
+                )}
+              </>
+              
               {options.length < 2 && errors.options && (
                 <Typography color="error" variant="caption">
                   {errors.options}
                 </Typography>
               )}
+            </Stack>
+          )}
+
+          {module.type === 'distribution' && (
+            <Stack spacing={2}>
+              <Typography variant="subtitle1">Distribution Settings</Typography>
+              
+              {/* Source Likert Module Selection */}
+              <FormControl fullWidth>
+                <InputLabel>Source Likert Module</InputLabel>
+                <Select
+                  value={sourceLikertModule || ''}
+                  onChange={(e) => setSourceLikertModule(e.target.value)}
+                  label="Source Likert Module"
+                >
+                  <MenuItem value="">
+                    <em>None</em>
+                  </MenuItem>
+                  {moduleOptions
+                    .filter(mod => mod.type === 'likert' && (mod.pageIndex || 0) <= pageIndex)
+                    .map((mod, idx) => (
+                      <MenuItem key={idx} value={mod.id}>
+                        {mod.title || `Likert Module ${idx + 1}`}
+                      </MenuItem>
+                    ))}
+                </Select>
+                <FormHelperText>
+                  Select a Likert module from this or previous pages to display its distribution
+                </FormHelperText>
+              </FormControl>
+              
+              <ModuleReferenceInput
+                fullWidth
+                label="Initial Distribution Data"
+                value={initialDistributionString}
+                onChange={setInitialDistributionString}
+                multiline
+                rows={3}
+                moduleOptions={moduleOptions}
+                helperText="JSON format with step numbers as keys and counts as values. Example: {'1': 5, '2': 10, '3': 7, '4': 3, '5': 2}"
+              />
+              
+              <FormControlLabel
+                control={
+                  <Switch
+                    checked={showDistributionPlot}
+                    onChange={(e) => setShowDistributionPlot(e.target.checked)}
+                  />
+                }
+                label="Show Distribution Plot"
+              />
             </Stack>
           )}
 

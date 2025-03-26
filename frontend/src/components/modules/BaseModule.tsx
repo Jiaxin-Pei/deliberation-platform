@@ -44,6 +44,30 @@ const BaseModule: React.FC<BaseModuleProps> = ({
     ? processModuleReferences(module.description, moduleValues, module.id) 
     : module.description;
 
+  // Ensure we're not passing raw objects as React children
+  const safeGetString = (value: any): string => {
+    if (value === null || value === undefined) return '';
+    if (typeof value === 'string') return value;
+    if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+    
+    // Handle arrays and complex objects by JSON stringifying them
+    try {
+      return JSON.stringify(value);
+    } catch (e) {
+      return '[Complex Object]';
+    }
+  };
+
+  // Ensure module values are safely rendered
+  const safeModuleValues = Object.fromEntries(
+    Object.entries(moduleValues).map(([key, value]) => {
+      if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+        return [key, `[Object]`];
+      }
+      return [key, value];
+    })
+  );
+
   const handleSaveModuleConfig = (updatedModule: Module) => {
     if (onUpdateModule) {
       // Pass the updated module back to the parent component
@@ -184,7 +208,7 @@ const BaseModule: React.FC<BaseModuleProps> = ({
               mr: 2 // Add margin for spacing
             }}
           >
-            {processedTitle}
+            {safeGetString(processedTitle)}
             {isRequired && (
               <Box 
                 component="span" 
@@ -220,7 +244,7 @@ const BaseModule: React.FC<BaseModuleProps> = ({
                 textOverflow: 'ellipsis'
               }}
             >
-              ID: {module.id}
+              ID: {safeGetString(module.id)}
             </Typography>
           )}
         </Box>
@@ -235,14 +259,27 @@ const BaseModule: React.FC<BaseModuleProps> = ({
               maxWidth: isEditing ? 'calc(100% - 80px)' : '100%'
             }}
           >
-            {processedDescription}
+            {safeGetString(processedDescription)}
           </Typography>
         )}
       </Box>
       
       {/* This is where the module-specific content is rendered */}
       <Box sx={{ p: 3 }}>
-        {children}
+        {React.Children.map(children, child => {
+          // Pass through React elements untouched
+          if (React.isValidElement(child)) {
+            return child;
+          }
+          
+          // Handle null/undefined
+          if (child === null || child === undefined) {
+            return null;
+          }
+          
+          // Handle primitive types and objects
+          return safeGetString(child);
+        })}
       </Box>
 
       {/* Configuration Editor Dialog */}
@@ -254,6 +291,7 @@ const BaseModule: React.FC<BaseModuleProps> = ({
           module={module as any as Module}
           existingModuleIds={existingModuleIds}
           existingModules={existingModules as any as Module[]}
+          pageIndex={module.pageIndex || 0}
         />
       )}
     </Paper>

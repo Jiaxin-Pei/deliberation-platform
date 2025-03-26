@@ -63,9 +63,6 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
   const [multiple, setMultiple] = useState(false);
   const [maxSelections, setMaxSelections] = useState<number | undefined>();
   
-  // Distribution module settings
-  const [totalPoints, setTotalPoints] = useState(100);
-  
   // Vote module settings
   const [upvoteEnabled, setUpvoteEnabled] = useState(true);
   const [downvoteEnabled, setDownvoteEnabled] = useState(true);
@@ -81,12 +78,48 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
   const [systemPrompt, setSystemPrompt] = useState('You are a helpful assistant.');
   const [apiKeyField, setApiKeyField] = useState('');
 
+  // Add new state for distribution module source and initial data
+  const [sourceLikertModule, setSourceLikertModule] = useState<string>('');
+  const [showDistributionPlot, setShowDistributionPlot] = useState(true);
+  const [initialDistributionString, setInitialDistributionString] = useState('');
+
   // Convert existing modules to ModuleOption format for the reference input
   const moduleOptions: ModuleOption[] = existingModules.map(module => ({
     id: module.id,
     title: module.title,
     type: module.type
   }));
+
+  // Calculate available Likert modules for distribution module
+  const availableLikertModules = existingModules
+    .filter(m => 
+      m.type === 'likert' && 
+      m.pageIndex <= pageIndex && // Only modules that appear before this module can be used
+      m.id !== moduleId
+    );
+
+  // Handle JSON validation for initial distribution data
+  let initialDistribution: Record<string, number> | undefined;
+  let initialDistributionError = false;
+  
+  if (type === 'distribution' && initialDistributionString.trim()) {
+    try {
+      initialDistribution = JSON.parse(initialDistributionString);
+      
+      // Validate that all keys are strings and values are numbers
+      const isValid = Object.entries(initialDistribution || {}).every(
+        ([key, value]) => !isNaN(parseInt(key)) && typeof value === 'number'
+      );
+      
+      if (!isValid) {
+        initialDistribution = undefined;
+        initialDistributionError = true;
+      }
+    } catch (e) {
+      initialDistribution = undefined;
+      initialDistributionError = true;
+    }
+  }
 
   // Generate module ID from title
   useEffect(() => {
@@ -131,6 +164,12 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
   const handleSubmit = () => {
     // Ensure we have a valid module ID
     if (!moduleId.trim()) {
+      return;
+    }
+    
+    // Add validation for AI chatbot module API key
+    if (type === 'ai_chatbot' && !apiKeyField.trim()) {
+      alert('API Key is required for AI chatbot modules');
       return;
     }
     
@@ -189,8 +228,9 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
         moduleConfig = {
           ...baseModule,
           type: 'distribution',
-          options,
-          totalPoints
+          sourceLikertModule: sourceLikertModule || undefined,
+          showDistributionPlot: showDistributionPlot === false ? false : undefined,
+          initialDistribution
         };
         break;
 
@@ -240,7 +280,6 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
     setNewOption('');
     setMultiple(false);
     setMaxSelections(undefined);
-    setTotalPoints(100);
     setUpvoteEnabled(true);
     setDownvoteEnabled(true);
     setNeutralEnabled(true);
@@ -250,6 +289,9 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
     setModelType('gpt-3.5-turbo');
     setSystemPrompt('You are a helpful assistant.');
     setApiKeyField('');
+    setSourceLikertModule('');
+    setShowDistributionPlot(true);
+    setInitialDistributionString('');
   };
 
   return (
@@ -398,7 +440,7 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
             </Stack>
           )}
 
-          {(type === 'select' || type === 'distribution') && (
+          {type === 'select' && (
             <Stack spacing={2}>
               <Box>
                 <Stack direction="row" spacing={1}>
@@ -427,37 +469,76 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
                 </Box>
               </Box>
 
-              {type === 'select' && (
-                <>
-                  <FormControlLabel
-                    control={
-                      <Switch
-                        checked={multiple}
-                        onChange={(e) => setMultiple(e.target.checked)}
-                      />
-                    }
-                    label="Allow Multiple Selections"
+              <FormControlLabel
+                control={
+                  <Switch
+                    checked={multiple}
+                    onChange={(e) => setMultiple(e.target.checked)}
                   />
-                  {multiple && (
-                    <TextField
-                      type="number"
-                      label="Maximum Selections"
-                      value={maxSelections || ''}
-                      onChange={(e) => setMaxSelections(parseInt(e.target.value) || undefined)}
-                    />
-                  )}
-                </>
-              )}
-
-              {type === 'distribution' && (
+                }
+                label="Allow Multiple Selections"
+              />
+              {multiple && (
                 <TextField
                   type="number"
-                  label="Total Points"
-                  value={totalPoints}
-                  onChange={(e) => setTotalPoints(parseInt(e.target.value) || 100)}
-                  required
+                  label="Maximum Selections"
+                  value={maxSelections || ''}
+                  onChange={(e) => setMaxSelections(parseInt(e.target.value) || undefined)}
                 />
               )}
+            </Stack>
+          )}
+
+          {type === 'distribution' && (
+            <Stack spacing={2}>
+              {/* Source Likert Module Selection */}
+              <FormControl fullWidth required>
+                <InputLabel>Source Likert Module</InputLabel>
+                <Select
+                  value={sourceLikertModule}
+                  onChange={(e) => setSourceLikertModule(e.target.value)}
+                  label="Source Likert Module"
+                  error={!sourceLikertModule}
+                >
+                  <MenuItem value="">Select a Likert module</MenuItem>
+                  {availableLikertModules.map((module) => (
+                    <MenuItem key={module.id} value={module.id}>
+                      {module.title || ''} ({module.id || ''})
+                    </MenuItem>
+                  ))}
+                </Select>
+                <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5 }}>
+                  Required: Select a Likert module to display the opinion distribution
+                </Typography>
+              </FormControl>
+              
+              {/* Initial Distribution Data */}
+              <TextField
+                label="Initial Distribution Data"
+                value={initialDistributionString}
+                onChange={(e) => setInitialDistributionString(e.target.value)}
+                multiline
+                rows={3}
+                error={initialDistributionError}
+                helperText={
+                  initialDistributionError 
+                    ? "Invalid JSON format. Expected format: {'1': 5, '2': 10, '3': 7}" 
+                    : "JSON format with step numbers as keys and counts as values. Example: {'1': 5, '2': 10, '3': 7, '4': 3, '5': 2}"
+                }
+              />
+              <Typography variant="caption" sx={{ mt: -1 }}>
+                This will be shown when not enough real responses are available
+              </Typography>
+              
+              <FormControlLabel
+                control={
+                  <Switch
+                    checked={showDistributionPlot}
+                    onChange={(e) => setShowDistributionPlot(e.target.checked)}
+                  />
+                }
+                label="Show Distribution Plot"
+              />
             </Stack>
           )}
 
@@ -536,10 +617,11 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
               </Typography>
               <TextField
                 fullWidth
-                label="API Key Field (optional)"
+                label="API Key Field"
                 value={apiKeyField}
                 onChange={(e) => setApiKeyField(e.target.value)}
-                helperText="Leave empty to use the user's personal API key"
+                required
+                helperText="The API key for the AI model"
               />
             </Stack>
           )}
@@ -550,7 +632,9 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
         <Button 
           onClick={handleSubmit}
           variant="contained"
-          disabled={!title || !moduleId || (type === 'likert' && (!minLabel || !maxLabel))}
+          disabled={!title || !moduleId || 
+            (type === 'likert' && (!minLabel || !maxLabel)) ||
+            (type === 'ai_chatbot' && !apiKeyField)}
         >
           Add Module
         </Button>

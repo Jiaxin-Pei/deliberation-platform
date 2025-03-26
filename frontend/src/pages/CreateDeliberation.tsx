@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import {
   Box,
   Typography,
@@ -30,6 +30,7 @@ import {
   List,
   ListItem,
   Tooltip,
+  CircularProgress,
 } from '@mui/material';
 import {
   Add as AddIcon,
@@ -58,11 +59,14 @@ interface Page {
 }
 
 const CreateDeliberation: React.FC = () => {
+  const { id } = useParams<{ id: string }>();
+  const isEditMode = !!id;
   const [activeStep, setActiveStep] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [initialLoading, setInitialLoading] = useState(isEditMode);
   const [error, setError] = useState('');
   const [successDialogOpen, setSuccessDialogOpen] = useState(false);
-  const [deliberationId, setDeliberationId] = useState<string>('');
+  const [deliberationId, setDeliberationId] = useState<string>(id || '');
   const [moduleEditorOpen, setModuleEditorOpen] = useState(false);
   const [currentPageIndex, setCurrentPageIndex] = useState(0);
   const navigate = useNavigate();
@@ -135,18 +139,31 @@ const CreateDeliberation: React.FC = () => {
     }
 
     const newPageOrder = formData.totalPages;
+    const newPageId = uuidv4();
+    
     setFormData(prev => ({
       ...prev,
       pages: [
         ...prev.pages,
         { 
-          id: uuidv4(), 
+          id: newPageId, 
           title: `Page ${newPageOrder + 1}`, 
           order: newPageOrder 
         }
       ],
       totalPages: prev.totalPages + 1
     }));
+    
+    // Show feedback
+    setFeedback({
+      open: true,
+      message: `Page ${newPageOrder + 1} added successfully`,
+      type: 'success'
+    });
+    
+    setTimeout(() => {
+      setFeedback(prev => ({ ...prev, open: false }));
+    }, 3000);
   };
 
   const handlePageChange = (newIndex: number) => {
@@ -169,12 +186,30 @@ const CreateDeliberation: React.FC = () => {
   };
 
   const handlePageTitleChange = (pageId: string, newTitle: string) => {
+    // If the new title is empty, set it to the default "Page X" format
+    const page = formData.pages.find(p => p.id === pageId);
+    if (!page) return;
+
+    // If new title is empty, set it to default page title
+    const effectiveTitle = newTitle.trim() === '' ? `Page ${page.order + 1}` : newTitle;
+    
     setFormData(prev => ({
       ...prev,
       pages: prev.pages.map(page => 
-        page.id === pageId ? { ...page, title: newTitle } : page
+        page.id === pageId ? { ...page, title: effectiveTitle } : page
       )
     }));
+
+    // Add a success feedback when page title is changed
+    setFeedback({
+      open: true,
+      message: `Page title updated to "${effectiveTitle}"`,
+      type: 'success'
+    });
+    
+    setTimeout(() => {
+      setFeedback(prev => ({ ...prev, open: false }));
+    }, 3000);
   };
 
   const handleDeletePage = () => {
@@ -287,16 +322,14 @@ const CreateDeliberation: React.FC = () => {
 
   const handleCloseSuccessDialog = () => {
     setSuccessDialogOpen(false);
-    navigate(`/manage-deliberation/${deliberationId}`);
+    navigate(`/deliberation/${deliberationId}`);
   };
 
   const handleSubmit = async () => {
-    setLoading(true);
-    setError('');
-
     try {
-      // Validate form data
-      if (!formData.title.trim()) {
+      setLoading(true);
+      
+      if (!formData.title) {
         setError('Title is required');
         setLoading(false);
         return;
@@ -315,64 +348,120 @@ const CreateDeliberation: React.FC = () => {
         throw new Error('No authentication token found');
       }
 
-      // Prepare the data - serialize all modules to plain objects
-      const requestData = {
-        title: formData.title,
-        description: formData.description || '', // Ensure description is not null
-        // Convert modules to plain objects
-        modules: formData.modules.map(module => {
-          // Create a clean copy of the module without any potential circular references
-          const serializedModule: Record<string, any> = {
-            ...module,
-            // Ensure all enum values are converted to strings
-            type: module.type.toString()
-          };
-          
-          // Remove any undefined or null values that might cause issues
-          Object.keys(serializedModule).forEach(key => {
-            if (serializedModule[key] === undefined || serializedModule[key] === null) {
-              delete serializedModule[key];
-            }
-          });
-          
-          return serializedModule;
-        }),
-        // Include page information
-        pages: formData.pages.map(page => ({
-          id: page.id,
-          title: page.title,
-          order: page.order
-        })),
-        totalPages: formData.totalPages
-      };
-
-      console.log('Sending deliberation data:', JSON.stringify(requestData));
-
-      const response = await axios.post(
-        'http://localhost:8000/api/deliberations/',
-        requestData,
-        {
-          headers: { 
-            'Authorization': `Bearer ${token}`,
-            'Content-Type': 'application/json'
+      // Prepare the modules data - serialize all modules to plain objects
+      const serializedModules = formData.modules.map(module => {
+        // Create a clean copy of the module without any potential circular references
+        const serializedModule: Record<string, any> = {
+          ...module,
+          // Ensure all enum values are converted to strings
+          type: module.type.toString()
+        };
+        
+        // Remove any undefined or null values that might cause issues
+        Object.keys(serializedModule).forEach(key => {
+          if (serializedModule[key] === undefined || serializedModule[key] === null) {
+            delete serializedModule[key];
           }
+        });
+        
+        return serializedModule;
+      });
+
+      // Prepare the pages data
+      const serializedPages = formData.pages.map(page => ({
+        id: page.id,
+        title: page.title,
+        order: page.order
+      }));
+
+      // Structure the request data differently for create vs update
+      let requestData;
+      
+      if (isEditMode) {
+        // For update: structure with config object containing modules and pages
+        requestData = {
+          title: formData.title,
+          description: formData.description || '', // Ensure description is not null
+          config: {
+            modules: serializedModules,
+            pages: serializedPages,
+            totalPages: formData.totalPages
+          }
+        };
+      } else {
+        // For create: keep original structure as it's handled differently by the API
+        requestData = {
+          title: formData.title,
+          description: formData.description || '', // Ensure description is not null
+          modules: serializedModules,
+          pages: serializedPages,
+          totalPages: formData.totalPages
+        };
+      }
+
+      console.log(`${isEditMode ? 'Updating' : 'Creating'} deliberation data:`, JSON.stringify(requestData, null, 2));
+
+      let response;
+      try {
+        if (isEditMode) {
+          // Update existing deliberation
+          console.log(`Sending PUT request to: http://localhost:8000/api/deliberations/${id}`);
+          response = await axios.put(
+            `http://localhost:8000/api/deliberations/${id}`,
+            requestData,
+            {
+              headers: { 
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+              }
+            }
+          );
+          console.log('Update response:', response.data);
+        } else {
+          // Create new deliberation
+          console.log('Sending POST request to: http://localhost:8000/api/deliberations/');
+          response = await axios.post(
+            'http://localhost:8000/api/deliberations/',
+            requestData,
+            {
+              headers: { 
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+              }
+            }
+          );
+          console.log('Create response:', response.data);
         }
-      );
-      setDeliberationId(response.data.id);
-      setSuccessDialogOpen(true);
+        
+        setDeliberationId(response.data.id);
+        setSuccessDialogOpen(true);
+      } catch (err) {
+        console.error(`Error ${isEditMode ? 'updating' : 'creating'} deliberation:`, err);
+        if (axios.isAxiosError(err)) {
+          console.error('API Error Response:', err.response?.data);
+          if (err.response?.status === 401) {
+            setError('Your session has expired. Please log in again.');
+          } else {
+            setError(`Failed to ${isEditMode ? 'update' : 'create'} deliberation: ${err.response?.data?.detail || err.message}`);
+          }
+        } else {
+          setError(`Failed to ${isEditMode ? 'update' : 'create'} deliberation. Please try again.`);
+        }
+        throw err; // Re-throw to be caught by the outer catch
+      } finally {
+        setLoading(false);
+      }
     } catch (err) {
-      console.error('Error creating deliberation:', err);
+      console.error('Error in handleSubmit:', err);
       if (axios.isAxiosError(err)) {
         if (err.response?.status === 401) {
           setError('Your session has expired. Please log in again.');
         } else {
-          setError(`Failed to create deliberation: ${err.response?.data?.detail || err.message}`);
+          setError(`Failed to ${isEditMode ? 'update' : 'create'} deliberation: ${err.response?.data?.detail || err.message}`);
         }
       } else {
-        setError('Failed to create deliberation. Please try again.');
+        setError(`Failed to ${isEditMode ? 'update' : 'create'} deliberation. Please try again.`);
       }
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -477,13 +566,8 @@ const CreateDeliberation: React.FC = () => {
       case 'select':
         return module.multiple ? [] : '';
       case 'distribution':
-        const distributionDefault: Record<string, number> = {};
-        if ('options' in module) {
-          module.options.forEach(option => {
-            distributionDefault[option] = 0;
-          });
-        }
-        return distributionDefault;
+        // Distribution module no longer uses options, return empty object
+        return {};
       case 'vote':
         return null;
       case 'plaintext':
@@ -526,6 +610,129 @@ const CreateDeliberation: React.FC = () => {
     }
   }, [currentPageIndex, isDragging]);
 
+  // Function to handle loading an existing deliberation for editing
+  useEffect(() => {
+    // Only fetch deliberation data when in edit mode
+    if (isEditMode && id) {
+      const fetchDeliberation = async () => {
+        setInitialLoading(true);
+        try {
+          const token = localStorage.getItem('token');
+          if (!token) {
+            throw new Error('No authentication token found');
+          }
+          
+          const response = await axios.get(
+            `http://localhost:8000/api/deliberations/${id}`,
+            {
+              headers: { 
+                'Authorization': `Bearer ${token}`,
+                'Content-Type': 'application/json'
+              }
+            }
+          );
+          
+          const deliberationData = response.data;
+          
+          console.log('Loaded deliberation data:', deliberationData);
+          
+          // Check if config exists and contains necessary data
+          if (!deliberationData.config) {
+            console.warn('Deliberation data does not contain config field:', deliberationData);
+            deliberationData.config = { modules: [], pages: [{ id: uuidv4(), title: 'Page 1', order: 0 }], totalPages: 1 };
+          }
+          
+          // Get totalPages value - if it doesn't exist, calculate from modules
+          const totalPages = deliberationData.config.totalPages || 
+            Math.max(...deliberationData.config.modules.map((m: any) => m.pageIndex || 0), 0) + 1 || 1;
+          
+          // Ensure pages array is properly formed
+          let pages = [];
+          
+          // If pages exist in config, use them
+          if (deliberationData.config.pages && deliberationData.config.pages.length) {
+            pages = deliberationData.config.pages;
+          } else {
+            // Create pages array from scratch based on totalPages
+            pages = Array.from({ length: totalPages }, (_, i) => ({
+              id: uuidv4(),
+              title: `Page ${i + 1}`,
+              order: i
+            }));
+          }
+          
+          // Verify that we have a page object for every page index
+          const existingPageOrders = new Set(pages.map((p: {order: number}) => p.order));
+          for (let i = 0; i < totalPages; i++) {
+            if (!existingPageOrders.has(i)) {
+              pages.push({
+                id: uuidv4(),
+                title: `Page ${i + 1}`,
+                order: i
+              });
+            }
+          }
+          
+          // Convert modules data
+          const modules = deliberationData.config.modules && deliberationData.config.modules.length 
+            ? deliberationData.config.modules.map((module: any) => {
+                // Ensure the module has all required fields and correct types
+                return {
+                  ...module,
+                  // Convert string type to enum if needed
+                  type: module.type || 'plaintext',
+                  // Ensure ID exists
+                  id: module.id || uuidv4(),
+                  // Ensure pageIndex is a number
+                  pageIndex: typeof module.pageIndex === 'number' ? module.pageIndex : 0
+                };
+              })
+            : [];
+          
+          // Update form data with the loaded deliberation
+          setFormData({
+            title: deliberationData.title || '',
+            description: deliberationData.description || '',
+            modules: modules,
+            pages: pages,
+            totalPages: totalPages
+          });
+          
+          // Set deliberation ID
+          setDeliberationId(id);
+          
+          setFeedback({
+            open: true,
+            message: 'Deliberation loaded successfully for editing',
+            type: 'success'
+          });
+          
+          setTimeout(() => {
+            setFeedback(prev => ({ ...prev, open: false }));
+          }, 3000);
+        } catch (err) {
+          console.error('Error loading deliberation for editing:', err);
+          if (axios.isAxiosError(err)) {
+            if (err.response?.status === 401) {
+              setError('Your session has expired. Please log in again.');
+            } else {
+              setError(`Failed to load deliberation: ${err.response?.data?.detail || err.message}`);
+            }
+          } else {
+            setError('Failed to load deliberation. Please try again.');
+          }
+          
+          // Navigate back to dashboard if we can't load the deliberation
+          navigate('/dashboard');
+        } finally {
+          setInitialLoading(false);
+        }
+      };
+      
+      fetchDeliberation();
+    }
+  }, [id, isEditMode, navigate]);
+
   const getStepContent = (step: number) => {
     switch (step) {
       case 0:
@@ -562,131 +769,112 @@ const CreateDeliberation: React.FC = () => {
         );
       case 1:
         return (
-          <Box sx={{ mt: 2 }}>
-            <Paper 
-              elevation={0} 
-              variant="outlined"
-              sx={{ 
-                p: 3, 
-                mb: 4, 
-                borderRadius: 2,
-                backgroundColor: alpha(theme.palette.primary.light, 0.03),
-                borderColor: alpha(theme.palette.primary.main, 0.1)
-              }}
-            >
-              <Stack 
-                direction={{ xs: 'column', sm: 'row' }} 
-                spacing={2} 
-                alignItems="center"
-                sx={{ mb: 2 }}
-              >
-                <FormControl sx={{ minWidth: 200, flex: 1 }} size="small">
-                  <InputLabel id="page-selector-label">Current Page</InputLabel>
-                  <Select
-                    labelId="page-selector-label"
-                    id="page-selector"
-                    value={currentPageIndex.toString()}
-                    label="Current Page"
-                    onChange={(e: SelectChangeEvent) => handlePageChange(Number(e.target.value))}
-                  >
-                    {formData.pages.sort((a, b) => a.order - b.order).map((page) => (
-                      <MenuItem key={page.id} value={page.order.toString()}>
-                        Page {page.order + 1}: {page.title}
-                      </MenuItem>
-                    ))}
-                  </Select>
-                </FormControl>
-                
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
-                  <Box 
-                    sx={{ 
-                      px: 2, 
-                      py: 0.5, 
-                      borderRadius: 1, 
-                      bgcolor: alpha(theme.palette.primary.light, 0.1),
-                      color: 'primary.main',
-                      fontWeight: 'medium',
-                      fontSize: '0.875rem',
-                    }}
-                  >
-                    {currentPageIndex + 1} of {formData.totalPages}
-                  </Box>
-                  
-                  <Stack direction="row" spacing={1} alignItems="center">
-                    <IconButton
-                      onClick={() => handlePageChange(currentPageIndex - 1)}
-                      disabled={currentPageIndex === 0}
-                      color="primary"
-                      size="small"
-                      sx={{ 
-                        border: '1px solid',
-                        borderColor: 'divider'
-                      }}
-                    >
-                      <ArrowBackIcon />
-                    </IconButton>
-                    <IconButton
-                      onClick={() => handlePageChange(currentPageIndex + 1)}
-                      disabled={currentPageIndex === formData.totalPages - 1}
-                      color="primary"
-                      size="small"
-                      sx={{ 
-                        border: '1px solid',
-                        borderColor: 'divider'
-                      }}
-                    >
-                      <ArrowForwardIcon />
-                    </IconButton>
-                  </Stack>
-                </Box>
-              </Stack>
-
-              {/* Page title input */}
-              {formData.pages.length > 0 && currentPageIndex < formData.pages.length && (
-                <TextField
-                  fullWidth
+          <Box>
+            <Typography variant="h6" gutterBottom>
+              Design Your Deliberation
+            </Typography>
+            
+            <Box sx={{ 
+              display: 'flex', 
+              justifyContent: 'space-between', 
+              alignItems: 'center', 
+              mb: 2,
+              borderBottom: '1px solid',
+              borderColor: 'divider',
+              pb: 2
+            }}>
+              <Box sx={{ display: 'flex', alignItems: 'center' }}>
+                <Typography variant="subtitle1" sx={{ fontWeight: 600, mr: 2 }}>
+                  Page {currentPageIndex + 1}{formData.pages.find(p => p.order === currentPageIndex)?.title && formData.pages.find(p => p.order === currentPageIndex)?.title !== `Page ${currentPageIndex + 1}` ? `: ${formData.pages.find(p => p.order === currentPageIndex)?.title}` : ''}
+                </Typography>
+                <TextField 
                   label="Page Title"
-                  value={formData.pages.find(p => p.order === currentPageIndex)?.title || ''}
+                  size="small"
+                  value={formData.pages.find(p => p.order === currentPageIndex)?.title || `Page ${currentPageIndex + 1}`}
                   onChange={(e) => {
                     const currentPage = formData.pages.find(p => p.order === currentPageIndex);
                     if (currentPage) {
                       handlePageTitleChange(currentPage.id, e.target.value);
                     }
                   }}
-                  sx={{ mb: 2 }}
-                  size="small"
-                  placeholder="Enter a title for this page"
+                  sx={{ width: 200, ml: 2 }}
                 />
-              )}
+              </Box>
               
-              <Stack 
-                direction={{ xs: 'column', sm: 'row' }} 
-                spacing={2}
-                sx={{ mb: 2 }}
+              <Box>
+                <Button
+                  disabled={currentPageIndex === 0}
+                  onClick={() => handlePageChange(currentPageIndex - 1)}
+                  startIcon={<ArrowBackIcon />}
+                >
+                  Previous
+                </Button>
+                <Button
+                  disabled={currentPageIndex === formData.totalPages - 1}
+                  onClick={() => handlePageChange(currentPageIndex + 1)}
+                  endIcon={<ArrowForwardIcon />}
+                  sx={{ ml: 1 }}
+                >
+                  Next
+                </Button>
+              </Box>
+            </Box>
+            
+            <Box sx={{ 
+              display: 'flex', 
+              justifyContent: 'center',
+              mb: 3
+            }}>
+              {Array.from({ length: formData.totalPages }).map((_, index) => {
+                const pageData = formData.pages.find(p => p.order === index);
+                return (
+                  <Button
+                    key={index}
+                    variant={currentPageIndex === index ? 'contained' : 'outlined'}
+                    onClick={() => handlePageChange(index)}
+                    sx={{ 
+                      minWidth: 'auto', 
+                      m: 0.5,
+                      borderRadius: '50%',
+                      width: 40,
+                      height: 40,
+                      p: 0
+                    }}
+                    color={currentPageIndex === index ? 'primary' : 'inherit'}
+                  >
+                    {index + 1}
+                  </Button>
+                );
+              })}
+              <Button 
+                onClick={handleAddPage}
+                sx={{ 
+                  minWidth: 'auto', 
+                  m: 0.5,
+                  borderRadius: '50%',
+                  width: 40,
+                  height: 40,
+                  p: 0
+                }}
               >
-                <Button
-                  variant="outlined"
-                  startIcon={<AddIcon />}
-                  onClick={handleAddPage}
-                  size="small"
-                  sx={{ flex: { sm: 1 } }}
-                >
-                  Add Page
-                </Button>
-                <Button
-                  variant="outlined"
-                  color="error"
-                  startIcon={<DeleteIcon />}
-                  onClick={handleDeletePage}
-                  disabled={formData.totalPages <= 1}
-                  size="small"
-                  sx={{ flex: { sm: 1 } }}
-                >
-                  Delete Page
-                </Button>
-              </Stack>
-            </Paper>
-
+                <AddIcon />
+              </Button>
+              <Tooltip title="Delete current page">
+                <span>
+                  <IconButton 
+                    onClick={handleDeletePage}
+                    disabled={formData.totalPages <= 1}
+                    color="error"
+                    sx={{ 
+                      m: 0.5
+                    }}
+                  >
+                    <DeleteIcon />
+                  </IconButton>
+                </span>
+              </Tooltip>
+            </Box>
+            
             <Box sx={{ mb: 4 }}>
               <Button
                 variant="contained"
@@ -1070,115 +1258,156 @@ const CreateDeliberation: React.FC = () => {
               </Typography>
             </Alert>
 
-            {formData.pages.sort((a, b) => a.order - b.order).map((page) => (
-              <Paper
-                key={page.id}
-                elevation={1}
-                sx={{ 
-                  mb: 4, 
-                  borderRadius: 2,
-                  overflow: 'hidden'
-                }}
-              >
-                <Box sx={{ 
-                  p: 2, 
-                  bgcolor: 'primary.main', 
-                  color: 'white',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between'
-                }}>
-                  <Box>
-                    <Typography variant="subtitle1" fontWeight={500}>
-                      Page {page.order + 1}
-                    </Typography>
-                    {page.title && page.title !== `Page ${page.order + 1}` && (
-                      <Typography variant="body2" sx={{ opacity: 0.9 }}>
-                        {page.title}
-                      </Typography>
-                    )}
-                  </Box>
-                  <Typography variant="body2">
-                    {formData.modules.filter(m => m.pageIndex === page.order).length} {formData.modules.filter(m => m.pageIndex === page.order).length === 1 ? 'module' : 'modules'}
-                  </Typography>
-                </Box>
+            {/* Debug information to verify all pages */}
+            {showDebugMode && (
+              <Box sx={{ mb: 2, p: 2, bgcolor: alpha(theme.palette.info.light, 0.1), borderRadius: 2 }}>
+                <Typography variant="subtitle2" color="info.main" gutterBottom>
+                  Page Debug Information
+                </Typography>
+                <Typography variant="body2">
+                  Total pages in config: {formData.totalPages}
+                </Typography>
+                <Typography variant="body2">
+                  Number of page objects: {formData.pages.length}
+                </Typography>
+                <Typography variant="body2">
+                  Page orders: {formData.pages.map(p => p.order).sort((a, b) => a - b).join(', ')}
+                </Typography>
+              </Box>
+            )}
+
+            {/* All pages preview */}
+            {formData.pages
+              .slice() // Create a copy of the array to avoid mutating the original
+              .sort((a, b) => a.order - b.order) // Sort by page order
+              .map((page) => {
+                // Get modules for this page
+                const pageModules = formData.modules.filter(m => m.pageIndex === page.order);
                 
-                <Box sx={{ p: 3 }}>
-                  {formData.modules
-                    .filter(module => module.pageIndex === page.order)
-                    .length === 0 ? (
-                      <Typography color="text.secondary" fontStyle="italic" align="center">
-                        This page has no modules
+                return (
+                  <Paper
+                    key={page.id}
+                    elevation={1}
+                    sx={{ 
+                      mb: 4, 
+                      borderRadius: 2,
+                      overflow: 'hidden',
+                      border: '1px solid',
+                      borderColor: 'divider'
+                    }}
+                  >
+                    <Box sx={{ 
+                      p: 2, 
+                      bgcolor: 'primary.main', 
+                      color: 'white',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between'
+                    }}>
+                      <Box>
+                        <Typography variant="subtitle1" fontWeight={500}>
+                          Page {page.order + 1}{page.title && page.title !== `Page ${page.order + 1}` ? `: ${page.title}` : ''}
+                        </Typography>
+                      </Box>
+                      <Typography variant="body2">
+                        {pageModules.length} {pageModules.length === 1 ? 'module' : 'modules'}
                       </Typography>
-                    ) : (
-                      formData.modules
-                        .filter(module => module.pageIndex === page.order)
-                        .map((module) => (
-                          <Box key={module.id} sx={{ mb: 3, px: 1, py: 2, '&:last-child': { mb: 0 } }}>
-                            <ModuleFactory
-                              key={module.id}
-                              module={module}
-                              onDelete={() => {}}
-                              isEditing={false}
-                              value={previewModuleValues[module.id]}
-                              onChange={(value) => handlePreviewValueChange(module.id, value)}
-                              moduleValues={moduleData}
-                              moduleReferences={moduleData}
-                              showDebug={showDebugMode}
-                              existingModules={formData.modules}
-                              comments={module.type === 'vote' ? [
-                                { id: '1', text: 'Example comment 1', userId: '1', votes: { up: 2, down: 1, neutral: 0 } },
-                                { id: '2', text: 'Example comment 2', userId: '2', votes: { up: 1, down: 0, neutral: 1 } }
-                              ] : undefined}
-                              onVote={module.type === 'vote' ? (commentId, voteType) => {
-                                // Simulate vote in preview
-                                console.log(`Voted ${voteType} on comment ${commentId}`);
-                              } : undefined}
-                            />
-                          </Box>
-                        ))
-                    )
-                  }
-                </Box>
-              </Paper>
-            ))}
-            
-            <Box sx={{ mt: 4, mb: 2 }}>
-              <Paper
-                elevation={1}
-                sx={{ 
-                  p: 3, 
-                  borderRadius: 2,
-                  bgcolor: alpha(theme.palette.warning.light, 0.05),
-                  borderColor: alpha(theme.palette.warning.main, 0.2),
+                    </Box>
+                    
+                    <Box sx={{ p: 3 }}>
+                      {pageModules.length === 0 ? (
+                        <Typography color="text.secondary" fontStyle="italic" align="center">
+                          This page has no modules
+                        </Typography>
+                      ) : (
+                        pageModules
+                          .sort((a, b) => {
+                            // Get the index of each module in the original array to maintain correct order
+                            const indexA = formData.modules.findIndex(m => m.id === a.id);
+                            const indexB = formData.modules.findIndex(m => m.id === b.id);
+                            return indexA - indexB;
+                          })
+                          .map((module) => (
+                            <Box key={module.id} sx={{ mb: 3, px: 1, py: 2, '&:last-child': { mb: 0 } }}>
+                              <ModuleFactory
+                                key={module.id}
+                                module={module}
+                                onDelete={() => {}}
+                                isEditing={false}
+                                value={previewModuleValues[module.id]}
+                                onChange={(value) => handlePreviewValueChange(module.id, value)}
+                                moduleValues={moduleData}
+                                moduleReferences={moduleData}
+                                showDebug={showDebugMode}
+                                existingModules={formData.modules}
+                                comments={module.type === 'vote' ? [
+                                  { id: '1', text: 'Example comment 1', userId: '1', votes: { up: 2, down: 1, neutral: 0 } },
+                                  { id: '2', text: 'Example comment 2', userId: '2', votes: { up: 1, down: 0, neutral: 1 } }
+                                ] : undefined}
+                                onVote={module.type === 'vote' ? (commentId, voteType) => {
+                                  // Simulate vote in preview
+                                  console.log(`Voted ${voteType} on comment ${commentId}`);
+                                } : undefined}
+                              />
+                            </Box>
+                          ))
+                      )}
+                    </Box>
+                  </Paper>
+                );
+              })
+            }
+
+            {/* Page validation */}
+            {formData.pages.length < formData.totalPages && (
+              <Alert 
+                severity="warning" 
+                sx={{ mb: 3, borderRadius: 2 }}
+              >
+                <Typography variant="body1">
+                  <strong>Warning:</strong> Some page data appears to be missing. There are {formData.totalPages} pages configured but only {formData.pages.length} page objects found.
+                </Typography>
+              </Alert>
+            )}
+
+            <Typography variant="h6" gutterBottom sx={{ mt: 4, mb: 3, fontWeight: 500 }}>
+              Module Data Structure
+            </Typography>
+
+            <Paper
+              elevation={1}
+              sx={{ 
+                p: 3, 
+                borderRadius: 2,
+                bgcolor: alpha(theme.palette.warning.light, 0.05),
+                borderColor: alpha(theme.palette.warning.main, 0.2),
+                border: '1px solid',
+              }}
+            >
+              <Typography variant="h6" color="warning.dark" gutterBottom>
+                Module Data Structure
+              </Typography>
+              <Typography variant="body2" paragraph>
+                Here's the complete data structure of your modules, including configuration and current values. This is what's used for module references.
+              </Typography>
+              <Box
+                sx={{
+                  p: 2,
+                  borderRadius: 1,
+                  bgcolor: 'background.paper',
                   border: '1px solid',
+                  borderColor: 'divider',
+                  fontFamily: 'monospace',
+                  fontSize: '0.75rem',
+                  maxHeight: '400px',
+                  overflow: 'auto'
                 }}
               >
-                <Typography variant="h6" color="warning.dark" gutterBottom>
-                  Module Data Structure
-                </Typography>
-                <Typography variant="body2" paragraph>
-                  Here's the complete data structure of your modules, including configuration and current values. This is what's used for module references.
-                </Typography>
-                <Box
-                  sx={{
-                    p: 2,
-                    borderRadius: 1,
-                    bgcolor: 'background.paper',
-                    border: '1px solid',
-                    borderColor: 'divider',
-                    fontFamily: 'monospace',
-                    fontSize: '0.75rem',
-                    maxHeight: '400px',
-                    overflow: 'auto'
-                  }}
-                >
-                  <pre style={{ margin: 0 }}>
-                    {JSON.stringify(moduleData, null, 2)}
-                  </pre>
-                </Box>
-              </Paper>
-            </Box>
+                <pre style={{ margin: 0 }}>
+                  {JSON.stringify(moduleData, null, 2)}
+                </pre>
+              </Box>
+            </Paper>
           </Box>
         );
       default:
@@ -1186,71 +1415,60 @@ const CreateDeliberation: React.FC = () => {
     }
   };
 
-  return (
-    <Container maxWidth="lg" sx={{ py: 4 }}>
-      <Paper 
-        elevation={1}
-        sx={{ 
-          p: { xs: 2, sm: 4 },
-          borderRadius: 3,
-          mb: 4,
-          bgcolor: 'background.paper',
-          backgroundImage: 'linear-gradient(to bottom, rgba(255,255,255,0.7), rgba(255,255,255,1))',
-          boxShadow: '0 4px 20px rgba(0,0,0,0.05)'
-        }}
-      >
-        <Typography 
-          variant="h4" 
-          gutterBottom
-          sx={{ 
-            fontWeight: 600,
-            color: 'primary.main',
-            pb: 1
+  if (initialLoading) {
+    return (
+      <Container maxWidth="md">
+        <Box 
+          sx={{
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            minHeight: '60vh'
           }}
         >
-          Create New Deliberation
-        </Typography>
+          <CircularProgress size={60} thickness={4} />
+          <Typography variant="h6" mt={3} color="text.secondary">
+            Loading deliberation for editing...
+          </Typography>
+        </Box>
+      </Container>
+    );
+  }
 
-        <Stepper 
-          activeStep={activeStep} 
-          sx={{ 
-            mb: { xs: 3, sm: 5 },
-            '& .MuiStepLabel-label': {
-              fontWeight: 500
-            },
-            '& .MuiStepIcon-root.Mui-active': {
-              color: 'primary.main'
-            },
-            '& .MuiStepIcon-root.Mui-completed': {
-              color: 'success.main'
-            }
-          }}
-          alternativeLabel
-        >
+  return (
+    <Container maxWidth="md">
+      <Paper
+        elevation={2}
+        sx={{ p: 3, borderRadius: 3, position: 'relative', mb: 4 }}
+      >
+        <Typography variant="h4" component="h1" gutterBottom sx={{ fontWeight: 700 }}>
+          {isEditMode ? 'Edit Deliberation' : 'Create New Deliberation'}
+        </Typography>
+        <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
+          {isEditMode 
+            ? 'Update your deliberation design and settings below.' 
+            : 'Create a new deliberation by filling out the information below.'}
+        </Typography>
+        
+        <Stepper activeStep={activeStep} alternativeLabel sx={{ mb: 4 }}>
           {steps.map((label) => (
             <Step key={label}>
               <StepLabel>{label}</StepLabel>
             </Step>
           ))}
         </Stepper>
-
+        
         {getStepContent(activeStep)}
-
-        <Box 
-          sx={{ 
-            mt: 4, 
-            display: 'flex', 
-            justifyContent: 'space-between',
-            borderTop: '1px solid',
-            borderColor: 'divider',
-            pt: 4
-          }}
-        >
+        
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 3 }}>
           <Button
             onClick={handleBack}
             disabled={activeStep === 0}
-            variant="outlined"
-            sx={{ px: 3 }}
+            sx={{ 
+              px: 4,
+              visibility: activeStep === 0 ? 'hidden' : 'visible'
+            }}
           >
             Back
           </Button>
@@ -1263,7 +1481,9 @@ const CreateDeliberation: React.FC = () => {
               boxShadow: 2
             }}
           >
-            {activeStep === steps.length - 1 ? 'Create' : 'Next'}
+            {activeStep === steps.length - 1 
+              ? (isEditMode ? 'Update' : 'Create') 
+              : 'Next'}
           </Button>
         </Box>
       </Paper>
@@ -1296,7 +1516,7 @@ const CreateDeliberation: React.FC = () => {
             fontWeight: 600
           }}
         >
-          Deliberation Created Successfully
+          {isEditMode ? 'Deliberation Updated Successfully' : 'Deliberation Created Successfully'}
         </DialogTitle>
         <DialogContent>
           <Box sx={{ 
@@ -1308,7 +1528,9 @@ const CreateDeliberation: React.FC = () => {
             mb: 2
           }}>
             <Typography>
-              Your deliberation has been created. You can now manage it and share it with participants.
+              {isEditMode
+                ? 'Your deliberation has been updated. You can continue managing it and sharing it with participants.'
+                : 'Your deliberation has been created. You can now manage it and share it with participants.'}
             </Typography>
           </Box>
         </DialogContent>
@@ -1319,7 +1541,7 @@ const CreateDeliberation: React.FC = () => {
             color="primary"
             sx={{ borderRadius: 2, px: 3 }}
           >
-            Go to Management Page
+            Go to Dashboard
           </Button>
         </DialogActions>
       </Dialog>

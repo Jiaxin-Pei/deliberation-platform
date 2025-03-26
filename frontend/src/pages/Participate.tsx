@@ -116,13 +116,8 @@ const Participate: React.FC = () => {
       case 'select':
         return module.multiple ? [] : '';
       case 'distribution':
-        const distributionDefault: Record<string, number> = {};
-        if ('options' in module) {
-          module.options.forEach(option => {
-            distributionDefault[option] = 0;
-          });
-        }
-        return distributionDefault;
+        // Distribution module no longer uses options, return empty object
+        return {};
       case 'vote':
         return null;
       case 'plaintext':

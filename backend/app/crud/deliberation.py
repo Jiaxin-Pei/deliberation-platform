@@ -112,14 +112,47 @@ def update_deliberation(
     db.refresh(db_deliberation)
     return db_deliberation
 
-def delete_deliberation(db: Session, deliberation_id: UUID) -> bool:
+def delete_deliberation(db: Session, deliberation_id: UUID, force: bool = False) -> dict:
+    """
+    Delete a deliberation and all associated data.
+    If the deliberation has responses, it will require confirmation (force=True)
+    Returns a dictionary with status and message.
+    """
+    # First check if the deliberation exists
     db_deliberation = get_deliberation(db, deliberation_id)
     if not db_deliberation:
-        return False
+        return {"success": False, "message": "Deliberation not found"}
     
-    db.delete(db_deliberation)
-    db.commit()
-    return True
+    # Check if there are responses
+    from app.models.response import Response
+    response_count = db.query(func.count(Response.id)).filter(Response.deliberation_id == deliberation_id).scalar()
+    
+    # If there are responses and force is False, require confirmation
+    if response_count > 0 and not force:
+        return {
+            "success": False, 
+            "needs_confirmation": True,
+            "message": f"This deliberation has {response_count} responses. Set force=True to confirm deletion."
+        }
+    
+    try:
+        # First delete all associated responses
+        db.query(Response).filter(Response.deliberation_id == deliberation_id).delete()
+        
+        # Delete all participants
+        from app.models.participant import Participant
+        db.query(Participant).filter(Participant.deliberation_id == deliberation_id).delete()
+        
+        # Then delete the deliberation
+        db.delete(db_deliberation)
+        
+        # Commit the transaction
+        db.commit()
+        return {"success": True, "message": "Deliberation deleted successfully"}
+    except Exception as e:
+        db.rollback()
+        print(f"Error deleting deliberation: {e}")
+        return {"success": False, "message": f"Error deleting deliberation: {str(e)}"}
 
 def update_deliberation_status(
     db: Session,

@@ -92,19 +92,38 @@ def update_deliberation(
 @router.delete("/{deliberation_id}")
 def delete_deliberation(
     deliberation_id: UUID,
+    force: bool = Query(False, description="Force deletion even if there are responses"),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    """Delete a deliberation."""
+    """
+    Delete a deliberation.
+    
+    If the deliberation has responses, it will require confirmation by setting force=true.
+    """
     deliberation = deliberation_crud.get_deliberation(db=db, deliberation_id=deliberation_id)
     if not deliberation:
         raise HTTPException(status_code=404, detail="Deliberation not found")
     if deliberation.creator_id != current_user.id:
         raise HTTPException(status_code=403, detail="Not enough permissions")
-    success = deliberation_crud.delete_deliberation(db=db, deliberation_id=deliberation_id)
-    if not success:
-        raise HTTPException(status_code=500, detail="Failed to delete deliberation")
-    return {"message": "Deliberation deleted successfully"}
+        
+    result = deliberation_crud.delete_deliberation(db=db, deliberation_id=deliberation_id, force=force)
+    
+    if not result["success"]:
+        if result.get("needs_confirmation"):
+            # Return 409 Conflict with a message indicating confirmation is needed
+            raise HTTPException(
+                status_code=409, 
+                detail={
+                    "message": result["message"],
+                    "needs_confirmation": True,
+                    "force_param_required": True
+                }
+            )
+        # Other error
+        raise HTTPException(status_code=500, detail=result["message"])
+        
+    return {"message": result["message"]}
 
 @router.post("/{deliberation_id}/launch", response_model=Deliberation)
 def launch_deliberation(

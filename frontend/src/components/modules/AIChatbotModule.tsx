@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   Box, 
   Typography, 
@@ -67,37 +67,142 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
   const [round, setRound] = useState(1);
   const [apiKey, setApiKey] = useState(localStorage.getItem('openai_api_key') || '');
   const isPreviewMode = !isEditing && moduleValues && Object.keys(moduleValues).length > 0;
+  const [initializedChat, setInitializedChat] = useState(false);
+  const chatRef = useRef<HTMLDivElement>(null);
 
   // Function to process system prompt and replace {module_id} placeholders
   const processSystemPrompt = (systemPrompt: string): string => {
     return processModuleReferences(systemPrompt, moduleValues, module.id);
   };
 
-  // Initialize with system message
-  useEffect(() => {
-    // Only reset messages in non-editing mode or if value doesn't exist
-    if (!isEditing) {
-      if (value?.messages && Array.isArray(value.messages) && value.messages.length > 0) {
-        // If we have existing messages, use those
-        setMessages(value.messages);
-        setRound(value.round || 1);
-      } else {
-        // Process the system prompt for module references
-        const processedSystemPrompt = processSystemPrompt(module.systemPrompt);
-        
-        // Start with system message and optional welcome message
-        const initialMessages: Message[] = [
-          { role: 'system', content: processedSystemPrompt },
-          { role: 'assistant', content: 'Hello! I\'m your AI assistant. How can I help you today?' }
-        ];
-        setMessages(initialMessages);
-        // Save initial state to the value
-        if (onChange) {
-          onChange({ messages: initialMessages, round: 1 });
-        }
+  // Generate AI response based on messages
+  const generateAIResponse = async (messagesForAPI: Message[]): Promise<Message | null> => {
+    try {
+      // Use module API key or saved API key
+      const effectiveApiKey = module.apiKeyField || apiKey;
+      
+      if (!effectiveApiKey) {
+        return { 
+          role: 'assistant', 
+          content: 'Error: No API key provided. Please ensure an API key is set for this module.' 
+        };
+      }
+
+      const response = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${effectiveApiKey}`
+        },
+        body: JSON.stringify({
+          model: module.modelType,
+          messages: messagesForAPI,
+          temperature: 0.7,
+        })
+      });
+      
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => null);
+        const errorMessage = errorData?.error?.message || `API request failed: ${response.statusText}`;
+        throw new Error(errorMessage);
+      }
+      
+      const data = await response.json();
+      return data.choices[0].message;
+    } catch (error) {
+      console.error('Error generating initial response:', error);
+      return {
+        role: 'assistant',
+        content: `Error initializing AI assistant: ${error instanceof Error ? error.message : 'Unknown error occurred'}`
+      };
+    }
+  };
+
+  // Function to initialize chat with first message from API
+  const initializeChat = async () => {
+    if (initializedChat || isEditing) return;
+    
+    // Set loading state
+    setIsLoading(true);
+    
+    // Process the system prompt for module references
+    const processedSystemPrompt = processSystemPrompt(module.systemPrompt);
+    
+    // Start with just the system message
+    const initialMessages: Message[] = [
+      { role: 'system', content: processedSystemPrompt }
+    ];
+    
+    setMessages(initialMessages);
+    
+    // Generate initial AI greeting based on the system prompt
+    const assistantMessage = await generateAIResponse(initialMessages);
+    if (assistantMessage) {
+      const newMessages = [...initialMessages, assistantMessage];
+      setMessages(newMessages);
+      if (onChange) {
+        onChange({ messages: newMessages, round: 1 });
       }
     }
-  }, [isEditing, module.systemPrompt, value, onChange, moduleValues, processSystemPrompt]);
+    
+    setIsLoading(false);
+    setInitializedChat(true);
+  };
+
+  // Function to check if element is in viewport
+  const isInViewport = (element: HTMLElement): boolean => {
+    const rect = element.getBoundingClientRect();
+    return (
+      rect.top >= 0 &&
+      rect.left >= 0 &&
+      rect.bottom <= (window.innerHeight || document.documentElement.clientHeight) &&
+      rect.right <= (window.innerWidth || document.documentElement.clientWidth)
+    );
+  };
+
+  // Set up intersection observer to detect when component is visible
+  useEffect(() => {
+    if (isEditing || initializedChat || !chatRef.current) return;
+    
+    if (value?.messages && Array.isArray(value.messages) && value.messages.length > 0) {
+      // If we have existing messages, use those
+      setMessages(value.messages);
+      setRound(value.round || 1);
+      setInitializedChat(true);
+      return;
+    }
+    
+    // Create intersection observer
+    const observer = new IntersectionObserver((entries) => {
+      if (entries[0].isIntersecting && !initializedChat) {
+        initializeChat();
+      }
+    }, { threshold: 0.1 });
+    
+    // Start observing the chatbot component
+    observer.observe(chatRef.current);
+    
+    // Cleanup
+    return () => {
+      if (chatRef.current) {
+        observer.unobserve(chatRef.current);
+      }
+    };
+  }, [isEditing, initializedChat, value]);
+
+  // Initialize in editing mode
+  useEffect(() => {
+    if (isEditing && !initializedChat) {
+      // In editing mode, just set a simple template response
+      const processedSystemPrompt = processSystemPrompt(module.systemPrompt);
+      const initialMessages: Message[] = [
+        { role: 'system', content: processedSystemPrompt },
+        { role: 'assistant', content: 'This is a preview of the AI assistant. In the actual deliberation, the first message will be generated based on your system prompt.' }
+      ];
+      setMessages(initialMessages);
+      setInitializedChat(true);
+    }
+  }, [isEditing]);
 
   const handleSend = async () => {
     if (!input.trim()) return;
@@ -109,52 +214,15 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
     setIsLoading(true);
     
     try {
-      // Skip actual API call in editing or preview mode
-      if (isEditing || isPreviewMode) {
-        // Simulate response in edit/preview mode
+      // Only simulate response in editing mode, not in preview mode
+      if (isEditing) {
+        // Simulate response in edit mode only
         setTimeout(() => {
           // Create a more contextual response based on the input and system prompt
-          let responseContent = '';
+          const responseContent = `This is a simulated response in editor mode. 
+          In the actual module, this would be a response from the ${module.modelType} model.
           
-          if (isPreviewMode) {
-            // In preview mode, create a more realistic response that references other module values
-            const matchingModuleIds = Object.keys(moduleValues).filter(id => 
-              id !== module.id && input.toLowerCase().includes(id)
-            );
-            
-            if (matchingModuleIds.length > 0) {
-              // The user mentioned a module ID in their message
-              const mentionedModuleId = matchingModuleIds[0];
-              responseContent = `I see you mentioned ${mentionedModuleId}. Based on the value "${formatModuleValue(moduleValues[mentionedModuleId])}", I can provide a relevant response.
-              
-              This is a simulated AI response in preview mode showing how the AI would reference other module values.`;
-            } else if (input.toLowerCase().includes("reference") || input.toLowerCase().includes("module")) {
-              // The user is asking about references
-              responseContent = `Module references allow dynamic content based on user responses. For example:
-              
-              ${
-                Object.keys(moduleValues)
-                  .filter(id => id !== module.id)
-                  .slice(0, 2)
-                  .map(id => `- Module ${id} has value: ${formatModuleValue(moduleValues[id])}`)
-                  .join('\n')
-              }
-              
-              This is how module references appear when replaced with actual values.`;
-            } else {
-              responseContent = `This is a simulated response in preview mode. Your system prompt:
-              
-              "${processSystemPrompt(module.systemPrompt)}"
-              
-              In the actual deliberation, users will get real AI responses based on this prompt.`;
-            }
-          } else {
-            // Standard edit mode response
-            responseContent = `This is a simulated response in preview mode. 
-            In the actual module, this would be a response from the ${module.modelType} model.
-            
-            Note: In the actual deliberation, your system prompt will have any {module_id.property} placeholders replaced with the participant's previous responses.`;
-          }
+          Note: In the actual deliberation, your system prompt will have any {module_id.property} placeholders replaced with the participant's previous responses.`;
           
           const assistantMessage: Message = { 
             role: 'assistant', 
@@ -171,34 +239,49 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
           }
         }, 1000);
       } else {
-        // Real API call in participate mode
-        if (!apiKey && !module.apiKeyField) {
+        // Real API call in participate and preview mode
+        // Check for API key - either from module or from localStorage
+        const effectiveApiKey = module.apiKeyField || apiKey;
+        
+        if (!effectiveApiKey) {
           setIsLoading(false);
           const errorMessage: Message = { 
             role: 'assistant', 
-            content: 'Error: No API key provided. Please contact the administrator.' 
+            content: 'Error: No API key provided. Please ensure an API key is set for this module.' 
           };
           const newMessages = [...updatedMessages, errorMessage];
           setMessages(newMessages);
+          if (onChange) {
+            onChange({ messages: newMessages, round: round });
+          }
           return;
         }
+        
+        // Add system message for OpenAI API
+        const processedSystemPrompt = processSystemPrompt(module.systemPrompt);
+        const messagesForAPI = [
+          { role: 'system', content: processedSystemPrompt },
+          ...updatedMessages.filter(msg => msg.role !== 'system')
+        ];
         
         // Make API request to OpenAI
         const response = await fetch('https://api.openai.com/v1/chat/completions', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            'Authorization': `Bearer ${apiKey || module.apiKeyField}`
+            'Authorization': `Bearer ${effectiveApiKey}`
           },
           body: JSON.stringify({
             model: module.modelType,
-            messages: updatedMessages.filter(msg => msg.role !== 'system'),
+            messages: messagesForAPI,
             temperature: 0.7,
           })
         });
         
         if (!response.ok) {
-          throw new Error(`API request failed: ${response.statusText}`);
+          const errorData = await response.json().catch(() => null);
+          const errorMessage = errorData?.error?.message || `API request failed: ${response.statusText}`;
+          throw new Error(errorMessage);
         }
         
         const data = await response.json();
@@ -218,7 +301,11 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
         role: 'assistant', 
         content: `Error: ${error instanceof Error ? error.message : 'Unknown error occurred'}` 
       };
-      setMessages([...updatedMessages, errorMessage]);
+      const newMessages = [...updatedMessages, errorMessage];
+      setMessages(newMessages);
+      if (onChange) {
+        onChange({ messages: newMessages, round: round });
+      }
     } finally {
       setIsLoading(false);
     }
@@ -253,7 +340,7 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
     // If in editing mode, show available module IDs helper
     if (isEditing) {
       return (
-        <Box sx={{ width: '100%' }}>
+        <Box sx={{ width: '100%' }} ref={chatRef}>
           <Paper 
             elevation={2}
             sx={{ 
@@ -394,7 +481,7 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
 
     // Non-editing mode display
     return (
-      <Box sx={{ width: '100%' }}>
+      <Box sx={{ width: '100%' }} ref={chatRef}>
         {/* Existing chat UI for participate mode */}
         <Paper 
           elevation={2}

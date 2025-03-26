@@ -32,8 +32,9 @@ export interface SelectModule extends ModuleBase {
 
 export interface DistributionModule extends ModuleBase {
   type: 'distribution';
-  options: string[];
-  totalPoints: number;
+  sourceLikertModule?: string;
+  showDistributionPlot?: boolean;
+  initialDistribution?: Record<string, number>;
 }
 
 export interface VoteModule extends ModuleBase {

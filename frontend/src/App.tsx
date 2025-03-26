@@ -13,6 +13,7 @@ import CreateDeliberation from './pages/CreateDeliberation';
 import ManageDeliberation from './pages/ManageDeliberation';
 import Participate from './pages/Participate';
 import ViewResults from './pages/ViewResults';
+import DeliberationDashboard from './pages/DeliberationDashboard';
 
 const theme = createTheme({
   palette: {
@@ -157,6 +158,26 @@ const App: React.FC = () => {
                 <PrivateRoute>
                   <Layout>
                     <CreateDeliberation />
+                  </Layout>
+                </PrivateRoute>
+              }
+            />
+            <Route
+              path="/edit/:id"
+              element={
+                <PrivateRoute>
+                  <Layout>
+                    <CreateDeliberation />
+                  </Layout>
+                </PrivateRoute>
+              }
+            />
+            <Route
+              path="/deliberation/:id"
+              element={
+                <PrivateRoute>
+                  <Layout>
+                    <DeliberationDashboard />
                   </Layout>
                 </PrivateRoute>
               }

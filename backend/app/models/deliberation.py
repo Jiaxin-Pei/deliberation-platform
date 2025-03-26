@@ -24,5 +24,5 @@ class Deliberation(BaseModel):
     
     # Relationships
     creator = relationship("User", back_populates="deliberations")
-    responses = relationship("Response", back_populates="deliberation")
-    participants = relationship("Participant", back_populates="deliberation") 
+    responses = relationship("Response", back_populates="deliberation", cascade="all, delete-orphan")
+    participants = relationship("Participant", back_populates="deliberation", cascade="all, delete-orphan") 

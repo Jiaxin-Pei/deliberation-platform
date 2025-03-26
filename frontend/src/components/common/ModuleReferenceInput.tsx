@@ -25,6 +25,7 @@ export interface ModuleOption {
   id: string;
   title: string;
   type: string;
+  pageIndex?: number;
 }
 
 interface ModuleReferenceInputProps extends Omit<TextFieldProps, 'onChange'> {
