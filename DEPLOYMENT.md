@@ -4,6 +4,7 @@ This guide provides step-by-step instructions for deploying the Deliberation Pla
 
 ## Prerequisites
 
+
 1. Ubuntu Server (20.04 LTS or newer)
 2. Root or sudo access
 3. Domain name (optional but recommended)
