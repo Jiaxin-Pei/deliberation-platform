@@ -4,9 +4,10 @@ import TextModule from './TextModule';
 import LikertModule from './LikertModule';
 import SelectModule from './SelectModule';
 import DistributionModule from './DistributionModule';
-import VoteModule from './VoteModule';
 import PlainTextModule from './PlainTextModule';
 import AIChatbotModule from './AIChatbotModule';
+import FaceOfCrowdModule from './FaceOfCrowdModule';
+import CommentVotingModule from './CommentVotingModule';
 
 interface ModuleFactoryProps {
   module: Module;
@@ -97,16 +98,6 @@ const ModuleFactory: React.FC<ModuleFactoryProps> = ({
         />
       );
     
-    case 'vote':
-      return (
-        <VoteModule
-          module={module}
-          {...baseProps}
-          comments={comments}
-          onVote={onVote}
-        />
-      );
-    
     case 'plaintext':
       return (
         <PlainTextModule
@@ -124,6 +115,26 @@ const ModuleFactory: React.FC<ModuleFactoryProps> = ({
           value={value}
           onChange={onChange}
           moduleValues={moduleValues}
+        />
+      );
+    
+    case 'face_of_crowd':
+      return (
+        <FaceOfCrowdModule
+          module={module}
+          {...baseProps}
+          value={value}
+          onChange={onChange}
+        />
+      );
+    
+    case 'comment_voting':
+      return (
+        <CommentVotingModule
+          module={module}
+          {...baseProps}
+          value={value}
+          onChange={onChange}
         />
       );
     

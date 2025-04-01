@@ -1,0 +1,696 @@
+import React, { useState, useEffect } from 'react';
+import { 
+  Box,
+  Typography,
+  Paper,
+  useTheme,
+  alpha,
+  Grid,
+  CircularProgress,
+  Alert,
+  ToggleButtonGroup,
+  ToggleButton
+} from '@mui/material';
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  ResponsiveContainer,
+  ReferenceLine,
+  Legend,
+  Label,
+  Tooltip as RechartsTooltip,
+  PieChart,
+  Pie,
+  Cell
+} from 'recharts';
+import BarChartIcon from '@mui/icons-material/BarChart';
+import PieChartIcon from '@mui/icons-material/PieChart';
+import BaseModule from './BaseModule';
+import { FaceOfCrowdModule as FaceOfCrowdModuleType, ModuleBase, LikertModule } from '../../types/modules';
+import { processModuleReferences } from '../../utils/moduleReferences';
+import axios from 'axios';
+
+interface DistributionData {
+  value: number;
+  count: number;
+  label: string;
+  name?: string;
+  color?: string;
+}
+
+interface FaceOfCrowdModuleProps {
+  module: FaceOfCrowdModuleType;
+  onDelete: (id: string) => void;
+  onUpdateId?: (oldId: string, newId: string) => boolean;
+  onUpdateModule?: (updatedModule: ModuleBase) => void;
+  isEditing?: boolean;
+  isDragging?: boolean;
+  value?: Record<string, number>;
+  onChange?: (value: Record<string, number>) => void;
+  existingModuleIds?: string[];
+  moduleValues?: Record<string, any>;
+  existingModules?: ModuleBase[];
+  showDebug?: boolean;
+}
+
+const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#9370DB', '#FF6B6B'];
+
+const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
+  module,
+  onDelete,
+  onUpdateId,
+  onUpdateModule,
+  isEditing = false,
+  isDragging = false,
+  value = {},
+  onChange,
+  existingModuleIds = [],
+  moduleValues = {},
+  existingModules = [],
+  showDebug = false
+}) => {
+  const theme = useTheme();
+  
+  // State for distribution data
+  const [distributionData, setDistributionData] = useState<DistributionData[]>([]);
+  const [likertModule, setLikertModule] = useState<LikertModule | null>(null);
+  const [currentUserValue, setCurrentUserValue] = useState<number | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [chartType, setChartType] = useState<'bar' | 'pie'>(module.chartType || 'bar');
+  const [apiResponseCount, setApiResponseCount] = useState<number>(0);
+  const [apiResponseValues, setApiResponseValues] = useState<number[]>([]);
+  
+  // Safe module values for passing to child components
+  const safeModuleValues = { ...moduleValues };
+  
+  // Custom tooltip formatter functions
+  const formatTooltipValue = (value: number, name: string): [string, string] => {
+    return [`${value} responses`, 'Count'];
+  };
+  
+  const formatTooltipLabel = (value: string | number): string => {
+    if (!likertModule) return `Level ${value}`;
+    
+    let numValue: number;
+    if (typeof value === 'number') {
+      numValue = value;
+    } else {
+      numValue = parseInt(value);
+      if (isNaN(numValue)) return value.toString();
+    }
+    
+    const index = numValue - 1;
+    let label = `Opinion level ${numValue}`;
+    
+    if (index === 0) {
+      label += ` (${likertModule.minLabel})`;
+    } else if (index === likertModule.steps - 1) {
+      label += ` (${likertModule.maxLabel})`;
+    }
+    
+    return label;
+  };
+  
+  // Handle chart type change
+  const handleChartTypeChange = (
+    event: React.MouseEvent<HTMLElement>,
+    newChartType: 'bar' | 'pie' | null
+  ) => {
+    if (newChartType !== null) {
+      setChartType(newChartType);
+      
+      // Update module configuration if onUpdateModule is available
+      if (onUpdateModule) {
+        onUpdateModule({
+          ...module,
+          chartType: newChartType
+        } as ModuleBase);
+      }
+    }
+  };
+  
+  // Find the source Likert module from existingModules
+  useEffect(() => {
+    setLoading(true);
+    
+    if (module.sourceLikertModule && existingModules.length > 0) {
+      const sourceModule = existingModules.find(
+        m => m.id === module.sourceLikertModule && m.type === 'likert'
+      );
+      
+      if (sourceModule) {
+        // Type assertion after verification
+        const likertSourceModule: LikertModule = { 
+          id: sourceModule.id,
+          type: 'likert',
+          title: sourceModule.title,
+          description: sourceModule.description,
+          required: sourceModule.required,
+          pageIndex: sourceModule.pageIndex,
+          minLabel: (sourceModule as any).minLabel || '',
+          maxLabel: (sourceModule as any).maxLabel || '',
+          steps: (sourceModule as any).steps || 5
+        };
+        
+        setLikertModule(likertSourceModule);
+      } else {
+        setLikertModule(null);
+      }
+    } else {
+      setLikertModule(null);
+    }
+    
+    setLoading(false);
+  }, [module.sourceLikertModule, existingModules]);
+  
+  // Generate distribution data from responses
+  useEffect(() => {
+    if (!likertModule) return;
+    if (!likertModule.steps) return;
+
+    setLoading(true);
+    
+    // First check if we have real data from the API or from moduleValues._responses 
+    const hasApiResponses = apiResponseValues.length > 0;
+    const hasModuleResponses = moduleValues._responses && 
+                               moduleValues._responses[likertModule.id] && 
+                               Array.isArray(moduleValues._responses[likertModule.id]) && 
+                               moduleValues._responses[likertModule.id].length > 0;
+    
+    console.log(`[FaceOfCrowd] hasApiResponses: ${hasApiResponses}, hasModuleResponses: ${hasModuleResponses}`);
+    
+    // Use moduleValues._responses data directly in preview mode if available
+    if (isEditing && hasModuleResponses) {
+      console.log(`[Preview] Using _responses data with ${moduleValues._responses[likertModule.id].length} items`);
+      const moduleResponsesData = moduleValues._responses[likertModule.id];
+      
+      // Count the frequency of each value and process the data
+      const stepValues = Array.from({ length: likertModule.steps }, (_, i) => String(i + 1));
+      const initialData = stepValues.map(step => {
+        const stepNum = parseInt(step);
+        const count = moduleResponsesData.filter((value: any) => String(value) === step).length;
+        return {
+          value: stepNum,
+          name: step,
+          count,
+          color: getStepColor(stepNum, likertModule.steps, theme),
+          label: getStepLabel(stepNum, likertModule.steps, likertModule.minLabel, likertModule.maxLabel)
+        };
+      });
+      
+      // Set the prepared data 
+      setApiResponseValues(moduleResponsesData);
+      setApiResponseCount(moduleResponsesData.length);
+      setDistributionData(initialData);
+      setLoading(false);
+      return;
+    }
+    
+    // Then use API responses data
+    if (hasApiResponses) {
+      console.log(`[FaceOfCrowd] Using API responses data with ${apiResponseValues.length} items:`, apiResponseValues);
+      
+      // Count the frequency of each value
+      const stepValues = Array.from({ length: likertModule.steps }, (_, i) => String(i + 1));
+      const initialData = stepValues.map(step => {
+        const stepNum = parseInt(step);
+        const count = apiResponseValues.filter(value => String(value) === step).length;
+        return {
+          value: stepNum,
+          name: step,
+          count,
+          color: getStepColor(stepNum, likertModule.steps, theme),
+          label: getStepLabel(stepNum, likertModule.steps, likertModule.minLabel, likertModule.maxLabel)
+        };
+      });
+      
+      setDistributionData(initialData);
+      setLoading(false);
+      return;
+    }
+    
+    // Fallback to normal distribution when showingNormalDistribution is appropriate
+    const responseThreshold = module.responseThreshold || 5;
+    const fallbackBehavior = module.fallbackBehavior || 'hide';
+    
+    if ((fallbackBehavior === 'normal' && !hasApiResponses && !hasModuleResponses) || 
+        (fallbackBehavior === 'normal' && (apiResponseValues.length < responseThreshold) && 
+        (!hasModuleResponses || moduleValues._responses[likertModule.id].length < responseThreshold))) {
+        
+      // Generate normal distribution data if below threshold with normal fallback
+      console.log(`[FaceOfCrowd] Generating normal distribution for ${likertModule.steps} steps`);
+      const normalDistribution = generateNormalDistribution(likertModule.steps);
+      
+      const initialData = Object.entries(normalDistribution).map(([step, count]) => ({
+        value: parseInt(step),
+        name: step,
+        count,
+        color: getStepColor(parseInt(step), likertModule.steps, theme),
+        label: getStepLabel(parseInt(step), likertModule.steps, likertModule.minLabel, likertModule.maxLabel)
+      }));
+
+      setDistributionData(initialData);
+      setLoading(false);
+      return;
+    }
+    
+    // If we get here, we'll just show empty data
+    const stepValues = Array.from({ length: likertModule.steps }, (_, i) => String(i + 1));
+    const emptyData = stepValues.map(step => ({
+      value: parseInt(step),
+      name: step,
+      count: 0,
+      color: getStepColor(parseInt(step), likertModule.steps, theme),
+      label: getStepLabel(parseInt(step), likertModule.steps, likertModule.minLabel, likertModule.maxLabel)
+    }));
+    
+    setDistributionData(emptyData);
+    setLoading(false);
+  }, [likertModule, moduleValues, isEditing, showDebug, module.responseThreshold, module.fallbackBehavior, apiResponseCount, apiResponseValues, theme]);
+  
+  // Add a useEffect to fetch response data directly from API
+  useEffect(() => {
+    const fetchResponseData = async () => {
+      if (!likertModule || !likertModule.id) {
+        console.log('Skipping API fetch - no likert module available');
+        return;
+      }
+      
+      console.log(`Attempting to fetch response data for module ${likertModule.id} in ${isEditing ? 'preview' : 'view'} mode`);
+      
+      try {
+        // Get deliberation ID from URL
+        const urlParts = window.location.pathname.split('/');
+        // Check for regular deliberation or participate path
+        let deliberationId = urlParts.find((part, idx) => 
+          urlParts[idx - 1] === 'deliberation' || urlParts[idx - 1] === 'participate'
+        );
+        
+        // Check for preview mode but with an existing deliberation ID 
+        // (from CreateDeliberation edit flow)
+        if (!deliberationId && isEditing) {
+          // Check if we are in edit mode for an existing deliberation
+          const editMatch = window.location.pathname.match(/\/edit\/([^\/]+)/);
+          if (editMatch && editMatch[1]) {
+            deliberationId = editMatch[1];
+            console.log(`Found deliberation ID in edit URL: ${deliberationId}`);
+          } else {
+            console.log('In preview mode without existing deliberation ID - cannot fetch API data');
+            return;
+          }
+        }
+        
+        if (!deliberationId) {
+          console.log('Could not extract deliberation ID from URL - skipping API fetch');
+          return;
+        }
+        
+        console.log(`Making API request to fetch responses for deliberation ${deliberationId}, module ${likertModule.id}`);
+        
+        const token = localStorage.getItem('token');
+        const response = await axios.get(
+          `http://localhost:8000/api/responses/deliberation/${deliberationId}/module/${likertModule.id}`,
+          token ? { headers: { Authorization: `Bearer ${token}` } } : {}
+        );
+        
+        if (Array.isArray(response.data)) {
+          const count = response.data.length;
+          console.log(`[API] Fetched ${count} responses directly for module ${likertModule.id}`);
+          
+          // Process the response values to ensure they're numbers
+          const numericValues = response.data.map((item: any, index: number) => {
+            let result = null;
+            
+            if (typeof item === 'number') {
+              result = item;
+              console.log(`[API] Response ${index+1}: number ${item}`);
+            } else if (typeof item === 'string') {
+              const num = Number(item);
+              result = isNaN(num) ? null : num;
+              console.log(`[API] Response ${index+1}: string -> ${isNaN(num) ? 'invalid' : num}`);
+            } else if (typeof item === 'object' && item !== null && 'value' in item) {
+              const num = Number(item.value);
+              result = isNaN(num) ? null : num;
+              console.log(`[API] Response ${index+1}: object -> ${isNaN(num) ? 'invalid' : num}`);
+            } else {
+              console.log(`[API] Response ${index+1}: unsupported format`, item);
+            }
+            
+            return result;
+          }).filter((num: number | null) => num !== null) as number[];
+          
+          console.log(`[API] Processed ${numericValues.length} valid numeric responses from ${count} total`);
+          
+          setApiResponseCount(count);
+          setApiResponseValues(numericValues);
+        } else {
+          console.log(`[API] Unexpected response format:`, response.data);
+        }
+      } catch (err) {
+        console.error(`Failed to fetch response data for module ${likertModule.id}:`, err);
+      }
+    };
+    
+    if (likertModule) {
+      fetchResponseData();
+    }
+  }, [likertModule, isEditing]);
+  
+  // Render the distribution visualization
+  const renderDistributionVisualization = () => {
+    if (!likertModule) return (
+      <Paper variant="outlined" sx={{ p: 3, mb: 3, textAlign: 'center' }}>
+        <Typography variant="subtitle1" color="text.secondary">
+          Source module not found
+        </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+          Please select a valid Likert module as the source for this visualization.
+        </Typography>
+      </Paper>
+    );
+    
+    if (loading) return <CircularProgress />;
+    
+    // Make sure we have valid values for min/max labels
+    const minLabel = likertModule.minLabel || 'Minimum';
+    const maxLabel = likertModule.maxLabel || 'Maximum';
+    
+    // Check if we have any data to display
+    const hasData = distributionData.some(item => item.count > 0);
+    
+    // Check for threshold conditions
+    const responseThreshold = module.responseThreshold || 5;
+    const fallbackBehavior = module.fallbackBehavior || 'hide';
+    
+    // Calculate total response count
+    const totalResponses = distributionData.reduce((sum, item) => sum + item.count, 0);
+    const hasRealResponses = moduleValues._responses && 
+                             moduleValues._responses[likertModule.id] && 
+                             Array.isArray(moduleValues._responses[likertModule.id]) && 
+                             moduleValues._responses[likertModule.id].length > 0;
+                            
+    const realResponseCount = apiResponseCount > 0 ? 
+      apiResponseCount : 
+      (hasRealResponses ? moduleValues._responses[likertModule.id].length : 0);
+                          
+    const showThresholdMessage = (fallbackBehavior === 'hide') && 
+                               (apiResponseValues.length < responseThreshold);
+    
+    // Show "no data" message or threshold message
+    if ((!hasData && !isEditing) || showThresholdMessage) {
+      const messageTitle = showThresholdMessage 
+        ? `Not enough responses yet (${apiResponseValues.length}/${responseThreshold})`
+        : "No opinion data available yet";
+      
+      const messageContent = showThresholdMessage
+        ? `At least ${responseThreshold} responses are needed to display the distribution.`
+        : "As more people respond, the distribution of opinions will be shown here.";
+      
+      return (
+        <Paper variant="outlined" sx={{ p: 3, mb: 3, textAlign: 'center' }}>
+          <Typography variant="subtitle1" color="text.secondary">
+            {messageTitle}
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+            {messageContent}
+          </Typography>
+          {moduleValues._responses && (
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 2 }}>
+              {apiResponseValues.length > 0 ? 
+                `Currently ${apiResponseValues.length} response(s) collected` : 
+                "No responses collected yet"
+              }
+            </Typography>
+          )}
+          
+          {/* In preview mode with 'hide' settings, show a note about configuration */}
+          {isEditing && fallbackBehavior === 'hide' && (
+            <Box sx={{ mt: 2, p: 1, bgcolor: alpha(theme.palette.info.main, 0.1), borderRadius: 1 }}>
+              <Typography variant="caption" color="info.main">
+                <strong>Preview Note:</strong> In the live view, data will be hidden until {responseThreshold} responses are collected.
+              </Typography>
+            </Box>
+          )}
+        </Paper>
+      );
+    }
+    
+    // Add a preview mode indicator if showing normal distribution
+    const isShowingNormalDistribution = fallbackBehavior === 'normal' && 
+                                       (apiResponseValues.length < responseThreshold);
+    
+    // Header information about the source module
+    const sourceInfo = (
+      <Box sx={{ mb: 2 }}>
+        <Typography variant="subtitle1" gutterBottom>
+          Opinion Distribution: {processModuleReferences(likertModule.title, moduleValues)}
+        </Typography>
+        <Grid container spacing={2}>
+          <Grid item xs={6}>
+            <Typography variant="body2" color="text.secondary" fontWeight="medium">
+              Minimum ({minLabel}): 1
+            </Typography>
+          </Grid>
+          <Grid item xs={6} sx={{ textAlign: 'right' }}>
+            <Typography variant="body2" color="text.secondary" fontWeight="medium">
+              Maximum ({maxLabel}): {likertModule.steps}
+            </Typography>
+          </Grid>
+        </Grid>
+        
+        {/* Show configuration info in editing mode */}
+        {isEditing && (
+          <Box sx={{ mt: 1, bgcolor: alpha(theme.palette.info.main, 0.1), p: 1, borderRadius: 1 }}>
+            <Typography variant="caption" color="info.main" sx={{ display: 'block' }}>
+              <strong>Preview Mode:</strong> {apiResponseValues.length < responseThreshold ? 
+                `Only ${apiResponseValues.length}/${responseThreshold} responses - ${fallbackBehavior === 'normal' ? 'Using normal distribution' : 'Hiding data'} as configured` : 
+                `${apiResponseValues.length}/${responseThreshold} responses - Showing real data`
+              }
+            </Typography>
+            <Typography variant="caption" color="info.main" sx={{ display: 'block', mt: 0.5 }}>
+              <strong>Configuration:</strong> {responseThreshold} responses required, {fallbackBehavior === 'normal' ? 'show normal distribution' : 'hide distribution'} if below threshold
+            </Typography>
+          </Box>
+        )}
+        
+        {/* Show real response count in both edit and view modes */}
+        {apiResponseValues.length > 0 && (
+          <Box sx={{ mt: 1, bgcolor: alpha(theme.palette.success.light, 0.1), p: 1, borderRadius: 1 }}>
+            <Typography variant="caption" color="success.main">
+              <strong>API Response Count:</strong> {apiResponseValues.length} responses collected for this question
+            </Typography>
+          </Box>
+        )}
+        
+        {/* Show normal distribution indicator in live mode */}
+        {!isEditing && isShowingNormalDistribution && (
+          <Box sx={{ mt: 1, bgcolor: alpha(theme.palette.warning.light, 0.1), p: 1, borderRadius: 1 }}>
+            <Typography variant="caption" color="warning.main">
+              <strong>Note:</strong> Showing simulated normal distribution until {responseThreshold} real responses are collected (currently {apiResponseValues.length}).
+            </Typography>
+          </Box>
+        )}
+      </Box>
+    );
+    
+    // Chart type toggle (only show in editing mode)
+    const chartToggle = isEditing ? (
+      <Box sx={{ mb: 2, display: 'flex', justifyContent: 'flex-end' }}>
+        <ToggleButtonGroup
+          value={chartType}
+          exclusive
+          onChange={handleChartTypeChange}
+          aria-label="chart type"
+          size="small"
+        >
+          <ToggleButton value="bar" aria-label="bar chart">
+            <BarChartIcon fontSize="small" />
+          </ToggleButton>
+          <ToggleButton value="pie" aria-label="pie chart">
+            <PieChartIcon fontSize="small" />
+          </ToggleButton>
+        </ToggleButtonGroup>
+      </Box>
+    ) : null;
+    
+    // Render bar chart
+    if (chartType === 'bar') {
+      return (
+        <Paper
+          variant="outlined"
+          sx={{ p: 2, mb: 3 }}
+        >
+          {sourceInfo}
+          {chartToggle}
+          
+          <Box sx={{ width: '100%', height: 300 }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={distributionData}
+                margin={{ top: 20, right: 30, left: 20, bottom: 30 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="value" type="number" domain={[1, likertModule.steps]}>
+                  <Label value="Opinion Scale" offset={-10} position="insideBottom" />
+                </XAxis>
+                <YAxis>
+                  <Label value="Number of Responses" angle={-90} position="insideLeft" />
+                </YAxis>
+                <Bar 
+                  dataKey="count"
+                  fill={theme.palette.primary.main}
+                  name="Responses"
+                >
+                  {distributionData.map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                  ))}
+                </Bar>
+                {currentUserValue !== null && (
+                  <ReferenceLine
+                    x={currentUserValue}
+                    stroke={theme.palette.secondary.main}
+                    strokeWidth={2}
+                    strokeDasharray="3 3"
+                    label={{ value: "Your response", position: "top", fill: theme.palette.secondary.main }}
+                  />
+                )}
+                <RechartsTooltip 
+                  formatter={formatTooltipValue} 
+                  labelFormatter={formatTooltipLabel}
+                />
+                {module.showLegend !== false && <Legend verticalAlign="top" height={36} />}
+              </BarChart>
+            </ResponsiveContainer>
+          </Box>
+        </Paper>
+      );
+    }
+    
+    // Render pie chart
+    return (
+      <Paper
+        variant="outlined"
+        sx={{ p: 2, mb: 3 }}
+      >
+        {sourceInfo}
+        {chartToggle}
+        
+        <Box sx={{ width: '100%', height: 300 }}>
+          <ResponsiveContainer width="100%" height="100%">
+            <PieChart>
+              <Pie
+                data={distributionData}
+                cx="50%"
+                cy="50%"
+                labelLine={true}
+                label={({ name, value, percent }) => {
+                  const val = distributionData[name - 1]?.value;
+                  return `Level ${val} (${(percent * 100).toFixed(0)}%)`;
+                }}
+                outerRadius={120}
+                fill="#8884d8"
+                dataKey="count"
+                nameKey="value"
+              >
+                {distributionData.map((entry, index) => (
+                  <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                ))}
+              </Pie>
+              <RechartsTooltip 
+                formatter={formatTooltipValue} 
+                labelFormatter={formatTooltipLabel}
+              />
+              {module.showLegend !== false && <Legend />}
+            </PieChart>
+          </ResponsiveContainer>
+        </Box>
+      </Paper>
+    );
+  };
+  
+  // Safe rendering of the debug info
+  const renderDebugInfo = () => {
+    if (!showDebug || isEditing || !likertModule) return null;
+    
+    return (
+      <Box sx={{ mt: 2, p: 2, borderRadius: 1, bgcolor: alpha(theme.palette.info.light, 0.1), border: '1px dashed', borderColor: 'info.light' }}>
+        <Typography variant="subtitle2" color="info.main">Debug Info</Typography>
+        <Typography variant="body2">
+          Linked to: {likertModule.title || ''} ({likertModule.id || ''})
+        </Typography>
+        <Typography variant="body2">
+          Distribution data: {distributionData.length > 0 
+            ? JSON.stringify(
+                distributionData.map(d => ({ value: d.value, count: d.count }))
+              ) 
+            : 'None'}
+        </Typography>
+        <Typography variant="body2">
+          Your value: {currentUserValue !== null ? currentUserValue.toString() : 'None'}
+        </Typography>
+        <Typography variant="body2">
+          Chart type: {chartType}
+        </Typography>
+      </Box>
+    );
+  };
+  
+  return (
+    <BaseModule 
+      module={module} 
+      onDelete={onDelete}
+      onUpdateId={onUpdateId}
+      onUpdateModule={onUpdateModule}
+      isEditing={isEditing}
+      isDragging={isDragging}
+      existingModuleIds={existingModuleIds}
+      moduleValues={safeModuleValues}
+      existingModules={existingModules}
+      showDebug={showDebug}
+    >
+      {renderDistributionVisualization()}
+      
+      {!likertModule && (
+        <Alert severity="warning" sx={{ mb: 2 }}>
+          This module requires a Likert module to be linked. Please edit the module settings to select a Likert module.
+        </Alert>
+      )}
+      
+      {renderDebugInfo()}
+    </BaseModule>
+  );
+};
+
+// Helper functions
+const getStepColor = (value: number, totalSteps: number, theme: any): string => {
+  // Map step number to a color in the palette
+  const colorIndex = Math.min(Math.floor((value - 1) / Math.max(1, Math.ceil(totalSteps / COLORS.length))), COLORS.length - 1);
+  return COLORS[colorIndex];
+};
+
+const getStepLabel = (value: number, totalSteps: number, minLabel: string, maxLabel: string): string => {
+  if (value === 1) return minLabel;
+  if (value === totalSteps) return maxLabel;
+  return '';
+};
+
+const generateNormalDistribution = (steps: number): Record<string, number> => {
+  const distribution: Record<string, number> = {};
+  const mean = (steps + 1) / 2;
+  const stdDev = steps / 6;
+  
+  // Generate a normal bell curve
+  for (let i = 1; i <= steps; i++) {
+    // Calculate normal distribution value
+    const factor = Math.exp(-0.5 * Math.pow((i - mean) / stdDev, 2));
+    // Scale to get reasonable counts (5-15 responses)
+    distribution[i.toString()] = Math.max(1, Math.floor(15 * factor));
+  }
+  
+  return distribution;
+};
+
+export default FaceOfCrowdModule; 

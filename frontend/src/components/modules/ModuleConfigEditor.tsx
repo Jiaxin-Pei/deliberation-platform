@@ -23,6 +23,8 @@ import {
 import { Delete as DeleteIcon, Info as InfoIcon, Add as AddIcon } from '@mui/icons-material';
 import { Module, ModuleType } from '../../types/modules';
 import ModuleReferenceInput, { ModuleOption } from '../common/ModuleReferenceInput';
+import { v4 as uuidv4 } from 'uuid';
+import { ModuleBase, TextModule, LikertModule, SelectModule, DistributionModule, PlainTextModule, AIChatbotModule, FaceOfCrowdModule, CommentVotingModule } from '../../types/modules';
 
 interface ModuleConfigEditorProps {
   open: boolean;
@@ -79,7 +81,7 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
     module.type === 'select' ? module.multiple : false
   );
   const [maxSelections, setMaxSelections] = useState<number | undefined>(
-    module.type === 'select' && module.multiple ? module.maxSelections : undefined
+    module.type === 'select' ? module.maxSelections : undefined
   );
   
   // Distribution module settings
@@ -94,17 +96,6 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
     JSON.stringify(module.initialDistribution, null, 2) : ''
   );
   
-  // Vote module settings
-  const [upvoteEnabled, setUpvoteEnabled] = useState(
-    module.type === 'vote' ? module.upvoteEnabled : true
-  );
-  const [downvoteEnabled, setDownvoteEnabled] = useState(
-    module.type === 'vote' ? module.downvoteEnabled : true
-  );
-  const [neutralEnabled, setNeutralEnabled] = useState(
-    module.type === 'vote' ? module.neutralEnabled : true
-  );
-
   // Plaintext module settings
   const [content, setContent] = useState(
     module.type === 'plaintext' ? module.content : ''
@@ -116,6 +107,9 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
   // AI Chatbot module settings
   const [maxRounds, setMaxRounds] = useState(
     module.type === 'ai_chatbot' ? module.maxRounds : 5
+  );
+  const [minRounds, setMinRounds] = useState(
+    module.type === 'ai_chatbot' ? (module as AIChatbotModule).minRounds || 0 : 0
   );
   const [modelType, setModelType] = useState(
     module.type === 'ai_chatbot' ? module.modelType : 'gpt-3.5-turbo'
@@ -130,59 +124,77 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
   // Add validation state
   const [errors, setErrors] = useState<Record<string, string>>({});
   
+  // Add state variables for the Face of the Crowd module
+  const [chartType, setChartType] = useState<string>('bar');
+  const [showLegend, setShowLegend] = useState<boolean>(true);
+  const [responseThreshold, setResponseThreshold] = useState<number>(5);
+  const [fallbackBehavior, setFallbackBehavior] = useState<'hide' | 'normal'>('hide');
+
+  // Add state variables for CommentVoting module
+  const [sourceTextModule, setSourceTextModule] = useState<string>('');
+  const [sourceLikertModuleForComments, setSourceLikertModuleForComments] = useState<string>('');
+  const [commentSortOrder, setCommentSortOrder] = useState<string>('time');
+  const [minCommentsToVote, setMinCommentsToVote] = useState<number>(3);
+  const [approveLabel, setApproveLabel] = useState<string>('Approve');
+  const [disapproveLabel, setDisapproveLabel] = useState<string>('Disapprove');
+  const [passLabel, setPassLabel] = useState<string>('Pass');
+
   // Reset the form fields when the module changes
   useEffect(() => {
-    setTitle(module.title);
-    setDescription(module.description || '');
-    setRequired(module.required);
+    // Load module settings into state
+    if (module) {
+      setTitle(module.title || '');
+      setDescription(module.description || '');
+      setRequired(module.required || false);
 
-    // Reset type-specific fields
-    switch (module.type) {
-      case 'text':
-        setMinLength(module.minLength);
-        setMaxLength(module.maxLength);
-        setPlaceholder(module.placeholder || '');
-        break;
-      
-      case 'plaintext':
-        setContent(module.content);
-        setTextVariant(module.variant || 'default');
-        break;
-      
-      case 'likert':
-        setMinLabel(module.minLabel);
-        setMaxLabel(module.maxLabel);
-        setSteps(module.steps);
-        break;
-      
-      case 'select':
-        setOptions([...module.options]);
-        setMultiple(module.multiple);
-        setMaxSelections(module.multiple ? module.maxSelections : undefined);
-        break;
-      
-      case 'distribution':
-        if (module.sourceLikertModule) {
-          setSourceLikertModule(module.sourceLikertModule);
-        }
-        setShowDistributionPlot(module.showDistributionPlot !== false);
-        if (module.initialDistribution) {
-          setInitialDistributionString(JSON.stringify(module.initialDistribution, null, 2));
-        }
-        break;
-      
-      case 'vote':
-        setUpvoteEnabled(module.upvoteEnabled);
-        setDownvoteEnabled(module.downvoteEnabled);
-        setNeutralEnabled(module.neutralEnabled);
-        break;
-      
-      case 'ai_chatbot':
-        setMaxRounds(module.maxRounds);
-        setModelType(module.modelType);
-        setSystemPrompt(module.systemPrompt);
-        setApiKeyField(module.apiKeyField || '');
-        break;
+      switch (module.type) {
+        case 'text':
+          setMinLength((module as TextModule).minLength || 0);
+          setMaxLength((module as TextModule).maxLength || 0);
+          setPlaceholder((module as TextModule).placeholder || '');
+          break;
+        case 'likert':
+          setMinLabel((module as LikertModule).minLabel || '');
+          setMaxLabel((module as LikertModule).maxLabel || '');
+          setSteps((module as LikertModule).steps || 5);
+          break;
+        case 'select':
+          setOptions((module as SelectModule).options || []);
+          setMultiple((module as SelectModule).multiple || false);
+          setMaxSelections((module as SelectModule).maxSelections || undefined);
+          break;
+        case 'distribution':
+          setSourceLikertModule((module as DistributionModule).sourceLikertModule || '');
+          setShowDistributionPlot((module as DistributionModule).showDistributionPlot !== false);
+          break;
+        case 'plaintext':
+          setContent((module as PlainTextModule).content || '');
+          break;
+        case 'ai_chatbot':
+          setMaxRounds((module as AIChatbotModule).maxRounds || 5);
+          setMinRounds((module as AIChatbotModule).minRounds || 0);
+          setSystemPrompt((module as AIChatbotModule).systemPrompt || '');
+          setApiKeyField((module as AIChatbotModule).apiKeyField || '');
+          break;
+        case 'face_of_crowd':
+          setSourceLikertModule((module as FaceOfCrowdModule).sourceLikertModule || '');
+          setShowLegend((module as FaceOfCrowdModule).showLegend !== false); 
+          setChartType((module as FaceOfCrowdModule).chartType || 'bar');
+          setResponseThreshold((module as FaceOfCrowdModule).responseThreshold || 5);
+          setFallbackBehavior((module as FaceOfCrowdModule).fallbackBehavior || 'hide');
+          break;
+        case 'comment_voting':
+          setSourceTextModule((module as CommentVotingModule).sourceTextModule || '');
+          setSourceLikertModuleForComments((module as CommentVotingModule).sourceLikertModule || '');
+          setCommentSortOrder((module as CommentVotingModule).sortOrder || 'time');
+          setMinCommentsToVote((module as CommentVotingModule).minCommentsToVote || 3);
+          setApproveLabel((module as CommentVotingModule).approveLabel || 'Approve');
+          setDisapproveLabel((module as CommentVotingModule).disapproveLabel || 'Disapprove');
+          setPassLabel((module as CommentVotingModule).passLabel || 'Pass');
+          break;
+        default:
+          break;
+      }
     }
   }, [module]);
 
@@ -248,6 +260,15 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
       case 'ai_chatbot':
         if (!systemPrompt.trim()) {
           newErrors.systemPrompt = 'System prompt is required';
+        }
+        break;
+      
+      case 'comment_voting':
+        if (!sourceTextModule) {
+          newErrors.sourceTextModule = 'A source Text module is required';
+        }
+        if (minCommentsToVote < 1) {
+          newErrors.minCommentsToVote = 'Minimum comments to vote must be at least 1';
         }
         break;
     }
@@ -326,19 +347,33 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
         distributionModule.initialDistribution = initialDistribution;
         break;
 
-      case 'vote':
-        const voteModule = updatedModule as any;
-        voteModule.upvoteEnabled = upvoteEnabled;
-        voteModule.downvoteEnabled = downvoteEnabled;
-        voteModule.neutralEnabled = neutralEnabled;
-        break;
-
       case 'ai_chatbot':
         const aiChatbotModule = updatedModule as any;
         aiChatbotModule.maxRounds = maxRounds;
+        aiChatbotModule.minRounds = minRounds;
         aiChatbotModule.modelType = modelType;
         aiChatbotModule.systemPrompt = systemPrompt;
         aiChatbotModule.apiKeyField = apiKeyField || undefined;
+        break;
+
+      case 'face_of_crowd':
+        const faceOfCrowdModule = updatedModule as any;
+        faceOfCrowdModule.sourceLikertModule = sourceLikertModule || undefined;
+        faceOfCrowdModule.chartType = chartType as 'bar' | 'pie' || undefined;
+        faceOfCrowdModule.showLegend = showLegend === false ? false : undefined;
+        faceOfCrowdModule.responseThreshold = responseThreshold;
+        faceOfCrowdModule.fallbackBehavior = fallbackBehavior;
+        break;
+      
+      case 'comment_voting':
+        const commentVotingModule = updatedModule as any;
+        commentVotingModule.sourceTextModule = sourceTextModule;
+        commentVotingModule.sourceLikertModule = sourceLikertModuleForComments || undefined;
+        commentVotingModule.sortOrder = commentSortOrder;
+        commentVotingModule.minCommentsToVote = minCommentsToVote;
+        commentVotingModule.approveLabel = approveLabel || undefined;
+        commentVotingModule.disapproveLabel = disapproveLabel || undefined;
+        commentVotingModule.passLabel = passLabel || undefined;
         break;
     }
 
@@ -392,6 +427,7 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
               />
             }
             label="Required"
+            sx={{ display: module.type === 'ai_chatbot' ? 'none' : 'flex' }}
           />
 
           {/* Type-specific settings */}
@@ -598,45 +634,27 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
             </Stack>
           )}
 
-          {module.type === 'vote' && (
-            <Stack spacing={2}>
-              <FormControlLabel
-                control={
-                  <Switch
-                    checked={upvoteEnabled}
-                    onChange={(e) => setUpvoteEnabled(e.target.checked)}
-                  />
-                }
-                label="Enable Upvotes"
-              />
-              <FormControlLabel
-                control={
-                  <Switch
-                    checked={downvoteEnabled}
-                    onChange={(e) => setDownvoteEnabled(e.target.checked)}
-                  />
-                }
-                label="Enable Downvotes"
-              />
-              <FormControlLabel
-                control={
-                  <Switch
-                    checked={neutralEnabled}
-                    onChange={(e) => setNeutralEnabled(e.target.checked)}
-                  />
-                }
-                label="Enable Neutral Votes"
-              />
-            </Stack>
-          )}
-
           {module.type === 'ai_chatbot' && (
             <Stack spacing={2}>
+              <Typography variant="subtitle1">AI Chatbot Settings</Typography>
+              
+              <TextField
+                type="number"
+                label="Minimum Conversation Rounds"
+                value={minRounds}
+                onChange={(e) => setMinRounds(parseInt(e.target.value) || 0)}
+                InputProps={{ inputProps: { min: 0 } }}
+                helperText="Minimum number of rounds required before proceeding (0 = no minimum)"
+              />
+              
               <TextField
                 type="number"
                 label="Maximum Conversation Rounds"
                 value={maxRounds}
                 onChange={(e) => setMaxRounds(parseInt(e.target.value) || 5)}
+                InputProps={{ inputProps: { min: minRounds } }}
+                helperText={maxRounds < minRounds ? "Max rounds must be greater than or equal to min rounds" : "Maximum number of rounds allowed (0 = no limit, not recommended)"}
+                error={maxRounds < minRounds}
                 required
               />
               
@@ -675,6 +693,196 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
                 value={apiKeyField}
                 onChange={(e) => setApiKeyField(e.target.value)}
                 helperText="If not provided, users will need to enter their own API key"
+              />
+            </Stack>
+          )}
+
+          {module.type === 'face_of_crowd' && (
+            <Stack spacing={2}>
+              <Typography variant="subtitle1">Face of the Crowd Settings</Typography>
+              
+              {/* Source Likert Module Selection */}
+              <FormControl fullWidth>
+                <InputLabel>Source Likert Module</InputLabel>
+                <Select
+                  value={sourceLikertModule}
+                  onChange={(e) => setSourceLikertModule(e.target.value)}
+                  label="Source Likert Module"
+                >
+                  <MenuItem value="">
+                    <em>None</em>
+                  </MenuItem>
+                  {moduleOptions
+                    .filter(mod => mod.type === 'likert' && (mod.pageIndex || 0) <= module.pageIndex)
+                    .map((mod, idx) => (
+                      <MenuItem key={idx} value={mod.id}>
+                        {mod.title || `Likert Module ${idx + 1}`}
+                      </MenuItem>
+                    ))}
+                </Select>
+                <FormHelperText>
+                  Select a Likert module to display its opinion distribution
+                </FormHelperText>
+              </FormControl>
+              
+              {/* Chart Type */}
+              <FormControl fullWidth>
+                <InputLabel>Chart Type</InputLabel>
+                <Select
+                  value={chartType}
+                  onChange={(e) => setChartType(e.target.value)}
+                  label="Chart Type"
+                >
+                  <MenuItem value="bar">Bar Chart</MenuItem>
+                  <MenuItem value="pie">Pie Chart</MenuItem>
+                </Select>
+                <FormHelperText>
+                  Choose the visualization style for the opinion distribution
+                </FormHelperText>
+              </FormControl>
+              
+              {/* Response Threshold */}
+              <TextField
+                type="number"
+                label="Response Threshold"
+                value={responseThreshold}
+                onChange={(e) => setResponseThreshold(parseInt(e.target.value) || 5)}
+                InputProps={{ inputProps: { min: 1 } }}
+                helperText="Minimum number of responses required to show real distribution"
+              />
+              
+              {/* Fallback Behavior */}
+              <FormControl fullWidth>
+                <InputLabel>Fallback Behavior</InputLabel>
+                <Select
+                  value={fallbackBehavior}
+                  onChange={(e) => setFallbackBehavior(e.target.value as 'hide' | 'normal')}
+                  label="Fallback Behavior"
+                >
+                  <MenuItem value="hide">Hide Distribution (Show Message)</MenuItem>
+                  <MenuItem value="normal">Show Normal Distribution</MenuItem>
+                </Select>
+                <FormHelperText>
+                  What to display when response count is below threshold
+                </FormHelperText>
+              </FormControl>
+              
+              {/* Show Legend */}
+              <FormControlLabel
+                control={
+                  <Switch 
+                    checked={showLegend}
+                    onChange={(e) => setShowLegend(e.target.checked)}
+                  />
+                }
+                label="Show Legend"
+              />
+            </Stack>
+          )}
+
+          {module.type === 'comment_voting' && (
+            <Stack spacing={2}>
+              <Typography variant="subtitle1">Comment Voting Settings</Typography>
+              
+              {/* Source Text Module Selection */}
+              <FormControl fullWidth required error={!!errors.sourceTextModule}>
+                <InputLabel>Source Text Module</InputLabel>
+                <Select
+                  value={sourceTextModule}
+                  onChange={(e) => setSourceTextModule(e.target.value)}
+                  label="Source Text Module"
+                >
+                  <MenuItem value="">
+                    <em>None</em>
+                  </MenuItem>
+                  {moduleOptions
+                    .filter(mod => mod.type === 'text' && (mod.pageIndex || 0) <= pageIndex)
+                    .map((mod, idx) => (
+                      <MenuItem key={idx} value={mod.id}>
+                        {mod.title || `Text Module ${idx + 1}`}
+                      </MenuItem>
+                    ))}
+                </Select>
+                <FormHelperText>
+                  {errors.sourceTextModule || "Select a Text module that contains the comments to be voted on"}
+                </FormHelperText>
+              </FormControl>
+              
+              {/* Source Likert Module for Comment Sorting */}
+              <FormControl fullWidth>
+                <InputLabel>Source Likert Module (Optional)</InputLabel>
+                <Select
+                  value={sourceLikertModuleForComments || ''}
+                  onChange={(e) => setSourceLikertModuleForComments(e.target.value)}
+                  label="Source Likert Module (Optional)"
+                >
+                  <MenuItem value="">
+                    <em>None</em>
+                  </MenuItem>
+                  {moduleOptions
+                    .filter(mod => mod.type === 'likert' && (mod.pageIndex || 0) <= pageIndex)
+                    .map((mod, idx) => (
+                      <MenuItem key={idx} value={mod.id}>
+                        {mod.title || `Likert Module ${idx + 1}`}
+                      </MenuItem>
+                    ))}
+                </Select>
+                <FormHelperText>
+                  Optional: select a Likert module to sort comments by opinion
+                </FormHelperText>
+              </FormControl>
+              
+              {/* Sort Order */}
+              <FormControl fullWidth>
+                <InputLabel>Default Sort Order</InputLabel>
+                <Select
+                  value={commentSortOrder}
+                  onChange={(e) => setCommentSortOrder(e.target.value)}
+                  label="Default Sort Order"
+                >
+                  <MenuItem value="time">By Time (Most Recent First)</MenuItem>
+                  <MenuItem value="opinion" disabled={!sourceLikertModuleForComments}>By Opinion</MenuItem>
+                </Select>
+                <FormHelperText>
+                  {!sourceLikertModuleForComments && commentSortOrder === 'opinion' 
+                    ? "Sorting by opinion requires selecting a Source Likert Module" 
+                    : "Choose how comments should be sorted by default"}
+                </FormHelperText>
+              </FormControl>
+              
+              {/* Minimum Comments to Vote */}
+              <TextField
+                type="number"
+                label="Minimum Comments to Vote On"
+                value={minCommentsToVote}
+                onChange={(e) => setMinCommentsToVote(parseInt(e.target.value) || 3)}
+                InputProps={{ inputProps: { min: 1 } }}
+                error={!!errors.minCommentsToVote}
+                helperText={errors.minCommentsToVote || "Minimum number of comments participants must vote on"}
+              />
+              
+              {/* Vote Labels */}
+              <Typography variant="subtitle2" sx={{ mt: 1 }}>Customize Vote Labels</Typography>
+              
+              <TextField
+                label="Approve Label"
+                value={approveLabel}
+                onChange={(e) => setApproveLabel(e.target.value)}
+                helperText="Label for the approve button (default: 'Approve')"
+              />
+              
+              <TextField
+                label="Disapprove Label"
+                value={disapproveLabel}
+                onChange={(e) => setDisapproveLabel(e.target.value)}
+                helperText="Label for the disapprove button (default: 'Disapprove')"
+              />
+              
+              <TextField
+                label="Pass Label"
+                value={passLabel}
+                onChange={(e) => setPassLabel(e.target.value)}
+                helperText="Label for the pass button (default: 'Pass')"
               />
             </Stack>
           )}

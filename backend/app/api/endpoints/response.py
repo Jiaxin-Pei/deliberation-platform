@@ -139,4 +139,27 @@ def get_response_stats(
     return response_crud.get_response_stats(
         db=db,
         deliberation_id=deliberation_id
+    )
+
+@router.get("/deliberation/{deliberation_id}/module/{module_id}", response_model=List[Any])
+def get_module_responses(
+    deliberation_id: UUID,
+    module_id: str,
+    db: Session = Depends(get_db),
+    current_user: Optional[User] = Depends(get_current_user)
+):
+    """Get all responses for a specific module in a deliberation."""
+    deliberation = deliberation_crud.get_deliberation(db=db, deliberation_id=deliberation_id)
+    if not deliberation:
+        raise HTTPException(status_code=404, detail="Deliberation not found")
+    
+    # Allow access if user is creator or deliberation allows visualization
+    if not (deliberation.creator_id == current_user.id if current_user else False) and not deliberation.allow_visualization:
+        raise HTTPException(status_code=403, detail="Not enough permissions")
+    
+    # Get the module data
+    return response_crud.get_module_responses(
+        db=db,
+        deliberation_id=deliberation_id,
+        module_id=module_id
     ) 

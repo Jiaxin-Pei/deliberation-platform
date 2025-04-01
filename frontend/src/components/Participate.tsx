@@ -11,8 +11,8 @@ import {
   alpha,
   Fab,
   Tooltip,
-  Switch,
-  FormControlLabel
+  FormControlLabel,
+  Switch
 } from '@mui/material';
 import { 
   ChevronLeft as PrevIcon, 
@@ -26,8 +26,8 @@ import TextModule from './modules/TextModule';
 import LikertModule from './modules/LikertModule';
 import SelectModule from './modules/SelectModule';
 import DistributionModule from './modules/DistributionModule';
-import VoteModule from './modules/VoteModule';
 import AIChatbotModule from './modules/AIChatbotModule';
+import FaceOfCrowdModule from './modules/FaceOfCrowdModule';
 
 // Import types
 import { 
@@ -37,8 +37,8 @@ import {
   LikertModule as LikertModuleType,
   SelectModule as SelectModuleType,
   DistributionModule as DistributionModuleType,
-  VoteModule as VoteModuleType,
-  AIChatbotModule as AIChatbotModuleType
+  AIChatbotModule as AIChatbotModuleType,
+  FaceOfCrowdModule as FaceOfCrowdModuleType
 } from '../types/modules';
 
 interface ModuleFactoryProps {
@@ -114,16 +114,6 @@ const ModuleFactory: React.FC<ModuleFactoryProps> = ({
         />
       );
       
-    case 'vote':
-      return (
-        <VoteModule 
-          {...commonProps}
-          module={module as VoteModuleType}
-          value={moduleValues[module.id]?.value || {}}
-          onChange={(value: Record<string, any>) => handleModuleValueChange(module.id, value)}
-        />
-      );
-      
     case 'ai_chatbot':
       return (
         <AIChatbotModule 
@@ -131,6 +121,16 @@ const ModuleFactory: React.FC<ModuleFactoryProps> = ({
           module={module as AIChatbotModuleType}
           value={moduleValues[module.id]?.value || { messages: [] }}
           onChange={(value: { messages: any[] }) => handleModuleValueChange(module.id, value)}
+        />
+      );
+      
+    case 'face_of_crowd':
+      return (
+        <FaceOfCrowdModule 
+          {...commonProps}
+          module={module as FaceOfCrowdModuleType}
+          value={moduleValues[module.id]?.value || {}}
+          onChange={(value: Record<string, any>) => handleModuleValueChange(module.id, value)}
         />
       );
       

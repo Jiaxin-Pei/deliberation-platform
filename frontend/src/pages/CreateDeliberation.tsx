@@ -546,15 +546,99 @@ const CreateDeliberation: React.FC = () => {
           
           // Additional module state (will be updated as user interacts)
           // For chatbot modules, messages are stored
-          // For vote modules, votes are stored
           // etc.
         };
       });
       
       setPreviewModuleValues(defaultValues);
       setModuleData(fullModuleData);
+      
+      // Handle Face of Crowd modules - fetch data if we're in edit mode with an existing deliberation
+      if (isEditMode && deliberationId) {
+        const faceOfCrowdModules = formData.modules.filter(
+          module => module.type === 'face_of_crowd'
+        );
+        
+        if (faceOfCrowdModules.length > 0) {
+          // Prepare _responses object for module data
+          const fetchModuleResponses = async (moduleId: string): Promise<any[]> => {
+            try {
+              const token = localStorage.getItem('token');
+              if (!token) return [];
+              
+              const response = await axios.get(
+                `http://localhost:8000/api/responses/deliberation/${deliberationId}/module/${moduleId}`,
+                { headers: { Authorization: `Bearer ${token}` } }
+              );
+              
+              if (Array.isArray(response.data)) {
+                console.log(`Preview: Fetched ${response.data.length} responses for module ${moduleId}`);
+                return response.data;
+              }
+              return [];
+            } catch (err) {
+              console.error(`Preview: Failed to load responses for module ${moduleId}:`, err);
+              return [];
+            }
+          };
+          
+          // For each Face of Crowd module, fetch responses for its source Likert module
+          const modulesWithResponses: Record<string, any[]> = {};
+          const responsePromises: Promise<void>[] = [];
+          
+          for (const faceModule of faceOfCrowdModules) {
+            const sourceLikertId = (faceModule as any).sourceLikertModule;
+            if (sourceLikertId) {
+              const responsePromise = fetchModuleResponses(sourceLikertId).then(responses => {
+                if (responses.length > 0) {
+                  // Process the responses to ensure they're in the format expected by FaceOfCrowdModule
+                  const processedResponses = responses.map(response => {
+                    // If it's already a simple number, use it directly
+                    if (typeof response === 'number') {
+                      return response;
+                    }
+                    // If it's an object with a value property, extract that
+                    else if (typeof response === 'object' && response !== null) {
+                      if ('value' in response) {
+                        return response.value;
+                      }
+                    }
+                    // If it's a string that can be converted to a number, do that
+                    else if (typeof response === 'string') {
+                      const numValue = Number(response);
+                      if (!isNaN(numValue)) {
+                        return numValue;
+                      }
+                    }
+                    // Default fallback
+                    return response;
+                  });
+                  
+                  modulesWithResponses[sourceLikertId] = processedResponses;
+                  console.log(`Preview: Processed responses for module ${sourceLikertId}:`, processedResponses);
+                } else {
+                  modulesWithResponses[sourceLikertId] = [];
+                }
+              });
+              responsePromises.push(responsePromise);
+            }
+          }
+          
+          // After all responses are fetched, update the module data
+          if (responsePromises.length > 0) {
+            Promise.all(responsePromises).then(() => {
+              console.log('Preview: All module responses processed and ready:', modulesWithResponses);
+              // Add the responses to the module data
+              setModuleData(prev => ({
+                ...prev,
+                _responses: modulesWithResponses
+              }));
+            });
+          }
+        }
+      }
     }
-  }, [activeStep, formData.modules]);
+  }, [activeStep, formData.modules, isEditMode, deliberationId]);
 
   // Returns a default value based on module type
   const getDefaultValueForModule = (module: Module): any => {
@@ -568,8 +652,6 @@ const CreateDeliberation: React.FC = () => {
       case 'distribution':
         // Distribution module no longer uses options, return empty object
         return {};
-      case 'vote':
-        return null;
       case 'plaintext':
         return null; // Plain text modules don't need user input
       case 'ai_chatbot':
@@ -578,8 +660,14 @@ const CreateDeliberation: React.FC = () => {
             { role: 'system', content: module.systemPrompt },
             { role: 'assistant', content: 'Hello! I\'m your AI assistant. How can I help you today?' }
           ],
-          round: 1 
+          round: 1,
+          completed: false,
+          minRounds: (module as any).minRounds || 0,
+          maxRounds: (module as any).maxRounds || 5
         };
+      case 'comment_voting':
+        // For comment voting, return an empty object to store votes
+        return {};
       default:
         return null;
     }
@@ -1333,21 +1421,13 @@ const CreateDeliberation: React.FC = () => {
                                 key={module.id}
                                 module={module}
                                 onDelete={() => {}}
-                                isEditing={false}
+                                isEditing={true} 
                                 value={previewModuleValues[module.id]}
                                 onChange={(value) => handlePreviewValueChange(module.id, value)}
                                 moduleValues={moduleData}
                                 moduleReferences={moduleData}
                                 showDebug={showDebugMode}
                                 existingModules={formData.modules}
-                                comments={module.type === 'vote' ? [
-                                  { id: '1', text: 'Example comment 1', userId: '1', votes: { up: 2, down: 1, neutral: 0 } },
-                                  { id: '2', text: 'Example comment 2', userId: '2', votes: { up: 1, down: 0, neutral: 1 } }
-                                ] : undefined}
-                                onVote={module.type === 'vote' ? (commentId, voteType) => {
-                                  // Simulate vote in preview
-                                  console.log(`Voted ${voteType} on comment ${commentId}`);
-                                } : undefined}
                               />
                             </Box>
                           ))

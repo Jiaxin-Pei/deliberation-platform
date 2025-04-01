@@ -1,4 +1,4 @@
-export type ModuleType = 'text' | 'likert' | 'select' | 'distribution' | 'vote' | 'plaintext' | 'ai_chatbot';
+export type ModuleType = 'text' | 'likert' | 'select' | 'distribution' | 'plaintext' | 'ai_chatbot' | 'face_of_crowd' | 'comment_voting';
 
 export interface ModuleBase {
   id: string;
@@ -37,13 +37,6 @@ export interface DistributionModule extends ModuleBase {
   initialDistribution?: Record<string, number>;
 }
 
-export interface VoteModule extends ModuleBase {
-  type: 'vote';
-  upvoteEnabled: boolean;
-  downvoteEnabled: boolean;
-  neutralEnabled: boolean;
-}
-
 export interface PlainTextModule extends ModuleBase {
   type: 'plaintext';
   content: string;
@@ -53,9 +46,30 @@ export interface PlainTextModule extends ModuleBase {
 export interface AIChatbotModule extends ModuleBase {
   type: 'ai_chatbot';
   maxRounds: number;
+  minRounds?: number;
   modelType: string;
   systemPrompt: string;
   apiKeyField?: string;
+}
+
+export interface FaceOfCrowdModule extends ModuleBase {
+  type: 'face_of_crowd';
+  sourceLikertModule: string;
+  showLegend?: boolean;
+  chartType?: 'bar' | 'pie';
+  responseThreshold?: number;
+  fallbackBehavior?: 'hide' | 'normal';
+}
+
+export interface CommentVotingModule extends ModuleBase {
+  type: 'comment_voting';
+  sourceTextModule: string;
+  sourceLikertModule?: string;
+  sortOrder?: 'time' | 'opinion';
+  minCommentsToVote?: number;
+  approveLabel?: string;
+  disapproveLabel?: string;
+  passLabel?: string;
 }
 
 export type Module = 
@@ -63,9 +77,10 @@ export type Module =
   | LikertModule 
   | SelectModule 
   | DistributionModule 
-  | VoteModule
   | PlainTextModule
-  | AIChatbotModule;
+  | AIChatbotModule
+  | FaceOfCrowdModule
+  | CommentVotingModule;
 
 export interface DeliberationConfig {
   modules: Module[];

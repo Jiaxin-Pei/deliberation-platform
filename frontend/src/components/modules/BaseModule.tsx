@@ -79,6 +79,7 @@ const BaseModule: React.FC<BaseModuleProps> = ({
 
   return (
     <Paper
+      id={`module-${module.id}`}
       elevation={isDragging ? 4 : 1}
       sx={{ 
         position: 'relative',

@@ -15,9 +15,10 @@ class ModuleType(str, Enum):
     LIKERT = "likert"
     SELECT = "select"
     DISTRIBUTION = "distribution"
-    VOTE = "vote"
     PLAINTEXT = "plaintext"
     AI_CHATBOT = "ai_chatbot"
+    FACE_OF_CROWD = "face_of_crowd"
+    COMMENT_VOTING = "comment_voting"
 
 class ModuleBase(BaseModel):
     id: str
@@ -47,14 +48,9 @@ class SelectModule(ModuleBase):
 
 class DistributionModule(ModuleBase):
     type: ModuleType = ModuleType.DISTRIBUTION
-    options: List[str]
-    totalPoints: int = 100
-
-class VoteModule(ModuleBase):
-    type: ModuleType = ModuleType.VOTE
-    upvoteEnabled: bool = True
-    downvoteEnabled: bool = True
-    neutralEnabled: bool = True
+    sourceLikertModule: Optional[str] = None
+    showDistributionPlot: Optional[bool] = None
+    initialDistribution: Optional[Dict[str, int]] = None
 
 class PlainTextModule(ModuleBase):
     type: ModuleType = ModuleType.PLAINTEXT
@@ -62,12 +58,41 @@ class PlainTextModule(ModuleBase):
 
 class AIChatbotModule(ModuleBase):
     type: ModuleType = ModuleType.AI_CHATBOT
+    systemPrompt: str
     maxRounds: int = 5
+    minRounds: Optional[int] = 0
     modelType: str = "gpt-3.5-turbo"
-    systemPrompt: str = "You are a helpful assistant."
-    apiKeyField: Optional[str] = None  # This will store a reference to the API key, not the actual key
+    apiKeyField: Optional[str] = None
+    useGlobalApiKey: Optional[str] = None  # Key name of global API key to use
 
-Module = Union[TextModule, LikertModule, SelectModule, DistributionModule, VoteModule, PlainTextModule, AIChatbotModule]
+class FaceOfCrowdModule(ModuleBase):
+    type: ModuleType = ModuleType.FACE_OF_CROWD
+    sourceLikertModule: str
+    showLegend: Optional[bool] = None
+    chartType: Optional[str] = None
+    responseThreshold: Optional[int] = 5
+    fallbackBehavior: Optional[str] = "hide"
+
+class CommentVotingModule(ModuleBase):
+    type: ModuleType = ModuleType.COMMENT_VOTING
+    sourceTextModule: str  # ID of the text module containing comments to vote on
+    sourceLikertModule: Optional[str] = None  # Optional likert module for sorting by opinion
+    sortOrder: Optional[str] = "time"  # "time" or "opinion"
+    minCommentsToVote: Optional[int] = 3  # Minimum number of comments a user needs to vote on
+    approveLabel: Optional[str] = "Approve"  # Label for approve votes
+    disapproveLabel: Optional[str] = "Disapprove"  # Label for disapprove votes
+    passLabel: Optional[str] = "Pass"  # Label for pass votes
+
+Module = Union[
+    TextModule, 
+    LikertModule, 
+    SelectModule, 
+    DistributionModule, 
+    PlainTextModule,
+    AIChatbotModule,
+    FaceOfCrowdModule,
+    CommentVotingModule
+]
 
 class DeliberationConfig(BaseModel):
     modules: List[Module] = Field(default_factory=list)

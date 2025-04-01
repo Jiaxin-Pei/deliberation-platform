@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import List, Optional, Any
 from sqlalchemy.orm import Session
 from sqlalchemy import desc
 from ..models.response import Response
@@ -87,4 +87,27 @@ def get_response_by_session(
             Response.deliberation_id == deliberation_id,
             Response.session_id == session_id
         )\
-        .first() 
+        .first()
+
+def get_module_responses(
+    db: Session,
+    deliberation_id: int,
+    module_id: str
+) -> List[Any]:
+    """Get all responses for a specific module in a deliberation"""
+    responses = get_responses(db, deliberation_id)
+    
+    # Extract the module-specific data from each response
+    module_responses = []
+    for response in responses:
+        if response.response_metadata and module_id in response.response_metadata:
+            value = response.response_metadata[module_id]
+            
+            # If value is a dict with a 'value' property, extract that
+            if isinstance(value, dict) and 'value' in value:
+                module_responses.append(value['value'])
+            # Otherwise add the value directly
+            else:
+                module_responses.append(value)
+    
+    return module_responses 

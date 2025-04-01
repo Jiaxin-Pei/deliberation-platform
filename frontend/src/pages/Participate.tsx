@@ -57,7 +57,50 @@ const Participate: React.FC = () => {
   const [submitted, setSubmitted] = useState(false);
   const [sessionId, setSessionId] = useState<string>('');
   const [pageValid, setPageValid] = useState(true);
+  const [moduleResponses, setModuleResponses] = useState<Record<string, any[]>>({});
+  const [firstIncompleteModuleId, setFirstIncompleteModuleId] = useState<string>('');
   const theme = useTheme();
+  
+  // Define module highlight animation styles
+  const moduleHighlightStyles = `
+    @keyframes moduleHighlight {
+      0% { box-shadow: 0 0 0 0 rgba(255, 152, 0, 0.4); }
+      70% { box-shadow: 0 0 0 10px rgba(255, 152, 0, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(255, 152, 0, 0); }
+    }
+    
+    .module-highlight {
+      border-color: ${theme.palette.warning.main} !important;
+      box-shadow: 0 0 8px 0 ${theme.palette.warning.main} !important;
+      animation: moduleHighlight 2s ease-in-out;
+    }
+  `;
+  
+  // Insert style tag for the module highlight animation
+  useEffect(() => {
+    const styleElement = document.createElement('style');
+    styleElement.textContent = moduleHighlightStyles;
+    document.head.appendChild(styleElement);
+    
+    return () => {
+      document.head.removeChild(styleElement);
+    };
+  }, [moduleHighlightStyles]);
+
+  // Function to fetch module-specific responses
+  const fetchModuleResponses = async (moduleId: string): Promise<any[]> => {
+    try {
+      const response = await api.get(`/api/responses/deliberation/${id}/module/${moduleId}`);
+      if (Array.isArray(response.data)) {
+        console.log(`Fetched ${response.data.length} responses for module ${moduleId}:`, response.data);
+        return response.data;
+      }
+      return [];
+    } catch (err) {
+      console.error(`Failed to load responses for module ${moduleId}:`, err);
+      return [];
+    }
+  };
 
   // Calculate progress percentage
   const totalPages = deliberation?.config.totalPages || 1;
@@ -95,6 +138,65 @@ const Participate: React.FC = () => {
           });
         }
         setModuleValues(initialValues);
+
+        // After setting deliberation state, check for Face of Crowd modules that need data
+        if (response.data.config && response.data.config.modules) {
+          const faceOfCrowdModules = response.data.config.modules.filter(
+            (module: Module) => module.type === 'face_of_crowd'
+          );
+          
+          // For each Face of Crowd module, fetch responses for its source Likert module
+          const responsePromises: Promise<void>[] = [];
+          const modulesWithResponses: Record<string, any[]> = {};
+          
+          for (const faceModule of faceOfCrowdModules) {
+            const sourceLikertId = (faceModule as any).sourceLikertModule;
+            if (sourceLikertId) {
+              // Add to the queue of promises
+              const responsePromise = fetchModuleResponses(sourceLikertId).then(responses => {
+                if (responses.length > 0) {
+                  console.log(`Got ${responses.length} responses for Likert module ${sourceLikertId}`);
+                  
+                  // Process the responses to ensure they're in the format expected by FaceOfCrowdModule
+                  const processedResponses = responses.map(response => {
+                    // If it's already a simple number, use it directly
+                    if (typeof response === 'number') {
+                      return response;
+                    }
+                    // If it's an object with a value property, extract that
+                    else if (typeof response === 'object' && response !== null) {
+                      if ('value' in response) {
+                        return response.value;
+                      }
+                    }
+                    // If it's a string that can be converted to a number, do that
+                    else if (typeof response === 'string') {
+                      const numValue = Number(response);
+                      if (!isNaN(numValue)) {
+                        return numValue;
+                      }
+                    }
+                    // Default fallback
+                    return response;
+                  });
+                  
+                  modulesWithResponses[sourceLikertId] = processedResponses;
+                  console.log(`Processed responses for module ${sourceLikertId}:`, processedResponses);
+                } else {
+                  modulesWithResponses[sourceLikertId] = [];
+                }
+              });
+              responsePromises.push(responsePromise);
+            }
+          }
+          
+          // Wait for all response data to be fetched
+          if (responsePromises.length > 0) {
+            await Promise.all(responsePromises);
+            console.log('All module responses processed and ready:', modulesWithResponses);
+            setModuleResponses(modulesWithResponses);
+          }
+        }
       } catch (err) {
         console.error('Error loading deliberation:', err);
         setError('Failed to load deliberation');
@@ -118,10 +220,20 @@ const Participate: React.FC = () => {
       case 'distribution':
         // Distribution module no longer uses options, return empty object
         return {};
-      case 'vote':
-        return null;
       case 'plaintext':
         return null; // Plain text modules don't need user input
+      case 'ai_chatbot':
+        // For AI chatbot, initialize with empty messages array and round counter
+        return { 
+          messages: [],
+          round: 1,
+          completed: false,
+          minRounds: (module as any).minRounds || 0,
+          maxRounds: (module as any).maxRounds || 5
+        };
+      case 'comment_voting':
+        // For comment voting, return an empty object to store votes
+        return {};
       default:
         return null;
     }
@@ -137,8 +249,8 @@ const Participate: React.FC = () => {
     }));
   };
 
-  const validateCurrentPage = (): boolean => {
-    if (!deliberation?.config) return false;
+  const validateCurrentPage = (): { isValid: boolean; incompleteModuleId: string } => {
+    if (!deliberation?.config) return { isValid: false, incompleteModuleId: '' };
 
     const currentPageModules = deliberation.config.modules.filter(
       m => m.pageIndex === currentPage
@@ -146,38 +258,93 @@ const Participate: React.FC = () => {
 
     // Check if all required modules on this page have values
     let valid = true;
+    let firstIncompleteModuleId = '';
+    
     for (const module of currentPageModules) {
-      if (module.required) {
+      // For AI chatbot modules, check minRounds instead of using the required flag
+      if (module.required || (module.type === 'ai_chatbot' && (module as any).minRounds > 0)) {
         const moduleData = moduleValues[module.id];
         const value = moduleData?.value;
+        let moduleValid = true;
         
         // Check if the value is empty based on module type
         switch (module.type) {
           case 'text':
-            if (!value || value.trim() === '') valid = false;
+            if (!value || value.trim() === '') moduleValid = false;
             break;
           case 'likert':
-            if (value === null || value === undefined) valid = false;
+            if (value === null || value === undefined || value === 0) moduleValid = false;
             break;
           case 'select':
-            if (Array.isArray(value) ? value.length === 0 : !value) valid = false;
+            if (Array.isArray(value) ? value.length === 0 : !value) moduleValid = false;
             break;
           case 'distribution':
-            if (!value || Object.values(value).reduce((a, b) => (a as number) + (b as number), 0) === 0) valid = false;
+            if (!value || Object.values(value).reduce((a, b) => (a as number) + (b as number), 0) === 0) moduleValid = false;
+            break;
+          case 'comment_voting':
+            // For comment voting, check if the required number of votes are cast
+            if (!value || Object.keys(value).length < (module.minCommentsToVote || 3)) moduleValid = false;
+            break;
+          case 'ai_chatbot':
+            // For AI chatbot, check if the user has completed the minimum number of rounds
+            const minRounds = (module as any).minRounds || 0;
+            if (!value || !value.messages || !Array.isArray(value.messages)) {
+              moduleValid = minRounds === 0; // Valid only if minRounds is 0
+            } else {
+              // Count the number of user messages (each user-assistant pair is one round)
+              const userMessageCount = value.messages.filter((m: any) => m.role === 'user').length;
+              
+              // Use minRounds from the module config first, then from the value (as fallback)
+              const requiredRounds = minRounds || value.minRounds || 0;
+              moduleValid = userMessageCount >= requiredRounds;
+              
+              // Add visual feedback to module data about completion status
+              if (moduleValid && value.round > 0) {
+                moduleValues[module.id].value.completed = true;
+              }
+            }
             break;
           default:
             break;
         }
+        
+        // If this module is not valid and we haven't recorded a first incomplete module yet, save it
+        if (!moduleValid && valid) {
+          firstIncompleteModuleId = module.id;
+          valid = false;
+        } else if (!moduleValid) {
+          valid = false;
+        }
       }
     }
-    return valid;
+    
+    // Store the first incomplete module ID for state updates
+    setFirstIncompleteModuleId(firstIncompleteModuleId);
+    
+    return { isValid: valid, incompleteModuleId: firstIncompleteModuleId };
   };
 
   const handleNext = () => {
-    const isValid = validateCurrentPage();
+    const { isValid, incompleteModuleId } = validateCurrentPage();
     setPageValid(isValid);
     
     if (!isValid) {
+      // Scroll to and highlight the first incomplete module
+      setTimeout(() => {
+        const moduleElement = document.getElementById(`module-${incompleteModuleId}`);
+        if (moduleElement) {
+          moduleElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          
+          // Add a highlight animation
+          moduleElement.classList.add('module-highlight');
+          
+          // Remove highlight after animation completes
+          setTimeout(() => {
+            moduleElement.classList.remove('module-highlight');
+          }, 2000);
+        }
+      }, 100);
+      
       return;
     }
     
@@ -357,6 +524,13 @@ const Participate: React.FC = () => {
   // If we're on the review page (after all regular pages)
   const isReviewPage = currentPage === deliberation.config.totalPages;
 
+  // Update the renderCurrentPage function to pass module responses to FaceOfCrowdModule components
+  // Inside renderCurrentPage, add a _responses object to the moduleValues prop
+  const allModuleValues = {
+    ...moduleValues,
+    _responses: moduleResponses
+  };
+
   return (
     <Container maxWidth="md" sx={{ py: 4 }}>
       <Paper 
@@ -434,7 +608,7 @@ const Participate: React.FC = () => {
                 borderRadius: 2 
               }}
             >
-              Please fill in all required fields before proceeding.
+              Please complete all required fields before proceeding. The first incomplete field has been highlighted.
             </Alert>
           )}
 
@@ -492,8 +666,9 @@ const Participate: React.FC = () => {
                           onDelete={() => {}}
                           isEditing={false}
                           value={moduleValues[module.id]?.value}
-                          moduleValues={moduleValues}
+                          moduleValues={allModuleValues}
                           moduleReferences={moduleValues}
+                          existingModules={deliberation.config.modules}
                         />
                       ) : (
                         <Typography variant="body1">
@@ -530,30 +705,36 @@ const Participate: React.FC = () => {
                 </Typography>
               </Typography>
               
-              {currentPageModules.map((module, index) => (
-                <Box 
-                  key={module.id} 
-                  sx={{ 
-                    mb: 4,
-                    p: 3,
-                    borderRadius: 2,
-                    backgroundColor: index % 2 === 0 ? 
-                      alpha(theme.palette.primary.light, 0.05) : 
-                      'background.paper',
-                    border: `1px solid ${theme.palette.divider}`
-                  }}
-                >
-                  <ModuleFactory
-                    module={module}
-                    onDelete={() => {}}
-                    isEditing={false}
-                    value={moduleValues[module.id]?.value}
-                    onChange={(value) => handleModuleChange(module.id, value)}
-                    moduleValues={moduleValues}
-                    moduleReferences={moduleValues}
-                  />
+              {!isReviewPage && (
+                <Box>
+                  {currentPageModules.map((module, index) => (
+                    <Box 
+                      id={`module-${module.id}`}
+                      key={module.id} 
+                      sx={{ 
+                        mb: 4,
+                        p: 3,
+                        borderRadius: 2,
+                        backgroundColor: index % 2 === 0 ? 
+                          alpha(theme.palette.primary.light, 0.05) : 
+                          'background.paper',
+                        border: `1px solid ${theme.palette.divider}`
+                      }}
+                    >
+                      <ModuleFactory
+                        module={module}
+                        onDelete={() => {}}
+                        isEditing={false}
+                        value={moduleValues[module.id]?.value}
+                        onChange={(value) => handleModuleChange(module.id, value)}
+                        moduleValues={allModuleValues}
+                        moduleReferences={moduleValues}
+                        existingModules={deliberation.config.modules}
+                      />
+                    </Box>
+                  ))}
                 </Box>
-              ))}
+              )}
 
               {currentPageModules.length === 0 && (
                 <Alert 

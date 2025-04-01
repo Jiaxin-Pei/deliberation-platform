@@ -1,11 +1,12 @@
-from typing import Optional
-from pydantic import BaseModel, EmailStr
+from typing import Optional, Dict, Any
+from pydantic import BaseModel, EmailStr, Field
 
 class UserBase(BaseModel):
     email: EmailStr
     full_name: str
     is_active: bool = True
     is_superuser: bool = False
+    config: Dict[str, Any] = Field(default_factory=dict)
 
 class UserCreate(UserBase):
     password: str
@@ -34,4 +35,8 @@ class Token(BaseModel):
     token_type: str
 
 class TokenPayload(BaseModel):
-    sub: Optional[int] = None 
+    sub: Optional[int] = None
+
+# Schema for updating just the user's configuration
+class UserConfigUpdate(BaseModel):
+    config: Dict[str, Any] 

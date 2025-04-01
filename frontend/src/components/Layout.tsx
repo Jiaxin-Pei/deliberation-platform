@@ -317,27 +317,6 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
         )}
       </Toolbar>
       
-      {/* User profile card in sidebar - only shown when expanded */}
-      {drawerExpanded && (
-        <Box sx={{ p: 2 }}>
-          <Paper elevation={0} sx={{ p: 2, borderRadius: 2, bgcolor: 'background.default' }}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-              <Avatar sx={{ bgcolor: 'primary.main' }}>
-                {getAvatarLetter()}
-              </Avatar>
-              <Box sx={{ overflow: 'hidden' }}>
-                <Typography variant="subtitle2" noWrap sx={{ fontWeight: 'bold' }}>
-                  {getUserDisplayName()}
-                </Typography>
-                <Typography variant="caption" color="text.secondary" noWrap>
-                  {user?.email || 'user@example.com'}
-                </Typography>
-              </Box>
-            </Box>
-          </Paper>
-        </Box>
-      )}
-      
       <Divider />
       
       {/* Drawer expand/collapse toggle */}
@@ -403,84 +382,6 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
             </ListItemButton>
           </ListItem>
         ))}
-        
-        {/* Recent deliberations dropdown - only show toggle if expanded */}
-        <ListItem disablePadding sx={{ mb: 0.5 }}>
-          <ListItemButton
-            onClick={drawerExpanded ? handleToggleDeliberations : () => navigate('/dashboard')}
-            sx={{ 
-              borderRadius: 2,
-              justifyContent: drawerExpanded ? 'flex-start' : 'center',
-              minHeight: 44,
-              px: drawerExpanded ? 3 : 2
-            }}
-          >
-            <ListItemIcon sx={{ minWidth: drawerExpanded ? 40 : 0, mr: drawerExpanded ? 'auto' : 0 }}>
-              <BallotIcon />
-            </ListItemIcon>
-            {drawerExpanded && (
-              <>
-                <ListItemText primary="My Deliberations" />
-                {expandDeliberations ? <ExpandLessIcon /> : <ExpandMoreIcon />}
-              </>
-            )}
-          </ListItemButton>
-        </ListItem>
-        
-        {/* Only show expanded deliberations if drawer is expanded */}
-        {drawerExpanded && (
-          <Collapse in={expandDeliberations} timeout="auto" unmountOnExit>
-            <List component="div" disablePadding>
-              {recentDeliberations.length > 0 ? (
-                recentDeliberations.map((deliberation) => (
-                  <ListItemButton
-                    key={deliberation.id}
-                    sx={{ pl: 4, borderRadius: 2, my: 0.5 }}
-                    onClick={() => {
-                      navigate(`/deliberation/${deliberation.id}`);
-                      if (isMobile) {
-                        setMobileOpen(false);
-                      }
-                    }}
-                    selected={location.pathname === `/deliberation/${deliberation.id}`}
-                  >
-                    <ListItemText 
-                      primary={deliberation.title} 
-                      primaryTypographyProps={{ 
-                        noWrap: true,
-                        fontSize: '0.875rem'
-                      }}
-                    />
-                  </ListItemButton>
-                ))
-              ) : (
-                <ListItemButton
-                  sx={{ pl: 4, borderRadius: 2, my: 0.5 }}
-                  onClick={() => navigate('/create')}
-                >
-                  <ListItemText 
-                    primary="No deliberations yet" 
-                    secondary="Click to create one"
-                    primaryTypographyProps={{ fontSize: '0.875rem' }}
-                  />
-                </ListItemButton>
-              )}
-              
-              <ListItemButton
-                sx={{ pl: 4, borderRadius: 2, my: 0.5, color: 'primary.main' }}
-                onClick={() => navigate('/dashboard')}
-              >
-                <ListItemText 
-                  primary="View all deliberations" 
-                  primaryTypographyProps={{ 
-                    fontSize: '0.875rem',
-                    fontWeight: 'medium'
-                  }} 
-                />
-              </ListItemButton>
-            </List>
-          </Collapse>
-        )}
         
         {/* Secondary features */}
         <Divider sx={{ my: 2 }} />
