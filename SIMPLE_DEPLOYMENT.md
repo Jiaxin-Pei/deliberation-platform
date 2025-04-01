@@ -1,13 +1,13 @@
 # Simple Deployment Guide for Deliberation Platform
 
-This guide provides simple steps to deploy the Deliberation Platform without Docker on a new server. This guide assumes you already have a domain name set up.
+This guide provides simple steps to deploy the Deliberation Platform without Docker on a new server. This guide includes both domain-based and IP-based deployment options.
 
 ## Server Requirements
 
 - Ubuntu 20.04 or newer
 - 2GB RAM (minimum)
 - 20GB storage
-- Domain name with DNS configured to point to your server
+- Domain name or a server with a public IP address
 
 ## 1. Initial Server Setup
 
@@ -95,7 +95,8 @@ DB_USER=deliberation_user
 DB_PASSWORD=your-secure-password
 DATABASE_URL=postgresql://${DB_USER}:${DB_PASSWORD}@${DB_HOST}:${DB_PORT}/${DB_NAME}
 
-API_HOST=127.0.0.1
+# IMPORTANT: For a public-facing server, use 0.0.0.0 instead of 127.0.0.1 to listen on all interfaces
+API_HOST=0.0.0.0
 API_PORT=8000
 SECRET_KEY=$(openssl rand -hex 32)
 ALGORITHM=HS256
@@ -106,7 +107,22 @@ EOF
 alembic upgrade head
 ```
 
-## 5. Set Up Backend Service
+## 5. Configure Firewall for Direct Access (IP-based deployment)
+
+If you plan to access your application directly via IP address or hostname without using Nginx as a reverse proxy:
+
+```bash
+# Allow access to backend and frontend ports
+sudo ufw allow 8000/tcp  # Backend API port
+sudo ufw allow 3000/tcp  # Frontend port (if using serve or similar)
+
+# Verify firewall settings
+sudo ufw status
+```
+
+## 6. Set Up Backend Service
+
+For domain-based deployment with Nginx:
 
 ```bash
 # Create a service file for the backend
@@ -125,7 +141,8 @@ User=www-data
 Group=www-data
 WorkingDirectory=/var/www/deliberation-platform/backend
 Environment="PATH=/var/www/deliberation-platform/backend/venv/bin"
-ExecStart=/var/www/deliberation-platform/backend/venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
+# Use 127.0.0.1 if behind Nginx, but 0.0.0.0 if accessing directly via IP
+ExecStart=/var/www/deliberation-platform/backend/venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
 Restart=always
 
 [Install]
@@ -145,25 +162,57 @@ sudo systemctl enable deliberation-api
 sudo systemctl start deliberation-api
 ```
 
-## 6. Set Up Frontend
+## 7. Set Up Frontend
+
+### Domain-based deployment with Nginx:
 
 ```bash
 # Navigate to the frontend directory
 cd /var/www/deliberation-platform/frontend
 
 # Install dependencies
-npm install
+npm install --legacy-peer-deps # Use this flag if you encounter peer dependency issues
 
-# Create .env file for the frontend
+# Create .env file for the frontend with domain
 cat > .env << EOF
-REACT_APP_API_URL=https://your-domain.com/api
+REACT_APP_API_BASE_URL=https://your-domain.com/api
+REACT_APP_ENV=production
+REACT_APP_VERSION=$npm_package_version
+GENERATE_SOURCEMAP=false
 EOF
 
 # Build the frontend
 npm run build
 ```
 
-## 7. Configure Nginx
+### IP-based deployment (direct access to ports):
+
+```bash
+# Navigate to the frontend directory
+cd /var/www/deliberation-platform/frontend
+
+# Install dependencies
+npm install --legacy-peer-deps # Use this flag if you encounter peer dependency issues
+
+# Create .env file for the frontend with IP address
+cat > .env << EOF
+REACT_APP_API_BASE_URL=http://your-server-ip:8000
+REACT_APP_ENV=production
+REACT_APP_VERSION=$npm_package_version
+GENERATE_SOURCEMAP=false
+EOF
+
+# Build the frontend
+npm run build
+
+# Install serve globally to host the frontend (if not already installed)
+sudo npm install -g serve
+
+# Serve the frontend (add & to run in background)
+serve -s build -l 3000 &
+```
+
+## 8. Configure Nginx (for domain-based deployment)
 
 ```bash
 # Create Nginx configuration
@@ -207,7 +256,7 @@ sudo nginx -t
 sudo systemctl restart nginx
 ```
 
-## 8. Set Up SSL (HTTPS)
+## 9. Set Up SSL (HTTPS) for domain-based deployment
 
 ```bash
 # Install SSL certificate
@@ -216,56 +265,82 @@ sudo certbot --nginx -d your-domain.com
 # Follow the prompts and select option to redirect HTTP to HTTPS
 ```
 
-## 9. Verify Deployment
+## 10. Verify Deployment
 
 1. Check backend service status:
 ```bash
+# If using systemd service
 sudo systemctl status deliberation-api
+
+# Or check if the process is running
+ps aux | grep uvicorn
 ```
 
-2. Check the application by visiting your domain in a web browser.
-
-## Updating the Application
-
+2. Test backend API:
 ```bash
-# Navigate to the project directory
-cd /var/www/deliberation-platform
-
-# Pull latest changes
-git pull
-
-# Update backend
-cd backend
-source venv/bin/activate
-pip install -r requirements.txt
-alembic upgrade head
-sudo systemctl restart deliberation-api
-
-# Update frontend
-cd ../frontend
-npm install
-npm run build
+curl http://localhost:8000/
+# Should return JSON with API welcome message
 ```
 
-## Troubleshooting
+3. Check frontend:
+   - For domain-based: Visit your domain in a web browser
+   - For IP-based: Visit http://your-server-ip:3000 in a web browser
 
-1. **If the backend service fails to start:**
+## 11. Troubleshooting
+
+### Port conflicts
+
+If you encounter "address already in use" errors:
+
 ```bash
+# Find processes using specific ports
+sudo ss -tulpn | grep 8000
+sudo ss -tulpn | grep 3000
+
+# Kill processes if needed
+sudo kill -9 <PID>
+
+# Or use a different port if necessary
+```
+
+### Node.js dependency issues
+```bash
+# If you encounter peer dependency issues
+npm install --legacy-peer-deps
+```
+
+### Backend server configuration
+```bash
+# Make sure backend is listening on all interfaces for direct IP access
+# In .env file:
+API_HOST=0.0.0.0
+
+# When starting uvicorn manually:
+uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+### Checking logs
+```bash
+# For systemd service
 sudo journalctl -u deliberation-api -f
+
+# If running in the background, check process
+ps aux | grep uvicorn
+ps aux | grep serve
 ```
 
-2. **If Nginx shows errors:**
+### If Nginx shows errors:
 ```bash
 sudo nginx -t
 sudo tail -f /var/log/nginx/error.log
 ```
 
-3. **Database connection issues:**
+### Database connection issues:
 ```bash
 sudo -u postgres psql -d deliberation_platform -c "SELECT version();"
 ```
 
-4. **Reset admin password (if needed):**
+### Reset admin password (if needed):
 ```bash
 # Connect to PostgreSQL
 sudo -u postgres psql -d deliberation_platform
