@@ -225,20 +225,44 @@ Add this content (replace `your-domain.com` with your domain):
 server {
     listen 80;
     server_name your-domain.com;
+    
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+    }
+    
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
 
-    # Frontend
+server {
+    listen 443 ssl;
+    server_name your-domain.com;
+
+    ssl_certificate /etc/letsencrypt/live/your-domain.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/your-domain.com/privkey.pem;
+    include /etc/letsencrypt/options-ssl-nginx.conf;
+    ssl_dhparam /etc/letsencrypt/ssl-dhparams.pem;
+
+    # Frontend - serve static files
     location / {
         root /var/www/deliberation-platform/frontend/build;
+        index index.html;
         try_files $uri $uri/ /index.html;
-        add_header Cache-Control "no-cache, no-store, must-revalidate";
+        
+        # Add proper headers for caching and security
+        add_header Cache-Control "public, max-age=3600";
+        add_header X-Content-Type-Options "nosniff";
+        add_header X-Frame-Options "SAMEORIGIN";
+        add_header X-XSS-Protection "1; mode=block";
     }
 
-    # Backend API
+    # Backend API - IMPORTANT: No trailing slash after 8000 to preserve /api path
     location /api/ {
-        proxy_pass http://127.0.0.1:8000/;
+        proxy_pass http://127.0.0.1:8000;
         proxy_http_version 1.1;
         proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection 'upgrade';
+        proxy_set_header Connection "upgrade";
         proxy_set_header Host $host;
         proxy_cache_bypass $http_upgrade;
         proxy_set_header X-Real-IP $remote_addr;
@@ -258,6 +282,14 @@ sudo systemctl restart nginx
 
 ## 9. Set Up SSL (HTTPS) for domain-based deployment
 
+First, create a directory for certbot:
+
+```bash
+sudo mkdir -p /var/www/certbot
+```
+
+Then install certbot and get the certificate:
+
 ```bash
 # Install SSL certificate
 sudo certbot --nginx -d your-domain.com
@@ -265,7 +297,111 @@ sudo certbot --nginx -d your-domain.com
 # Follow the prompts and select option to redirect HTTP to HTTPS
 ```
 
-## 10. Verify Deployment
+## 10. Configure Frontend Environment
+
+Create the proper .env file for the frontend:
+
+```bash
+# Navigate to the frontend directory
+cd /var/www/deliberation-platform/frontend
+
+# Create .env file for the frontend with domain
+cat > .env << EOF
+REACT_APP_API_BASE_URL=https://your-domain.com
+REACT_APP_ENV=production
+REACT_APP_VERSION=\$npm_package_version
+GENERATE_SOURCEMAP=false
+EOF
+```
+
+Build the frontend:
+
+```bash
+# Install dependencies
+npm install --legacy-peer-deps
+
+# Build the frontend
+npm run build
+
+# Set correct permissions for the build directory
+sudo chmod -R 755 /var/www/deliberation-platform/frontend/build
+sudo find /var/www/deliberation-platform/frontend -type d -exec chmod o+x {} \;
+```
+
+> **IMPORTANT**: Note that the `REACT_APP_API_BASE_URL` should not include `/api` at the end, as the frontend code already adds this path when making API requests. Adding it to the base URL would result in duplicate `/api/api/` paths.
+
+## 11. Configure Backend Environment
+
+Make sure CORS is properly configured in the backend .env file:
+
+```bash
+# Navigate to the backend directory
+cd /var/www/deliberation-platform/backend
+
+# Update the .env file to include your domain in CORS_ORIGINS
+cat > .env << EOF
+DB_HOST=localhost
+DB_PORT=5432
+DB_NAME=deliberation_platform
+DB_USER=deliberation_user
+DB_PASSWORD=your-secure-password
+DATABASE_URL=postgresql://\${DB_USER}:\${DB_PASSWORD}@\${DB_HOST}:\${DB_PORT}/\${DB_NAME}
+
+API_HOST=0.0.0.0
+API_PORT=8000
+SECRET_KEY=$(openssl rand -hex 32)
+ALGORITHM=HS256
+ACCESS_TOKEN_EXPIRE_MINUTES=30
+CORS_ORIGINS=http://localhost:3000,https://your-domain.com
+DEBUG=False
+EOF
+```
+
+## 12. Running with Screen Sessions
+
+For a simple deployment using screen sessions:
+
+```bash
+# Create a script to start the services
+cat > start_services.sh << 'EOF'
+#!/bin/bash
+
+# Check if screen is installed
+if ! command -v screen &> /dev/null; then
+    echo "Screen is not installed. Installing..."
+    sudo apt-get update
+    sudo apt-get install -y screen
+fi
+
+# Stop any existing screens
+screen -ls | grep deliberation | cut -d. -f1 | awk '{print $1}' | xargs -I % screen -X -S % quit
+
+# Set up backend
+cd /var/www/deliberation-platform/backend
+echo "Setting up backend..."
+if [ ! -d "venv" ]; then
+    python3 -m venv venv
+fi
+source venv/bin/activate
+pip install -r requirements.txt
+
+# Start backend in a screen
+echo "Starting backend in a screen..."
+screen -dmS deliberation-backend bash -c "cd /var/www/deliberation-platform/backend && source venv/bin/activate && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+
+echo "Services started"
+echo "Backend running in screen 'deliberation-backend'"
+echo "Frontend served by nginx"
+echo ""
+echo "To attach to backend screen: screen -r deliberation-backend"
+echo "To detach from screen: Ctrl+A followed by D"
+EOF
+
+chmod +x start_services.sh
+./start_services.sh
+```
+
+## 13. Verify Deployment
 
 1. Check backend service status:
 ```bash
@@ -286,7 +422,42 @@ curl http://localhost:8000/
    - For domain-based: Visit your domain in a web browser
    - For IP-based: Visit http://your-server-ip:3000 in a web browser
 
-## 11. Troubleshooting
+## 14. Troubleshooting
+
+### Common Issues
+
+#### Frontend API URL Configuration
+
+If you see errors like "Mixed Content" or paths with duplicate "/api/api/", check your frontend .env file. Ensure that:
+```
+REACT_APP_API_BASE_URL=https://your-domain.com  # WITHOUT trailing /api
+```
+
+#### Nginx API Proxy Configuration
+
+The proxy_pass directive should NOT have a trailing slash if you want to preserve the path:
+```
+# Correct (preserves /api in the URL)
+proxy_pass http://127.0.0.1:8000;
+
+# Incorrect (strips /api from the URL)
+proxy_pass http://127.0.0.1:8000/;
+```
+
+#### Permission Issues
+
+If you see 500 errors or "Permission denied" in the Nginx error logs, fix the permissions:
+```bash
+sudo chmod -R 755 /var/www/deliberation-platform/frontend/build
+sudo find /var/www/deliberation-platform/frontend -type d -exec chmod o+x {} \;
+```
+
+#### CORS Issues
+
+If you see CORS errors in the browser console, ensure your backend .env has the correct CORS_ORIGINS:
+```
+CORS_ORIGINS=http://localhost:3000,https://your-domain.com
+```
 
 ### Port conflicts
 
