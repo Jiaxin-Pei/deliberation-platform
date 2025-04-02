@@ -17,6 +17,7 @@ import {
   Divider
 } from '@mui/material';
 import axios from 'axios';
+import { apiService } from '../utils/api';
 
 interface Deliberation {
   id: string;
@@ -55,13 +56,11 @@ const ParticipateDeliberation: React.FC = () => {
   useEffect(() => {
     const fetchData = async () => {
       try {
+        if (!id) return;
+        
         const [deliberationResponse, responseResponse] = await Promise.all([
-          axios.get(`http://localhost:8000/api/deliberations/${id}`, {
-            headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-          }),
-          axios.get(`http://localhost:8000/api/deliberations/${id}/response`, {
-            headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-          })
+          apiService.getDeliberation(id),
+          apiService.getParticipantResponse(id)
         ]);
 
         setDeliberation(deliberationResponse.data);
@@ -81,35 +80,24 @@ const ParticipateDeliberation: React.FC = () => {
   }, [id]);
 
   const handleSubmit = async () => {
+    if (!id) return;
+    
     setSaving(true);
     setError('');
     setSuccess('');
 
+    const responseData = {
+      discussion_response: discussionResponse,
+      voting_response: votingResponse
+    };
+
     try {
       if (response) {
         // Update existing response
-        await axios.put(
-          `http://localhost:8000/api/deliberations/${id}/response`,
-          {
-            discussion_response: discussionResponse,
-            voting_response: votingResponse
-          },
-          {
-            headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-          }
-        );
+        await apiService.updateResponse(id, responseData);
       } else {
         // Create new response
-        await axios.post(
-          `http://localhost:8000/api/deliberations/${id}/response`,
-          {
-            discussion_response: discussionResponse,
-            voting_response: votingResponse
-          },
-          {
-            headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-          }
-        );
+        await apiService.submitResponse(id, responseData);
       }
       setSuccess('Your response has been saved successfully');
     } catch (err) {

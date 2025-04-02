@@ -92,6 +92,7 @@ import {
   Area
 } from 'recharts';
 import axios from 'axios';
+import { apiService } from '../utils/api';
 
 interface Deliberation {
   id: string;
@@ -188,22 +189,12 @@ const DeliberationDashboard: React.FC = () => {
         setLoading(true);
         
         // Fetch deliberation details
-        const deliberationResponse = await axios.get(
-          `http://localhost:8000/api/deliberations/${id}`,
-          {
-            headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-          }
-        );
+        const deliberationResponse = await apiService.getDeliberation(id || '');
         setDeliberation(deliberationResponse.data);
         
         // Fetch participants
         try {
-          const participantsResponse = await axios.get(
-            `http://localhost:8000/api/participants/deliberation/${id}`,
-            {
-              headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-            }
-          );
+          const participantsResponse = await apiService.getParticipants(id || '');
           setParticipants(participantsResponse.data || []);
         } catch (err) {
           console.error("Failed to fetch participants:", err);
@@ -212,12 +203,7 @@ const DeliberationDashboard: React.FC = () => {
         
         // Fetch responses
         try {
-          const responsesResponse = await axios.get(
-            `http://localhost:8000/api/responses/deliberation/${id}`,
-            {
-              headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-            }
-          );
+          const responsesResponse = await apiService.getResponses(id || '');
           setResponses(responsesResponse.data || []);
           
           // Add detailed logging for diagnosis
@@ -252,40 +238,52 @@ const DeliberationDashboard: React.FC = () => {
           if (participants.filter(p => p.has_responded).length !== responses.length) {
             console.warn('⚠️ INCONSISTENCY DETECTED: Participant has_responded count does not match responses length');
           }
-        }, 500); // Small delay to ensure state is updated
+        }, 1000);
       }
     };
     
-    fetchData();
+    if (id) {
+      fetchData();
+    }
   }, [id]);
   
   // Status management functions
   const handleStatusChange = async (action: string) => {
-    setActionLoading(action);
+    if (!id) return;
+    
     try {
-      await axios.post(
-        `http://localhost:8000/api/deliberations/${id}/${action}`,
-        {},
-        {
-          headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-        }
-      );
+      setActionLoading(action);
+      
+      // Use the appropriate apiService method based on the action
+      if (action === 'launch') {
+        await apiService.startDeliberation(id);
+      } else if (action === 'start') {
+        await apiService.startDeliberation(id);
+      } else if (action === 'pause') {
+        await apiService.pauseDeliberation(id);
+      } else if (action === 'resume') {
+        await apiService.resumeDeliberation(id);
+      } else if (action === 'end' || action === 'complete') {
+        await apiService.endDeliberation(id);
+      } else {
+        // For any other actions, use a generic post with the action name
+        await axios.post(
+          `${process.env.REACT_APP_API_BASE_URL || 'http://localhost:8000'}/api/deliberations/${id}/${action}`,
+          {},
+          { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } }
+        );
+      }
       
       // Refresh deliberation data
-      const response = await axios.get(
-        `http://localhost:8000/api/deliberations/${id}`,
-        {
-          headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-        }
-      );
+      const response = await apiService.getDeliberation(id);
       setDeliberation(response.data);
-      setSuccessMessage(`Deliberation ${action}ed successfully`);
+      setSuccessMessage(`Deliberation ${action} successful!`);
       
       // Clear success message after 3 seconds
       setTimeout(() => setSuccessMessage(''), 3000);
     } catch (err) {
       console.error(`Failed to ${action} deliberation:`, err);
-      setError(`Failed to ${action} deliberation. Please try again.`);
+      setError(`Failed to ${action} deliberation`);
     } finally {
       setActionLoading('');
     }
@@ -293,38 +291,27 @@ const DeliberationDashboard: React.FC = () => {
   
   // Invite participant
   const handleInviteParticipant = async () => {
-    if (!inviteEmail.trim()) {
-      setInviteError('Email is required');
-      return;
-    }
+    if (!id || !inviteEmail.trim()) return;
     
     setInviteLoading(true);
     setInviteError('');
     
     try {
-      await axios.post(
-        `http://localhost:8000/api/participants/deliberation/${id}/invite`,
-        { email: inviteEmail },
-        {
-          headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-        }
-      );
+      await apiService.inviteParticipants(id, [inviteEmail]);
       
-      // Refresh participants
-      const response = await axios.get(
-        `http://localhost:8000/api/participants/deliberation/${id}`,
-        {
-          headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-        }
-      );
-      setParticipants(response.data || []);
+      // Refresh participants list
+      const response = await apiService.getParticipants(id);
+      setParticipants(response.data);
       
       setInviteEmail('');
       setOpenInviteDialog(false);
-      setSuccessMessage('Participant invited successfully');
+      setSuccessMessage('Invitation sent successfully!');
+      
+      // Clear success message after 3 seconds
+      setTimeout(() => setSuccessMessage(''), 3000);
     } catch (err: any) {
-      console.error("Failed to invite participant:", err);
-      setInviteError(err.response?.data?.detail || 'Failed to invite participant');
+      console.error('Failed to invite participant:', err);
+      setInviteError(err.response?.data?.detail || 'Failed to send invitation. Please try again.');
     } finally {
       setInviteLoading(false);
     }
@@ -1037,8 +1024,8 @@ const DeliberationDashboard: React.FC = () => {
               <Button
                 variant="contained"
                 color="error"
-                startIcon={actionLoading === 'complete' ? <CircularProgress size={20} color="inherit" /> : <StopIcon />}
-                onClick={() => handleStatusChange('complete')}
+                startIcon={actionLoading === 'end' ? <CircularProgress size={20} color="inherit" /> : <StopIcon />}
+                onClick={() => handleStatusChange('end')}
                 disabled={!!actionLoading}
               >
                 End

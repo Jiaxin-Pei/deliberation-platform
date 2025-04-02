@@ -52,6 +52,7 @@ import {
 } from '@mui/icons-material';
 import { useAuth } from '../hooks/useAuth';
 import axios from 'axios';
+import { apiService } from '../utils/api';
 
 interface Deliberation {
   id: string;
@@ -156,9 +157,7 @@ const Dashboard: React.FC = () => {
       }
       
       console.log('Fetching deliberations...');
-      const response = await axios.get('http://localhost:8000/api/deliberations', {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      const response = await apiService.getDeliberations();
       
       console.log('Raw API response:', response);
       
@@ -201,12 +200,27 @@ const Dashboard: React.FC = () => {
   const handleStatusChange = async (deliberationId: string, action: string) => {
     try {
       setStatusLoading(deliberationId);
-      const token = localStorage.getItem('token');
-      await axios.post(
-        `http://localhost:8000/api/deliberations/${deliberationId}/${action}`,
-        {},
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
+      
+      // Use the appropriate apiService method based on the action
+      if (action === 'launch') {
+        await apiService.startDeliberation(deliberationId);
+      } else if (action === 'start') {
+        await apiService.startDeliberation(deliberationId);
+      } else if (action === 'pause') {
+        await apiService.pauseDeliberation(deliberationId);
+      } else if (action === 'resume') {
+        await apiService.resumeDeliberation(deliberationId);
+      } else if (action === 'end' || action === 'complete') {
+        await apiService.endDeliberation(deliberationId);
+      } else {
+        // For any other actions, use a generic post with the action name
+        await axios.post(
+          `${process.env.REACT_APP_API_BASE_URL || 'http://localhost:8000'}/api/deliberations/${deliberationId}/${action}`,
+          {},
+          { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } }
+        );
+      }
+      
       await fetchDeliberations();
     } catch (err) {
       setError(`Failed to ${action} deliberation`);
@@ -223,57 +237,32 @@ const Dashboard: React.FC = () => {
 
     try {
       setError('');
-      const token = localStorage.getItem('token');
-      if (!token) {
+      if (!localStorage.getItem('token')) {
         throw new Error('No authentication token found');
       }
 
       console.log('Deleting deliberation:', selectedDeliberation.id);
       
-      const url = forceDelete 
-        ? `http://localhost:8000/api/deliberations/${selectedDeliberation.id}?force=true`
-        : `http://localhost:8000/api/deliberations/${selectedDeliberation.id}`;
-
-      const response = await axios.delete(
-        url,
-        {
-          headers: { 
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json'
-          }
-        }
+      await apiService.deleteDeliberation(selectedDeliberation.id, forceDelete);
+      
+      setDeliberations(prevDeliberations => 
+        prevDeliberations.filter(d => d.id !== selectedDeliberation.id)
       );
-      
-      console.log('Delete response:', response);
-
-      if (response.status === 200 || response.status === 204) {
-        setDeliberations(prevDeliberations => 
-          prevDeliberations.filter(d => d.id !== selectedDeliberation.id)
-        );
-        setCopySuccess('Deliberation deleted successfully');
-        handleDeleteConfirmClose();
-      } else {
-        throw new Error(`Unexpected response status: ${response.status}`);
-      }
+      setDeleteConfirmDialogOpen(false);
+      setSelectedDeliberation(null);
     } catch (err: any) {
-      console.error('Delete error:', err);
+      console.error('Error deleting deliberation:', err);
       
-      if (err.response && err.response.status === 409 && err.response.data.detail.needs_confirmation) {
-        const responseData = err.response.data.detail;
+      if (err.response && err.response.status === 409) {
+        // Conflict status - there are responses
         setHasResponses(true);
-        
-        const countMatch = responseData.message.match(/has (\d+) responses/);
-        if (countMatch && countMatch[1]) {
-          setResponsesCount(parseInt(countMatch[1]));
+        if (err.response.data && err.response.data.responses_count) {
+          setResponsesCount(err.response.data.responses_count);
         }
-
-        return;
-      }
-
-      if (err.response && err.response.data && err.response.data.detail) {
-        setError(err.response.data.detail);
       } else {
-        setError('Failed to delete deliberation. Please try again.');
+        setError(`Failed to delete deliberation: ${err.response?.data?.detail || err.message || 'Unknown error'}`);
+        setDeleteConfirmDialogOpen(false);
+        setSelectedDeliberation(null);
       }
     }
   };

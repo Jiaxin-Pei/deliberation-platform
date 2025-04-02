@@ -62,15 +62,29 @@ export const apiService = {
   startDeliberation: (id: string) => api.post(`/api/deliberations/${id}/start`),
   endDeliberation: (id: string) => api.post(`/api/deliberations/${id}/end`),
   pauseDeliberation: (id: string) => api.post(`/api/deliberations/${id}/pause`),
+  resumeDeliberation: (id: string) => api.post(`/api/deliberations/${id}/resume`),
   
   // Participants
   getParticipants: (deliberationId: string) => api.get(`/api/participants/deliberation/${deliberationId}`),
   inviteParticipants: (deliberationId: string, emails: string[]) => api.post(`/api/deliberations/${deliberationId}/invite`, { emails }),
+  removeParticipant: (participantId: string) => api.delete(`/api/participants/${participantId}`),
   
   // Responses
   getResponses: (deliberationId: string) => api.get(`/api/responses/deliberation/${deliberationId}`),
   getModuleResponses: (deliberationId: string, moduleId: string) => api.get(`/api/responses/deliberation/${deliberationId}/module/${moduleId}`),
   submitResponse: (deliberationId: string, data: any) => api.post(`/api/deliberations/${deliberationId}/response`, data),
+  getParticipantResponse: (deliberationId: string) => api.get(`/api/deliberations/${deliberationId}/response`),
+  updateResponse: (deliberationId: string, data: any) => api.put(`/api/deliberations/${deliberationId}/response`, data),
+  
+  // Analytics
+  getDeliberationAnalytics: (deliberationId: string) => api.get(`/api/analytics/deliberation/${deliberationId}`),
+  getModuleAnalytics: (deliberationId: string, moduleId: string) => api.get(`/api/analytics/deliberation/${deliberationId}/module/${moduleId}`),
+  
+  // Export
+  exportDeliberationData: (deliberationId: string, format: string = 'csv') => api.get(`/api/export/deliberation/${deliberationId}`, { 
+    params: { format },
+    responseType: 'blob'
+  }),
 };
 
 export default api; 

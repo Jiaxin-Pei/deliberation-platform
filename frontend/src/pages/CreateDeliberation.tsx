@@ -49,6 +49,7 @@ import ModuleEditor from '../components/modules/ModuleEditor';
 import { alpha } from '@mui/material/styles';
 import { useTheme } from '@mui/material/styles';
 import { v4 as uuidv4 } from 'uuid';
+import { apiService } from '../utils/api';
 
 const steps = ['Basic Information', 'Design Survey', 'Review'];
 
@@ -326,9 +327,12 @@ const CreateDeliberation: React.FC = () => {
   };
 
   const handleSubmit = async () => {
+    setError('');
+    setLoading(true);
+    setSuccessDialogOpen(false);
+    setDeliberationId('');
+
     try {
-      setLoading(true);
-      
       if (!formData.title) {
         setError('Title is required');
         setLoading(false);
@@ -403,33 +407,13 @@ const CreateDeliberation: React.FC = () => {
 
       let response;
       try {
-        if (isEditMode) {
+        if (isEditMode && id) {
           // Update existing deliberation
-          console.log(`Sending PUT request to: http://localhost:8000/api/deliberations/${id}`);
-          response = await axios.put(
-            `http://localhost:8000/api/deliberations/${id}`,
-            requestData,
-            {
-              headers: { 
-                'Authorization': `Bearer ${token}`,
-                'Content-Type': 'application/json'
-              }
-            }
-          );
+          response = await apiService.updateDeliberation(id, requestData);
           console.log('Update response:', response.data);
         } else {
           // Create new deliberation
-          console.log('Sending POST request to: http://localhost:8000/api/deliberations/');
-          response = await axios.post(
-            'http://localhost:8000/api/deliberations/',
-            requestData,
-            {
-              headers: { 
-                'Authorization': `Bearer ${token}`,
-                'Content-Type': 'application/json'
-              }
-            }
-          );
+          response = await apiService.createDeliberation(requestData);
           console.log('Create response:', response.data);
         }
         
@@ -563,13 +547,8 @@ const CreateDeliberation: React.FC = () => {
           // Prepare _responses object for module data
           const fetchModuleResponses = async (moduleId: string): Promise<any[]> => {
             try {
-              const token = localStorage.getItem('token');
-              if (!token) return [];
-              
-              const response = await axios.get(
-                `http://localhost:8000/api/responses/deliberation/${deliberationId}/module/${moduleId}`,
-                { headers: { Authorization: `Bearer ${token}` } }
-              );
+              if (!deliberationId) return [];
+              const response = await apiService.getModuleResponses(deliberationId, moduleId);
               
               if (Array.isArray(response.data)) {
                 console.log(`Preview: Fetched ${response.data.length} responses for module ${moduleId}`);
@@ -700,26 +679,14 @@ const CreateDeliberation: React.FC = () => {
 
   // Function to handle loading an existing deliberation for editing
   useEffect(() => {
-    // Only fetch deliberation data when in edit mode
     if (isEditMode && id) {
       const fetchDeliberation = async () => {
-        setInitialLoading(true);
         try {
-          const token = localStorage.getItem('token');
-          if (!token) {
-            throw new Error('No authentication token found');
-          }
+          setLoading(true);
+          setError('');
           
-          const response = await axios.get(
-            `http://localhost:8000/api/deliberations/${id}`,
-            {
-              headers: { 
-                'Authorization': `Bearer ${token}`,
-                'Content-Type': 'application/json'
-              }
-            }
-          );
-          
+          // Fetch deliberation data using apiService instead of axios
+          const response = await apiService.getDeliberation(id);
           const deliberationData = response.data;
           
           console.log('Loaded deliberation data:', deliberationData);
@@ -813,7 +780,7 @@ const CreateDeliberation: React.FC = () => {
           // Navigate back to dashboard if we can't load the deliberation
           navigate('/dashboard');
         } finally {
-          setInitialLoading(false);
+          setLoading(false);
         }
       };
       
