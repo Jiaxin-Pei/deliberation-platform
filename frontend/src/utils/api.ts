@@ -40,7 +40,14 @@ api.interceptors.response.use(
 // Helper functions for common API calls
 export const apiService = {
   // Auth related
-  login: (formData: Record<string, string>) => api.post('/api/auth/login', formData),
+  login: (formData: Record<string, string>) => api.post('/api/auth/login', 
+    new URLSearchParams(formData).toString(),
+    {
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded'
+      }
+    }
+  ),
   signup: (userData: Record<string, string>) => api.post('/api/auth/signup', userData),
   validateToken: () => api.get('/api/auth/validate'),
   

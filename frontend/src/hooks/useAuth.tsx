@@ -62,11 +62,22 @@ export const AuthProvider: React.ComponentType<AuthProviderProps> = ({ children 
       formData.append('username', email);
       formData.append('password', password);
       
-      const response = await apiService.login(Object.fromEntries(formData.entries()));
+      // Use axios directly to ensure proper content-type header
+      const response = await axios.post(
+        `${process.env.REACT_APP_API_BASE_URL || 'http://localhost:8000'}/api/auth/login`, 
+        formData.toString(),
+        {
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded'
+          }
+        }
+      );
+      
       const { access_token } = response.data;
       localStorage.setItem('token', access_token);
       await validateToken(access_token);
     } catch (error) {
+      console.error('Login error:', error);
       throw new Error('Login failed');
     }
   };
