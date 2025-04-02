@@ -202,28 +202,32 @@ const Dashboard: React.FC = () => {
       setStatusLoading(deliberationId);
       
       // Use the appropriate apiService method based on the action
-      if (action === 'launch') {
-        await apiService.startDeliberation(deliberationId);
-      } else if (action === 'start') {
+      if (action === 'start' || action === 'launch') {
         await apiService.startDeliberation(deliberationId);
       } else if (action === 'pause') {
         await apiService.pauseDeliberation(deliberationId);
       } else if (action === 'resume') {
         await apiService.resumeDeliberation(deliberationId);
-      } else if (action === 'end' || action === 'complete') {
+      } else if (action === 'end') {
         await apiService.endDeliberation(deliberationId);
       } else {
-        // For any other actions, use a generic post with the action name
-        await axios.post(
-          `${process.env.REACT_APP_API_BASE_URL || 'http://localhost:8000'}/api/deliberations/${deliberationId}/${action}`,
-          {},
-          { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } }
-        );
+        // For any other actions, use apiService method when possible
+        try {
+          await axios.post(
+            `${process.env.REACT_APP_API_BASE_URL || 'http://localhost:8000'}/api/deliberations/${deliberationId}/${action}`,
+            {},
+            { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } }
+          );
+        } catch (error) {
+          console.error(`Error with action ${action}:`, error);
+          throw error;
+        }
       }
       
       await fetchDeliberations();
     } catch (err) {
-      setError(`Failed to ${action} deliberation`);
+      console.error(`Failed to ${action} deliberation:`, err);
+      setError(`Failed to ${action} deliberation. Please try again.`);
     } finally {
       setStatusLoading(null);
     }

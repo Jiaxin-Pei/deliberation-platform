@@ -243,7 +243,7 @@ const DeliberationDashboard: React.FC = () => {
     };
     
     if (id) {
-      fetchData();
+    fetchData();
     }
   }, [id]);
   
@@ -255,23 +255,26 @@ const DeliberationDashboard: React.FC = () => {
       setActionLoading(action);
       
       // Use the appropriate apiService method based on the action
-      if (action === 'launch') {
-        await apiService.startDeliberation(id);
-      } else if (action === 'start') {
+      if (action === 'start') {
         await apiService.startDeliberation(id);
       } else if (action === 'pause') {
         await apiService.pauseDeliberation(id);
       } else if (action === 'resume') {
         await apiService.resumeDeliberation(id);
-      } else if (action === 'end' || action === 'complete') {
+      } else if (action === 'end') {
         await apiService.endDeliberation(id);
       } else {
         // For any other actions, use a generic post with the action name
-        await axios.post(
-          `${process.env.REACT_APP_API_BASE_URL || 'http://localhost:8000'}/api/deliberations/${id}/${action}`,
-          {},
-          { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } }
-        );
+        try {
+          await axios.post(
+            `${process.env.REACT_APP_API_BASE_URL || 'http://localhost:8000'}/api/deliberations/${id}/${action}`,
+            {},
+            { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } }
+          );
+        } catch (error) {
+          console.error(`Error with action ${action}:`, error);
+          throw error;
+        }
       }
       
       // Refresh deliberation data
@@ -283,7 +286,7 @@ const DeliberationDashboard: React.FC = () => {
       setTimeout(() => setSuccessMessage(''), 3000);
     } catch (err) {
       console.error(`Failed to ${action} deliberation:`, err);
-      setError(`Failed to ${action} deliberation`);
+      setError(`Failed to ${action} deliberation. Please try again.`);
     } finally {
       setActionLoading('');
     }
@@ -1024,8 +1027,8 @@ const DeliberationDashboard: React.FC = () => {
               <Button
                 variant="contained"
                 color="error"
-                startIcon={actionLoading === 'end' ? <CircularProgress size={20} color="inherit" /> : <StopIcon />}
-                onClick={() => handleStatusChange('end')}
+                startIcon={actionLoading === 'complete' ? <CircularProgress size={20} color="inherit" /> : <StopIcon />}
+                onClick={() => handleStatusChange('complete')}
                 disabled={!!actionLoading}
               >
                 End
