@@ -682,7 +682,7 @@ const CreateDeliberation: React.FC = () => {
     if (isEditMode && id) {
       const fetchDeliberation = async () => {
         try {
-          setLoading(true);
+          setInitialLoading(true);
           setError('');
           
           // Fetch deliberation data using apiService instead of axios
@@ -780,7 +780,7 @@ const CreateDeliberation: React.FC = () => {
           // Navigate back to dashboard if we can't load the deliberation
           navigate('/dashboard');
         } finally {
-          setLoading(false);
+          setInitialLoading(false);
         }
       };
       
