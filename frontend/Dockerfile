@@ -13,7 +13,11 @@ RUN npm ci
 COPY . .
 
 # Create .env file with the API URL
+# In production deployment, this should be set to your domain with /api path
+# Example: REACT_APP_API_BASE_URL=https://your-domain.com/api
 RUN echo "REACT_APP_API_BASE_URL=${REACT_APP_API_BASE_URL:-http://localhost:8000}" > .env
+RUN echo "REACT_APP_ENV=production" >> .env
+RUN echo "GENERATE_SOURCEMAP=false" >> .env
 
 # Build the app
 RUN npm run build

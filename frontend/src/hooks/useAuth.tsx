@@ -1,5 +1,6 @@
 import React, { useState, useEffect, createContext, useContext, ReactNode } from 'react';
 import axios from 'axios';
+import { apiService } from '../utils/api';
 
 interface User {
   id: number;
@@ -45,9 +46,7 @@ export const AuthProvider: React.ComponentType<AuthProviderProps> = ({ children 
 
   const validateToken = async (token: string) => {
     try {
-      const response = await axios.get('http://localhost:8000/api/auth/validate', {
-        headers: { Authorization: `Bearer ${token}` }
-      });
+      const response = await apiService.validateToken();
       setUser(response.data);
       setIsAuthenticated(true);
     } catch (error) {
@@ -63,11 +62,7 @@ export const AuthProvider: React.ComponentType<AuthProviderProps> = ({ children 
       formData.append('username', email);
       formData.append('password', password);
       
-      const response = await axios.post('http://localhost:8000/api/auth/login', formData, {
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded'
-        }
-      });
+      const response = await apiService.login(Object.fromEntries(formData.entries()));
       const { access_token } = response.data;
       localStorage.setItem('token', access_token);
       await validateToken(access_token);
@@ -78,7 +73,7 @@ export const AuthProvider: React.ComponentType<AuthProviderProps> = ({ children 
 
   const signup = async (email: string, password: string, fullName: string) => {
     try {
-      const response = await axios.post('http://localhost:8000/api/auth/signup', {
+      const response = await apiService.signup({
         email,
         password,
         full_name: fullName

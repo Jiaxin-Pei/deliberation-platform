@@ -17,6 +17,7 @@ import {
   CircularProgress
 } from '@mui/material';
 import axios from 'axios';
+import { apiService } from '../utils/api';
 
 interface Deliberation {
   id: string;
@@ -52,12 +53,8 @@ const ManageDeliberation: React.FC = () => {
   useEffect(() => {
     const fetchDeliberation = async () => {
       try {
-        const response = await axios.get(
-          `http://localhost:8000/api/deliberations/${id}`,
-          {
-            headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-          }
-        );
+        if (!id) return;
+        const response = await apiService.getDeliberation(id);
         setDeliberation(response.data);
       } catch (err) {
         setError('Failed to load deliberation');
@@ -68,12 +65,8 @@ const ManageDeliberation: React.FC = () => {
 
     const fetchParticipants = async () => {
       try {
-        const response = await axios.get(
-          `http://localhost:8000/api/deliberations/${id}/participants`,
-          {
-            headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-          }
-        );
+        if (!id) return;
+        const response = await apiService.getParticipants(id);
         setParticipants(response.data);
       } catch (err) {
         console.error('Failed to load participants:', err);
@@ -87,13 +80,8 @@ const ManageDeliberation: React.FC = () => {
   const handleInviteParticipant = async () => {
     setInviteLoading(true);
     try {
-      await axios.post(
-        `http://localhost:8000/api/deliberations/${id}/invite`,
-        { email: inviteEmail },
-        {
-          headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-        }
-      );
+      if (!id) return;
+      await apiService.inviteParticipants(id, [inviteEmail]);
       setInviteEmail('');
       setOpenInviteDialog(false);
     } catch (err) {
@@ -105,20 +93,10 @@ const ManageDeliberation: React.FC = () => {
 
   const handleStartDeliberation = async () => {
     try {
-      await axios.post(
-        `http://localhost:8000/api/deliberations/${id}/start`,
-        {},
-        {
-          headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-        }
-      );
+      if (!id) return;
+      await apiService.startDeliberation(id);
       // Refresh deliberation data
-      const response = await axios.get(
-        `http://localhost:8000/api/deliberations/${id}`,
-        {
-          headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-        }
-      );
+      const response = await apiService.getDeliberation(id);
       setDeliberation(response.data);
     } catch (err) {
       setError('Failed to start deliberation');
@@ -127,20 +105,10 @@ const ManageDeliberation: React.FC = () => {
 
   const handleEndDeliberation = async () => {
     try {
-      await axios.post(
-        `http://localhost:8000/api/deliberations/${id}/end`,
-        {},
-        {
-          headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-        }
-      );
+      if (!id) return;
+      await apiService.endDeliberation(id);
       // Refresh deliberation data
-      const response = await axios.get(
-        `http://localhost:8000/api/deliberations/${id}`,
-        {
-          headers: { Authorization: `Bearer ${localStorage.getItem('token')}` }
-        }
-      );
+      const response = await apiService.getDeliberation(id);
       setDeliberation(response.data);
     } catch (err) {
       setError('Failed to end deliberation');

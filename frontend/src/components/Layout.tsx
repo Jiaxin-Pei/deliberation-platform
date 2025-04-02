@@ -51,6 +51,7 @@ import {
 } from '@mui/icons-material';
 import { useAuth } from '../hooks/useAuth';
 import axios from 'axios';
+import { apiService } from '../utils/api';
 
 const drawerWidth = 280;
 const collapsedDrawerWidth = 68;
@@ -124,9 +125,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
         const token = localStorage.getItem('token');
         if (!token) return;
         
-        const response = await axios.get('http://localhost:8000/api/deliberations?limit=5', {
-          headers: { Authorization: `Bearer ${token}` }
-        });
+        const response = await apiService.getDeliberations({ limit: 5 });
         
         setRecentDeliberations(response.data.map((d: any) => ({ id: d.id, title: d.title })));
       } catch (error) {
