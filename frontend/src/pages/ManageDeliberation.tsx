@@ -56,13 +56,17 @@ const ManageDeliberation: React.FC = () => {
         if (!id) return;
         const response = await apiService.getDeliberation(id);
         setDeliberation(response.data);
+        setLoading(false);
       } catch (err) {
         setError('Failed to load deliberation');
-      } finally {
         setLoading(false);
       }
     };
 
+    fetchDeliberation();
+  }, [id]);
+
+  useEffect(() => {
     const fetchParticipants = async () => {
       try {
         if (!id) return;
@@ -73,9 +77,10 @@ const ManageDeliberation: React.FC = () => {
       }
     };
 
-    fetchDeliberation();
-    fetchParticipants();
-  }, [id]);
+    if (!loading && deliberation) {
+      fetchParticipants();
+    }
+  }, [id, loading, deliberation]);
 
   const handleInviteParticipant = async () => {
     setInviteLoading(true);
