@@ -5,7 +5,7 @@ CREATE DATABASE deliberation_platform;
 \c deliberation_platform
 
 -- Create custom types
-CREATE TYPE deliberationstatus AS ENUM ('draft', 'active', 'paused', 'completed');
+CREATE TYPE deliberationstatus AS ENUM ('DRAFT', 'ACTIVE', 'PAUSED', 'COMPLETED');
 
 -- Create users table
 CREATE TABLE users (
@@ -24,7 +24,7 @@ CREATE TABLE deliberations (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     title VARCHAR NOT NULL,
     description TEXT,
-    status deliberationstatus DEFAULT 'draft',
+    status deliberationstatus DEFAULT 'DRAFT',
     config JSONB DEFAULT '{"modules": [], "totalPages": 1}'::jsonb,
     creator_id INTEGER REFERENCES users(id),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
