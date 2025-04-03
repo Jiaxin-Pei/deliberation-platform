@@ -162,4 +162,26 @@ def get_module_responses(
         db=db,
         deliberation_id=deliberation_id,
         module_id=module_id
+    )
+
+@router.get("/deliberation/{deliberation_id}/module/{module_id}/public", response_model=List[Any])
+def get_public_module_responses(
+    deliberation_id: UUID,
+    module_id: str,
+    db: Session = Depends(get_db)
+):
+    """Get all responses for a specific module in a deliberation (public access)."""
+    deliberation = deliberation_crud.get_deliberation(db=db, deliberation_id=deliberation_id)
+    if not deliberation:
+        raise HTTPException(status_code=404, detail="Deliberation not found")
+    
+    # Only allow access if the deliberation is active or paused
+    if deliberation.status not in [DeliberationStatus.ACTIVE, DeliberationStatus.PAUSED]:
+        raise HTTPException(status_code=400, detail="Deliberation is not active")
+    
+    # Get the module data - no authentication required
+    return response_crud.get_module_responses(
+        db=db,
+        deliberation_id=deliberation_id,
+        module_id=module_id
     ) 

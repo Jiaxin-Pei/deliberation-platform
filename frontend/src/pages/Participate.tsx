@@ -24,6 +24,7 @@ import ModuleFactory from '../components/modules/ModuleFactory';
 import { Module } from '../types/modules';
 import { processModuleReferences } from '../utils/moduleReferences';
 import api from '../utils/api';  // Import our API utility
+import { apiService } from '../utils/api';  // Import apiService explicitly
 
 // Generate a unique session ID
 const generateSessionId = (): string => {
@@ -90,7 +91,8 @@ const Participate: React.FC = () => {
   // Function to fetch module-specific responses
   const fetchModuleResponses = async (moduleId: string): Promise<any[]> => {
     try {
-      const response = await api.get(`/api/responses/deliberation/${id}/module/${moduleId}`);
+      // Use the public module responses endpoint
+      const response = await apiService.getPublicModuleResponses(id || '', moduleId);
       if (Array.isArray(response.data)) {
         console.log(`Fetched ${response.data.length} responses for module ${moduleId}:`, response.data);
         return response.data;
@@ -120,7 +122,8 @@ const Participate: React.FC = () => {
     const fetchDeliberation = async () => {
       setLoading(true);
       try {
-        const response = await api.get(`/api/deliberations/${id}/public`);
+        // Use the apiService helper method for public access
+        const response = await apiService.getPublicDeliberation(id || '');
         setDeliberation(response.data);
         
         // Initialize the module values with empty data
@@ -391,23 +394,15 @@ const Participate: React.FC = () => {
         responseMetadata[moduleId] = moduleValues[moduleId].value;
       });
 
-      await api.post(
-        `/api/responses/deliberation/${id}`,
-        {
-          deliberation_id: id,
-          session_id: sessionId,
-          // Add required fields
-          vote: defaultVote || "no-vote", // Vote is required
-          opinion_text: defaultOpinion || "", // Opinion text is optional
-          // Store the complete module values in response_metadata
-          response_metadata: responseMetadata  // This matches what the backend model expects
-        },
-        {
-          headers: {
-            'X-Session-ID': sessionId
-          }
-        }
-      );
+      // Use apiService to submit the response consistently
+      await apiService.submitResponse(id, {
+        deliberation_id: id,
+        session_id: sessionId,
+        vote: defaultVote || "no-vote", // Vote is required
+        opinion_text: defaultOpinion || "", // Opinion text is optional
+        response_metadata: responseMetadata  // This matches what the backend model expects
+      });
+      
       setSubmitted(true);
       window.scrollTo(0, 0);
     } catch (err: any) {

@@ -31,7 +31,7 @@ import PieChartIcon from '@mui/icons-material/PieChart';
 import BaseModule from './BaseModule';
 import { FaceOfCrowdModule as FaceOfCrowdModuleType, ModuleBase, LikertModule } from '../../types/modules';
 import { processModuleReferences } from '../../utils/moduleReferences';
-import axios from 'axios';
+import { apiService } from '../../utils/api';
 
 interface DistributionData {
   value: number;
@@ -310,11 +310,8 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
         
         console.log(`Making API request to fetch responses for deliberation ${deliberationId}, module ${likertModule.id}`);
         
-        const token = localStorage.getItem('token');
-        const response = await axios.get(
-          `http://localhost:8000/api/responses/deliberation/${deliberationId}/module/${likertModule.id}`,
-          token ? { headers: { Authorization: `Bearer ${token}` } } : {}
-        );
+        // Use the apiService method for public access
+        const response = await apiService.getPublicModuleResponses(deliberationId, likertModule.id);
         
         if (Array.isArray(response.data)) {
           const count = response.data.length;

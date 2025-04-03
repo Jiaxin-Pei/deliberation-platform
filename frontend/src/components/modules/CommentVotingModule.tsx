@@ -30,7 +30,7 @@ import {
 import BaseModule from './BaseModule';
 import { CommentVotingModule as CommentVotingModuleType, ModuleBase, TextModule, LikertModule } from '../../types/modules';
 import { processModuleReferences } from '../../utils/moduleReferences';
-import axios from 'axios';
+import { apiService } from '../../utils/api';
 
 // Define types for comments and votes
 interface Comment {
@@ -164,12 +164,8 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
           return;
         }
         
-        // Fetch text module responses (comments)
-        const token = localStorage.getItem('token');
-        const response = await axios.get(
-          `http://localhost:8000/api/responses/deliberation/${deliberationId}/module/${sourceTextModule.id}`,
-          token ? { headers: { Authorization: `Bearer ${token}` } } : {}
-        );
+        // Use the public endpoint to fetch text module responses (comments)
+        const response = await apiService.getPublicModuleResponses(deliberationId, sourceTextModule.id);
         
         if (Array.isArray(response.data)) {
           // Process comments
