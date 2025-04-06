@@ -14,7 +14,6 @@ router = APIRouter()
 def list_responses(
     deliberation_id: UUID,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user),
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=100)
 ):
@@ -22,8 +21,7 @@ def list_responses(
     deliberation = deliberation_crud.get_deliberation(db=db, deliberation_id=deliberation_id)
     if not deliberation:
         raise HTTPException(status_code=404, detail="Deliberation not found")
-    if deliberation.creator_id != current_user.id:
-        raise HTTPException(status_code=403, detail="Not enough permissions")
+    
     return response_crud.get_responses(
         db=db,
         deliberation_id=deliberation_id,
