@@ -58,6 +58,7 @@ def read_deliberation(
     Get deliberation by ID.
     """
     deliberation = db.query(Deliberation).filter(Deliberation.id == deliberation_id).first()
+    
     if not deliberation:
         raise HTTPException(status_code=404, detail="Deliberation not found")
     return deliberation

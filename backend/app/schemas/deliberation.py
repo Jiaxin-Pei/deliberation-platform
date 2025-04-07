@@ -1,8 +1,8 @@
-from typing import Optional, List, Dict, Any, Union
+from typing import Optional, List, Dict, Any, Union, Literal
 from datetime import datetime
 from enum import Enum
 from uuid import UUID
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator, root_validator
 
 class DeliberationStatus(str, Enum):
     DRAFT = "draft"
@@ -29,35 +29,35 @@ class ModuleBase(BaseModel):
     pageIndex: int = 0
 
 class TextModule(ModuleBase):
-    type: ModuleType = ModuleType.TEXT
+    type: Literal[ModuleType.TEXT] = ModuleType.TEXT
     minLength: Optional[int] = None
     maxLength: Optional[int] = None
     placeholder: Optional[str] = None
 
 class LikertModule(ModuleBase):
-    type: ModuleType = ModuleType.LIKERT
+    type: Literal[ModuleType.LIKERT] = ModuleType.LIKERT
     minLabel: str
     maxLabel: str
     steps: int = 5
 
 class SelectModule(ModuleBase):
-    type: ModuleType = ModuleType.SELECT
+    type: Literal[ModuleType.SELECT] = ModuleType.SELECT
     options: List[str]
     multiple: bool = False
     maxSelections: Optional[int] = None
 
 class DistributionModule(ModuleBase):
-    type: ModuleType = ModuleType.DISTRIBUTION
+    type: Literal[ModuleType.DISTRIBUTION] = ModuleType.DISTRIBUTION
     sourceLikertModule: Optional[str] = None
     showDistributionPlot: Optional[bool] = None
     initialDistribution: Optional[Dict[str, int]] = None
 
 class PlainTextModule(ModuleBase):
-    type: ModuleType = ModuleType.PLAINTEXT
+    type: Literal[ModuleType.PLAINTEXT] = ModuleType.PLAINTEXT
     content: str
 
 class AIChatbotModule(ModuleBase):
-    type: ModuleType = ModuleType.AI_CHATBOT
+    type: Literal[ModuleType.AI_CHATBOT] = ModuleType.AI_CHATBOT
     systemPrompt: str
     maxRounds: int = 5
     minRounds: Optional[int] = 0
@@ -66,7 +66,7 @@ class AIChatbotModule(ModuleBase):
     useGlobalApiKey: Optional[str] = None  # Key name of global API key to use
 
 class FaceOfCrowdModule(ModuleBase):
-    type: ModuleType = ModuleType.FACE_OF_CROWD
+    type: Literal[ModuleType.FACE_OF_CROWD] = ModuleType.FACE_OF_CROWD
     sourceLikertModule: str
     showLegend: Optional[bool] = None
     chartType: Optional[str] = None
@@ -74,7 +74,7 @@ class FaceOfCrowdModule(ModuleBase):
     fallbackBehavior: Optional[str] = "hide"
 
 class CommentVotingModule(ModuleBase):
-    type: ModuleType = ModuleType.COMMENT_VOTING
+    type: Literal[ModuleType.COMMENT_VOTING] = ModuleType.COMMENT_VOTING
     sourceTextModule: str  # ID of the text module containing comments to vote on
     sourceLikertModule: Optional[str] = None  # Optional likert module for sorting by opinion
     sortOrder: Optional[str] = "time"  # "time" or "opinion"
@@ -95,8 +95,80 @@ Module = Union[
 ]
 
 class DeliberationConfig(BaseModel):
-    modules: List[Module] = Field(default_factory=list)
+    modules: List[Dict[str, Any]] = Field(default_factory=list)
     totalPages: int = 1
+    
+    @model_validator(mode='after')
+    def validate_and_convert_modules(self):
+        # Convert module dictionaries to proper module objects
+        processed_modules = []
+        
+        for module_data in self.modules:
+            # Skip if not a dictionary or missing type
+            if not isinstance(module_data, dict) or 'type' not in module_data:
+                processed_modules.append(module_data)
+                continue
+                
+            module_type = module_data.get('type')
+            # Convert enum to string if needed
+            if isinstance(module_type, ModuleType):
+                module_type = module_type.value
+            
+            # Ensure all non-relevant fields are removed before validation
+            if module_type == ModuleType.TEXT:
+                # Remove fields from other module types
+                keys_to_keep = set(TextModule.model_fields.keys())
+                filtered_data = {k: v for k, v in module_data.items() if k in keys_to_keep}
+                processed_modules.append(filtered_data)
+                
+            elif module_type == ModuleType.LIKERT:
+                # Remove fields from other module types
+                keys_to_keep = set(LikertModule.model_fields.keys())
+                filtered_data = {k: v for k, v in module_data.items() if k in keys_to_keep}
+                processed_modules.append(filtered_data)
+                
+            elif module_type == ModuleType.SELECT:
+                # Remove fields from other module types
+                keys_to_keep = set(SelectModule.model_fields.keys())
+                filtered_data = {k: v for k, v in module_data.items() if k in keys_to_keep}
+                processed_modules.append(filtered_data)
+                
+            elif module_type == ModuleType.DISTRIBUTION:
+                # Remove fields from other module types
+                keys_to_keep = set(DistributionModule.model_fields.keys())
+                filtered_data = {k: v for k, v in module_data.items() if k in keys_to_keep}
+                processed_modules.append(filtered_data)
+                
+            elif module_type == ModuleType.PLAINTEXT:
+                # Remove fields from other module types
+                keys_to_keep = set(PlainTextModule.model_fields.keys())
+                filtered_data = {k: v for k, v in module_data.items() if k in keys_to_keep}
+                processed_modules.append(filtered_data)
+                
+            elif module_type == ModuleType.AI_CHATBOT:
+                # Remove fields from other module types
+                keys_to_keep = set(AIChatbotModule.model_fields.keys())
+                filtered_data = {k: v for k, v in module_data.items() if k in keys_to_keep}
+                processed_modules.append(filtered_data)
+                
+            elif module_type == ModuleType.FACE_OF_CROWD:
+                # Remove fields from other module types
+                keys_to_keep = set(FaceOfCrowdModule.model_fields.keys())
+                filtered_data = {k: v for k, v in module_data.items() if k in keys_to_keep}
+                processed_modules.append(filtered_data)
+                
+            elif module_type == ModuleType.COMMENT_VOTING:
+                # Remove fields from other module types
+                keys_to_keep = set(CommentVotingModule.model_fields.keys())
+                filtered_data = {k: v for k, v in module_data.items() if k in keys_to_keep}
+                processed_modules.append(filtered_data)
+                
+            else:
+                # Unknown module type, keep as is
+                processed_modules.append(module_data)
+        
+        self.modules = processed_modules
+        return self
 
 class DeliberationBase(BaseModel):
     title: str

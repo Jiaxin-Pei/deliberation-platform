@@ -23,12 +23,15 @@ def list_deliberations(
     limit: int = Query(100, ge=1, le=100)
 ):
     """List all deliberations for the current user."""
-    return deliberation_crud.get_deliberations(
+    # print(f"[DEBUG] Fetching deliberations for user ID: {current_user.id}, skip: {skip}, limit: {limit}")
+    deliberations = deliberation_crud.get_deliberations(
         db=db,
         creator_id=current_user.id,
         skip=skip,
         limit=limit
     )
+    # print(f"[DEBUG] Found {len(deliberations)} deliberations for user {current_user.id}")
+    return deliberations
 
 @router.post("/", response_model=Deliberation)
 def create_deliberation(
@@ -37,11 +40,16 @@ def create_deliberation(
     current_user: User = Depends(get_current_user)
 ):
     """Create a new deliberation."""
-    return deliberation_crud.create_deliberation(
+    # print(f"[DEBUG] Creating new deliberation for user {current_user.id}")
+    # print(f"[DEBUG] Deliberation title: {deliberation.title}")
+    # print(f"[DEBUG] Deliberation config: {deliberation.config}")
+    result = deliberation_crud.create_deliberation(
         db=db,
         deliberation=deliberation,
         creator_id=current_user.id
     )
+    # print(f"[DEBUG] Created deliberation with ID: {result.id}")
+    return result
 
 @router.get("/{deliberation_id}", response_model=Deliberation)
 def get_deliberation(
@@ -50,11 +58,111 @@ def get_deliberation(
     current_user: User = Depends(get_current_user)
 ):
     """Get a specific deliberation by ID."""
+    # print(f"[DEBUG] Fetching deliberation with ID: {deliberation_id} for user {current_user.id}")
     deliberation = deliberation_crud.get_deliberation(db=db, deliberation_id=deliberation_id)
     if not deliberation:
+        # print(f"[DEBUG] Deliberation {deliberation_id} not found")
         raise HTTPException(status_code=404, detail="Deliberation not found")
     if deliberation.creator_id != current_user.id:
+        # print(f"[DEBUG] Permission denied - user {current_user.id} is not the creator of deliberation {deliberation_id}")
         raise HTTPException(status_code=403, detail="Not enough permissions")
+    
+    # Debug the modules in detail
+    if deliberation.config and 'modules' in deliberation.config:
+        # print(f"[DEBUG] Found {len(deliberation.config['modules'])} modules in deliberation {deliberation_id}")
+        
+        # Process modules to ensure correct fields for each type
+        processed_modules = []
+        for i, module in enumerate(deliberation.config['modules']):
+            # print(f"[DEBUG] Module #{i+1} - Type: {module.get('type')}, ID: {module.get('id')}")
+            # print(f"[DEBUG] Module #{i+1} - Full Config: {module}")
+            
+            module_type = module.get('type')
+            # Ensure we have a string type
+            if hasattr(module_type, 'value'):
+                module_type = module_type.value
+            
+            # Remove fields that shouldn't be in this module type
+            if module_type == 'likert':
+                # For likert modules, ensure we have steps, minLabel, maxLabel
+                filtered_module = {
+                    'id': module.get('id', ''),
+                    'type': module_type,
+                    'title': module.get('title', ''),
+                    'description': module.get('description'),
+                    'required': module.get('required', False),
+                    'pageIndex': module.get('pageIndex', 0),
+                    'steps': module.get('steps', 5),
+                    'minLabel': module.get('minLabel', ''),
+                    'maxLabel': module.get('maxLabel', '')
+                }
+                # Remove any None values
+                filtered_module = {k: v for k, v in filtered_module.items() if v is not None}
+                processed_modules.append(filtered_module)
+                # print(f"[DEBUG] Processed likert module: {filtered_module}")
+            
+            elif module_type == 'select':
+                # For select modules, ensure we have options, multiple
+                filtered_module = {
+                    'id': module.get('id', ''),
+                    'type': module_type,
+                    'title': module.get('title', ''),
+                    'description': module.get('description'),
+                    'required': module.get('required', False),
+                    'pageIndex': module.get('pageIndex', 0),
+                    'options': module.get('options', []),
+                    'multiple': module.get('multiple', False),
+                    'maxSelections': module.get('maxSelections')
+                }
+                # Remove any None values
+                filtered_module = {k: v for k, v in filtered_module.items() if v is not None}
+                processed_modules.append(filtered_module)
+                # print(f"[DEBUG] Processed select module: {filtered_module}")
+            
+            elif module_type == 'text':
+                # For text modules, ensure we have minLength, maxLength, placeholder
+                filtered_module = {
+                    'id': module.get('id', ''),
+                    'type': module_type,
+                    'title': module.get('title', ''),
+                    'description': module.get('description'),
+                    'required': module.get('required', False),
+                    'pageIndex': module.get('pageIndex', 0),
+                    'minLength': module.get('minLength'),
+                    'maxLength': module.get('maxLength'),
+                    'placeholder': module.get('placeholder')
+                }
+                # Remove any None values
+                filtered_module = {k: v for k, v in filtered_module.items() if v is not None}
+                processed_modules.append(filtered_module)
+                # print(f"[DEBUG] Processed text module: {filtered_module}")
+            
+            else:
+                # For other module types, keep as is
+                processed_modules.append(module)
+        
+        # Update deliberation config with processed modules
+        deliberation.config['modules'] = processed_modules
+        # print(f"[DEBUG] Updated deliberation modules after processing: {len(processed_modules)}")
+    
+    # Debug the response that will be sent to the frontend
+    from ...schemas.deliberation import Deliberation as DeliberationSchema
+    response_model = DeliberationSchema.model_validate(deliberation)
+    # print(f"[DEBUG] Response model after validation: {response_model.model_dump()}")
+    
+    # Check for specific module fields in the response model
+    if hasattr(response_model, 'config') and response_model.config and 'modules' in response_model.config:
+        # print(f"[DEBUG] Response contains {len(response_model.config['modules'])} modules")
+        for i, module in enumerate(response_model.config['modules']):
+            if module.get('type') == 'likert':
+                # print(f"[DEBUG] Response Likert module #{i+1} fields: {module}")
+                pass
+            elif module.get('type') == 'select':
+                # print(f"[DEBUG] Response Select module #{i+1} fields: {module}")
+                pass
+    
+    # print(f"[DEBUG] Successfully retrieved deliberation {deliberation_id} with title: {deliberation.title}")
+    # print(deliberation)
     return deliberation
 
 @router.get("/{deliberation_id}/public", response_model=DeliberationPublic)
@@ -63,11 +171,15 @@ def get_public_deliberation(
     db: Session = Depends(get_db)
 ):
     """Get a public deliberation by ID."""
+    # print(f"[DEBUG] Fetching public deliberation with ID: {deliberation_id}")
     deliberation = deliberation_crud.get_deliberation(db=db, deliberation_id=deliberation_id)
     if not deliberation:
+        # print(f"[DEBUG] Public deliberation {deliberation_id} not found")
         raise HTTPException(status_code=404, detail="Deliberation not found")
     if deliberation.status not in [DeliberationStatus.ACTIVE, DeliberationStatus.PAUSED]:
+        # print(f"[DEBUG] Public deliberation {deliberation_id} is not active (status: {deliberation.status})")
         raise HTTPException(status_code=400, detail="Deliberation is not active")
+    # print(f"[DEBUG] Successfully retrieved public deliberation {deliberation_id}")
     return deliberation
 
 @router.put("/{deliberation_id}", response_model=Deliberation)
@@ -78,16 +190,22 @@ def update_deliberation(
     current_user: User = Depends(get_current_user)
 ):
     """Update a deliberation."""
+    # print(f"[DEBUG] Updating deliberation with ID: {deliberation_id} for user {current_user.id}")
+    # print(f"[DEBUG] Update fields: {deliberation_update.model_dump(exclude_unset=True).keys()}")
     deliberation = deliberation_crud.get_deliberation(db=db, deliberation_id=deliberation_id)
     if not deliberation:
+        # print(f"[DEBUG] Deliberation {deliberation_id} not found for update")
         raise HTTPException(status_code=404, detail="Deliberation not found")
     if deliberation.creator_id != current_user.id:
+        # print(f"[DEBUG] Permission denied for update - user {current_user.id} is not the creator of deliberation {deliberation_id}")
         raise HTTPException(status_code=403, detail="Not enough permissions")
-    return deliberation_crud.update_deliberation(
+    result = deliberation_crud.update_deliberation(
         db=db,
         deliberation_id=deliberation_id,
         deliberation=deliberation_update
     )
+    # print(f"[DEBUG] Successfully updated deliberation {deliberation_id}")
+    return result
 
 @router.delete("/{deliberation_id}")
 def delete_deliberation(
@@ -101,10 +219,13 @@ def delete_deliberation(
     
     If the deliberation has responses, it will require confirmation by setting force=true.
     """
+    # print(f"[DEBUG] Attempting to delete deliberation {deliberation_id} with force={force} for user {current_user.id}")
     deliberation = deliberation_crud.get_deliberation(db=db, deliberation_id=deliberation_id)
     if not deliberation:
+        # print(f"[DEBUG] Deliberation {deliberation_id} not found for deletion")
         raise HTTPException(status_code=404, detail="Deliberation not found")
     if deliberation.creator_id != current_user.id:
+        # print(f"[DEBUG] Permission denied for deletion - user {current_user.id} is not the creator of deliberation {deliberation_id}")
         raise HTTPException(status_code=403, detail="Not enough permissions")
         
     result = deliberation_crud.delete_deliberation(db=db, deliberation_id=deliberation_id, force=force)
@@ -112,6 +233,7 @@ def delete_deliberation(
     if not result["success"]:
         if result.get("needs_confirmation"):
             # Return 409 Conflict with a message indicating confirmation is needed
+            # print(f"[DEBUG] Deletion needs confirmation for deliberation {deliberation_id} - has responses")
             raise HTTPException(
                 status_code=409, 
                 detail={
@@ -121,8 +243,10 @@ def delete_deliberation(
                 }
             )
         # Other error
+        # print(f"[DEBUG] Error deleting deliberation {deliberation_id}: {result['message']}")
         raise HTTPException(status_code=500, detail=result["message"])
-        
+    
+    # print(f"[DEBUG] Successfully deleted deliberation {deliberation_id}")    
     return {"message": result["message"]}
 
 @router.post("/{deliberation_id}/launch", response_model=Deliberation)
@@ -132,18 +256,24 @@ def launch_deliberation(
     current_user: User = Depends(get_current_user)
 ):
     """Launch a deliberation."""
+    # print(f"[DEBUG] Launching deliberation {deliberation_id} for user {current_user.id}")
     deliberation = deliberation_crud.get_deliberation(db=db, deliberation_id=deliberation_id)
     if not deliberation:
+        # print(f"[DEBUG] Deliberation {deliberation_id} not found for launch")
         raise HTTPException(status_code=404, detail="Deliberation not found")
     if deliberation.creator_id != current_user.id:
+        # print(f"[DEBUG] Permission denied for launch - user {current_user.id} is not the creator of deliberation {deliberation_id}")
         raise HTTPException(status_code=403, detail="Not enough permissions")
     if deliberation.status != DeliberationStatus.DRAFT:
+        # print(f"[DEBUG] Cannot launch deliberation {deliberation_id} - not in draft status (current: {deliberation.status})")
         raise HTTPException(status_code=400, detail="Can only launch draft deliberations")
-    return deliberation_crud.update_deliberation_status(
+    result = deliberation_crud.update_deliberation_status(
         db=db,
         deliberation_id=deliberation_id,
         status=DeliberationStatus.ACTIVE
     )
+    # print(f"[DEBUG] Successfully launched deliberation {deliberation_id}")
+    return result
 
 @router.post("/{deliberation_id}/pause", response_model=Deliberation)
 def pause_deliberation(
@@ -152,18 +282,24 @@ def pause_deliberation(
     current_user: User = Depends(get_current_user)
 ):
     """Pause a deliberation."""
+    # print(f"[DEBUG] Pausing deliberation {deliberation_id} for user {current_user.id}")
     deliberation = deliberation_crud.get_deliberation(db=db, deliberation_id=deliberation_id)
     if not deliberation:
+        # print(f"[DEBUG] Deliberation {deliberation_id} not found for pause")
         raise HTTPException(status_code=404, detail="Deliberation not found")
     if deliberation.creator_id != current_user.id:
+        # print(f"[DEBUG] Permission denied for pause - user {current_user.id} is not the creator of deliberation {deliberation_id}")
         raise HTTPException(status_code=403, detail="Not enough permissions")
     if deliberation.status != DeliberationStatus.ACTIVE:
+        # print(f"[DEBUG] Cannot pause deliberation {deliberation_id} - not in active status (current: {deliberation.status})")
         raise HTTPException(status_code=400, detail="Can only pause active deliberations")
-    return deliberation_crud.update_deliberation_status(
+    result = deliberation_crud.update_deliberation_status(
         db=db,
         deliberation_id=deliberation_id,
         status=DeliberationStatus.PAUSED
     )
+    # print(f"[DEBUG] Successfully paused deliberation {deliberation_id}")
+    return result
 
 @router.post("/{deliberation_id}/resume", response_model=Deliberation)
 def resume_deliberation(
@@ -172,18 +308,24 @@ def resume_deliberation(
     current_user: User = Depends(get_current_user)
 ):
     """Resume a paused deliberation."""
+    # print(f"[DEBUG] Resuming deliberation {deliberation_id} for user {current_user.id}")
     deliberation = deliberation_crud.get_deliberation(db=db, deliberation_id=deliberation_id)
     if not deliberation:
+        # print(f"[DEBUG] Deliberation {deliberation_id} not found for resume")
         raise HTTPException(status_code=404, detail="Deliberation not found")
     if deliberation.creator_id != current_user.id:
+        # print(f"[DEBUG] Permission denied for resume - user {current_user.id} is not the creator of deliberation {deliberation_id}")
         raise HTTPException(status_code=403, detail="Not enough permissions")
     if deliberation.status != DeliberationStatus.PAUSED:
+        # print(f"[DEBUG] Cannot resume deliberation {deliberation_id} - not in paused status (current: {deliberation.status})")
         raise HTTPException(status_code=400, detail="Can only resume paused deliberations")
-    return deliberation_crud.update_deliberation_status(
+    result = deliberation_crud.update_deliberation_status(
         db=db,
         deliberation_id=deliberation_id,
         status=DeliberationStatus.ACTIVE
     )
+    # print(f"[DEBUG] Successfully resumed deliberation {deliberation_id}")
+    return result
 
 @router.post("/{deliberation_id}/complete", response_model=Deliberation)
 def complete_deliberation(
@@ -192,15 +334,21 @@ def complete_deliberation(
     current_user: User = Depends(get_current_user)
 ):
     """Complete a deliberation."""
+    # print(f"[DEBUG] Completing deliberation {deliberation_id} for user {current_user.id}")
     deliberation = deliberation_crud.get_deliberation(db=db, deliberation_id=deliberation_id)
     if not deliberation:
+        # print(f"[DEBUG] Deliberation {deliberation_id} not found for completion")
         raise HTTPException(status_code=404, detail="Deliberation not found")
     if deliberation.creator_id != current_user.id:
+        # print(f"[DEBUG] Permission denied for completion - user {current_user.id} is not the creator of deliberation {deliberation_id}")
         raise HTTPException(status_code=403, detail="Not enough permissions")
     if deliberation.status not in [DeliberationStatus.ACTIVE, DeliberationStatus.PAUSED]:
+        # print(f"[DEBUG] Cannot complete deliberation {deliberation_id} - not in active or paused status (current: {deliberation.status})")
         raise HTTPException(status_code=400, detail="Can only complete active or paused deliberations")
-    return deliberation_crud.update_deliberation_status(
+    result = deliberation_crud.update_deliberation_status(
         db=db,
         deliberation_id=deliberation_id,
         status=DeliberationStatus.COMPLETED
-    ) 
+    )
+    # print(f"[DEBUG] Successfully completed deliberation {deliberation_id}")
+    return result 

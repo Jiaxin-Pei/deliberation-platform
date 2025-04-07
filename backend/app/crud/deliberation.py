@@ -7,6 +7,7 @@ from ..schemas.deliberation import DeliberationCreate, DeliberationUpdate
 from ..models.response import Response
 
 def get_deliberation(db: Session, deliberation_id: UUID) -> Optional[Deliberation]:
+    # print(f"[DEBUG CRUD] Fetching deliberation with ID: {deliberation_id}")
     result = db.query(
         Deliberation,
         func.count(Response.id).label('response_count')
@@ -18,7 +19,10 @@ def get_deliberation(db: Session, deliberation_id: UUID) -> Optional[Deliberatio
     if result:
         deliberation, response_count = result
         deliberation.response_count = response_count
+        # print(f"[DEBUG CRUD] Found deliberation {deliberation_id}, title: {deliberation.title}, responses: {response_count}, config: {deliberation.config}")
         return deliberation
+    
+    # print(f"[DEBUG CRUD] Deliberation {deliberation_id} not found")
     return None
 
 def get_deliberations(
@@ -27,21 +31,20 @@ def get_deliberations(
     skip: int = 0,
     limit: int = 100
 ) -> List[Deliberation]:
-    query = db.query(
-        Deliberation,
-        func.count(Response.id).label('response_count')
-    ).outerjoin(Response, Deliberation.id == Response.deliberation_id)
+    # print(f"[DEBUG CRUD] Fetching deliberations list for creator {creator_id}, skip: {skip}, limit: {limit}")
+    
+    query = db.query(Deliberation)
     
     if creator_id is not None:
         query = query.filter(Deliberation.creator_id == creator_id)
     
-    query = query.group_by(Deliberation.id).order_by(desc(Deliberation.created_at)).offset(skip).limit(limit)
+    deliberations = query.order_by(desc(Deliberation.created_at)).offset(skip).limit(limit).all()
+    # print(f"[DEBUG CRUD] Found {len(deliberations)} deliberations for creator {creator_id}")
     
-    results = query.all()
-    deliberations = []
-    for deliberation, response_count in results:
-        deliberation.response_count = response_count
-        deliberations.append(deliberation)
+    # Add response counts to each deliberation
+    for delib in deliberations:
+        response_count = db.query(func.count(Response.id)).filter(Response.deliberation_id == delib.id).scalar()
+        delib.response_count = response_count
     
     return deliberations
 
@@ -50,6 +53,7 @@ def create_deliberation(
     deliberation: DeliberationCreate,
     creator_id: int
 ) -> Deliberation:
+    # print(f"[DEBUG CRUD] Creating new deliberation for creator {creator_id}")
     try:
         # Convert the Pydantic model to a dictionary
         deliberation_data = deliberation.model_dump()
@@ -58,12 +62,14 @@ def create_deliberation(
         # Ensure config exists
         if 'config' not in deliberation_data:
             deliberation_data['config'] = {}
+            # print(f"[DEBUG CRUD] No config in deliberation data, initializing empty config")
         
         # Ensure config.modules is properly serialized by converting to dict
         if 'modules' in deliberation_data.get('config', {}):
             # Convert each module to a dictionary to ensure JSON serialization
             try:
                 modules = deliberation_data['config']['modules']
+                # print(f"[DEBUG CRUD] Processing {len(modules)} modules in deliberation config")
                 serialized_modules = []
                 
                 for module in modules:
@@ -80,8 +86,9 @@ def create_deliberation(
                         serialized_modules.append(module_dict)
                 
                 deliberation_data['config']['modules'] = serialized_modules
+                # print(f"[DEBUG CRUD] Successfully processed {len(serialized_modules)} modules")
             except Exception as e:
-                print(f"Error serializing modules: {e}")
+                # print(f"[DEBUG CRUD] Error serializing modules: {e}")
                 # Fallback to empty modules if serialization fails
                 deliberation_data['config']['modules'] = []
         
@@ -89,10 +96,11 @@ def create_deliberation(
         db.add(db_deliberation)
         db.commit()
         db.refresh(db_deliberation)
+        # print(f"[DEBUG CRUD] Successfully created deliberation with ID: {db_deliberation.id}")
         return db_deliberation
     except Exception as e:
         db.rollback()
-        print(f"Failed to create deliberation: {e}")
+        # print(f"[DEBUG CRUD] Failed to create deliberation: {e}")
         raise
 
 def update_deliberation(
@@ -100,16 +108,21 @@ def update_deliberation(
     deliberation_id: UUID,
     deliberation: DeliberationUpdate
 ) -> Optional[Deliberation]:
+    # print(f"[DEBUG CRUD] Updating deliberation with ID: {deliberation_id}")
     db_deliberation = get_deliberation(db, deliberation_id)
     if not db_deliberation:
+        # print(f"[DEBUG CRUD] Deliberation {deliberation_id} not found for update")
         return None
     
     update_data = deliberation.model_dump(exclude_unset=True)
+    # print(f"[DEBUG CRUD] Update fields: {', '.join(update_data.keys())}")
+    
     for field, value in update_data.items():
         setattr(db_deliberation, field, value)
     
     db.commit()
     db.refresh(db_deliberation)
+    # print(f"[DEBUG CRUD] Successfully updated deliberation {deliberation_id}")
     return db_deliberation
 
 def delete_deliberation(db: Session, deliberation_id: UUID, force: bool = False) -> dict:
@@ -118,17 +131,21 @@ def delete_deliberation(db: Session, deliberation_id: UUID, force: bool = False)
     If the deliberation has responses, it will require confirmation (force=True)
     Returns a dictionary with status and message.
     """
+    # print(f"[DEBUG CRUD] Attempting to delete deliberation {deliberation_id}, force={force}")
     # First check if the deliberation exists
     db_deliberation = get_deliberation(db, deliberation_id)
     if not db_deliberation:
+        # print(f"[DEBUG CRUD] Deliberation {deliberation_id} not found for deletion")
         return {"success": False, "message": "Deliberation not found"}
     
     # Check if there are responses
     from app.models.response import Response
     response_count = db.query(func.count(Response.id)).filter(Response.deliberation_id == deliberation_id).scalar()
+    # print(f"[DEBUG CRUD] Deliberation {deliberation_id} has {response_count} responses")
     
     # If there are responses and force is False, require confirmation
     if response_count > 0 and not force:
+        # print(f"[DEBUG CRUD] Deletion cancelled - force required for deliberation with responses")
         return {
             "success": False, 
             "needs_confirmation": True,
@@ -137,21 +154,25 @@ def delete_deliberation(db: Session, deliberation_id: UUID, force: bool = False)
     
     try:
         # First delete all associated responses
-        db.query(Response).filter(Response.deliberation_id == deliberation_id).delete()
+        responses_deleted = db.query(Response).filter(Response.deliberation_id == deliberation_id).delete()
+        # print(f"[DEBUG CRUD] Deleted {responses_deleted} responses for deliberation {deliberation_id}")
         
         # Delete all participants
         from app.models.participant import Participant
-        db.query(Participant).filter(Participant.deliberation_id == deliberation_id).delete()
+        participants_deleted = db.query(Participant).filter(Participant.deliberation_id == deliberation_id).delete()
+        # print(f"[DEBUG CRUD] Deleted {participants_deleted} participants for deliberation {deliberation_id}")
         
         # Then delete the deliberation
         db.delete(db_deliberation)
+        # print(f"[DEBUG CRUD] Deleted deliberation {deliberation_id}")
         
         # Commit the transaction
         db.commit()
+        # print(f"[DEBUG CRUD] Successfully completed deletion of deliberation {deliberation_id}")
         return {"success": True, "message": "Deliberation deleted successfully"}
     except Exception as e:
         db.rollback()
-        print(f"Error deleting deliberation: {e}")
+        # print(f"[DEBUG CRUD] Error deleting deliberation: {e}")
         return {"success": False, "message": f"Error deleting deliberation: {str(e)}"}
 
 def update_deliberation_status(
@@ -159,11 +180,15 @@ def update_deliberation_status(
     deliberation_id: UUID,
     status: DeliberationStatus
 ) -> Optional[Deliberation]:
+    # print(f"[DEBUG CRUD] Updating status of deliberation {deliberation_id} to {status}")
     db_deliberation = get_deliberation(db, deliberation_id)
     if not db_deliberation:
+        # print(f"[DEBUG CRUD] Deliberation {deliberation_id} not found for status update")
         return None
     
+    old_status = db_deliberation.status
     db_deliberation.status = status
     db.commit()
     db.refresh(db_deliberation)
+    # print(f"[DEBUG CRUD] Successfully updated deliberation {deliberation_id} status from {old_status} to {status}")
     return db_deliberation 
