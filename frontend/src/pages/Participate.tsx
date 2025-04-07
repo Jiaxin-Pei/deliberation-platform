@@ -25,6 +25,7 @@ import { Module } from '../types/modules';
 import { processModuleReferences } from '../utils/moduleReferences';
 import api from '../utils/api';  // Import our API utility
 import { apiService } from '../utils/api';  // Import apiService explicitly
+import { useAuth } from '../hooks/useAuth';  // Import useAuth hook
 
 // Generate a unique session ID
 const generateSessionId = (): string => {
@@ -49,6 +50,7 @@ interface Deliberation {
 const Participate: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { isAuthenticated } = useAuth(); // Add this line to get authentication status
   const [deliberation, setDeliberation] = useState<Deliberation | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -414,6 +416,15 @@ const Participate: React.FC = () => {
     }
   };
 
+  // Add a handler for the Return Home button
+  const handleReturnHome = () => {
+    if (isAuthenticated) {
+      navigate('/');
+    } else {
+      navigate('/login');
+    }
+  };
+
   if (loading) {
     return (
       <Box 
@@ -471,22 +482,8 @@ const Participate: React.FC = () => {
 
   if (submitted) {
     return (
-      <Container maxWidth="md" sx={{ py: 8 }}>
-        <Card 
-          elevation={3} 
-          sx={{ 
-            borderRadius: 3,
-            overflow: 'hidden',
-            position: 'relative'
-          }}
-        >
-          <Box 
-            sx={{ 
-              height: 6, 
-              width: '100%', 
-              bgcolor: 'success.main' 
-            }} 
-          />
+      <Container maxWidth="sm" sx={{ py: 8 }}>
+        <Card elevation={3} sx={{ borderRadius: 3 }}>
           <CardContent sx={{ p: 4, textAlign: 'center' }}>
             <Typography variant="h4" gutterBottom color="success.main">
               Thank You!
@@ -501,7 +498,7 @@ const Participate: React.FC = () => {
             <Button 
               variant="outlined" 
               color="primary"
-              onClick={() => navigate('/')}
+              onClick={handleReturnHome}
               sx={{ mr: 2 }}
             >
               Return Home
