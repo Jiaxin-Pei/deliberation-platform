@@ -56,7 +56,7 @@ export interface FaceOfCrowdModule extends ModuleBase {
   type: 'face_of_crowd';
   sourceLikertModule: string;
   showLegend?: boolean;
-  chartType?: 'bar' | 'pie';
+  chartType?: 'bar' | 'pie' | 'line' | 'area';
   responseThreshold?: number;
   fallbackBehavior?: 'hide' | 'normal';
 }

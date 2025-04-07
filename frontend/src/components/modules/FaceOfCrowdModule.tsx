@@ -24,10 +24,16 @@ import {
   Tooltip as RechartsTooltip,
   PieChart,
   Pie,
-  Cell
+  Cell,
+  LineChart,
+  Line,
+  AreaChart,
+  Area
 } from 'recharts';
 import BarChartIcon from '@mui/icons-material/BarChart';
 import PieChartIcon from '@mui/icons-material/PieChart';
+import ShowChartIcon from '@mui/icons-material/ShowChart';
+import AreaChartIcon from '@mui/icons-material/Layers';
 import BaseModule from './BaseModule';
 import { FaceOfCrowdModule as FaceOfCrowdModuleType, ModuleBase, LikertModule } from '../../types/modules';
 import { processModuleReferences } from '../../utils/moduleReferences';
@@ -79,7 +85,7 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
   const [likertModule, setLikertModule] = useState<LikertModule | null>(null);
   const [currentUserValue, setCurrentUserValue] = useState<number | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
-  const [chartType, setChartType] = useState<'bar' | 'pie'>(module.chartType || 'bar');
+  const [chartType, setChartType] = useState<'bar' | 'pie' | 'line' | 'area'>(module.chartType || 'bar');
   const [apiResponseCount, setApiResponseCount] = useState<number>(0);
   const [apiResponseValues, setApiResponseValues] = useState<number[]>([]);
   
@@ -117,7 +123,7 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
   // Handle chart type change
   const handleChartTypeChange = (
     event: React.MouseEvent<HTMLElement>,
-    newChartType: 'bar' | 'pie' | null
+    newChartType: 'bar' | 'pie' | 'line' | 'area' | null
   ) => {
     if (newChartType !== null) {
       setChartType(newChartType);
@@ -356,6 +362,18 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
     }
   }, [likertModule, isEditing]);
   
+  // Find the current user's value
+  useEffect(() => {
+    if (likertModule && moduleValues[likertModule.id]?.value) {
+      const userValue = moduleValues[likertModule.id].value;
+      if (typeof userValue === 'number' || (typeof userValue === 'string' && !isNaN(Number(userValue)))) {
+        setCurrentUserValue(Number(userValue));
+      }
+    } else {
+      setCurrentUserValue(null);
+    }
+  }, [likertModule, moduleValues]);
+  
   // Render the distribution visualization
   const renderDistributionVisualization = () => {
     if (!likertModule) return (
@@ -509,6 +527,12 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
           <ToggleButton value="pie" aria-label="pie chart">
             <PieChartIcon fontSize="small" />
           </ToggleButton>
+          <ToggleButton value="line" aria-label="line chart">
+            <ShowChartIcon fontSize="small" />
+          </ToggleButton>
+          <ToggleButton value="area" aria-label="area chart">
+            <AreaChartIcon fontSize="small" />
+          </ToggleButton>
         </ToggleButtonGroup>
       </Box>
     ) : null;
@@ -562,50 +586,203 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
               </BarChart>
             </ResponsiveContainer>
           </Box>
+          
+          {/* Display current user's opinion */}
+          {currentUserValue !== null && (
+            <Box sx={{ mt: 2, p: 1.5, bgcolor: alpha(theme.palette.secondary.light, 0.1), borderRadius: 1, border: `1px solid ${alpha(theme.palette.secondary.main, 0.3)}` }}>
+              <Typography variant="body2" color="secondary.main" fontWeight="medium">
+                Your opinion: {currentUserValue} {currentUserValue === 1 ? `(${likertModule.minLabel})` : 
+                              currentUserValue === likertModule.steps ? `(${likertModule.maxLabel})` : ''}
+              </Typography>
+            </Box>
+          )}
+        </Paper>
+      );
+    }
+    
+    // Render line chart
+    if (chartType === 'line') {
+      return (
+        <Paper
+          variant="outlined"
+          sx={{ p: 2, mb: 3 }}
+        >
+          {sourceInfo}
+          {chartToggle}
+          
+          <Box sx={{ width: '100%', height: 300 }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart
+                data={distributionData}
+                margin={{ top: 20, right: 30, left: 20, bottom: 30 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="value" type="number" domain={[1, likertModule.steps]}>
+                  <Label value="Opinion Scale" offset={-10} position="insideBottom" />
+                </XAxis>
+                <YAxis>
+                  <Label value="Number of Responses" angle={-90} position="insideLeft" />
+                </YAxis>
+                <Line 
+                  type="monotone"
+                  dataKey="count"
+                  stroke={theme.palette.primary.main}
+                  strokeWidth={2}
+                  name="Responses"
+                  dot={{ fill: theme.palette.primary.main, strokeWidth: 1, r: 4 }}
+                  activeDot={{ r: 6, fill: theme.palette.primary.dark }}
+                />
+                {currentUserValue !== null && (
+                  <ReferenceLine
+                    x={currentUserValue}
+                    stroke={theme.palette.secondary.main}
+                    strokeWidth={2}
+                    strokeDasharray="3 3"
+                    label={{ value: "Your response", position: "top", fill: theme.palette.secondary.main }}
+                  />
+                )}
+                <RechartsTooltip 
+                  formatter={formatTooltipValue} 
+                  labelFormatter={formatTooltipLabel}
+                />
+                {module.showLegend !== false && <Legend verticalAlign="top" height={36} />}
+              </LineChart>
+            </ResponsiveContainer>
+          </Box>
+          
+          {/* Display current user's opinion */}
+          {currentUserValue !== null && (
+            <Box sx={{ mt: 2, p: 1.5, bgcolor: alpha(theme.palette.secondary.light, 0.1), borderRadius: 1, border: `1px solid ${alpha(theme.palette.secondary.main, 0.3)}` }}>
+              <Typography variant="body2" color="secondary.main" fontWeight="medium">
+                Your opinion: {currentUserValue} {currentUserValue === 1 ? `(${likertModule.minLabel})` : 
+                              currentUserValue === likertModule.steps ? `(${likertModule.maxLabel})` : ''}
+              </Typography>
+            </Box>
+          )}
         </Paper>
       );
     }
     
     // Render pie chart
-    return (
-      <Paper
-        variant="outlined"
-        sx={{ p: 2, mb: 3 }}
-      >
-        {sourceInfo}
-        {chartToggle}
-        
-        <Box sx={{ width: '100%', height: 300 }}>
-          <ResponsiveContainer width="100%" height="100%">
-            <PieChart>
-              <Pie
+    if (chartType === 'pie') {
+      return (
+        <Paper
+          variant="outlined"
+          sx={{ p: 2, mb: 3 }}
+        >
+          {sourceInfo}
+          {chartToggle}
+          
+          <Box sx={{ width: '100%', height: 300 }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={distributionData}
+                  cx="50%"
+                  cy="50%"
+                  labelLine={true}
+                  label={({ name, value, percent }) => {
+                    const val = distributionData[name - 1]?.value;
+                    return `Level ${val} (${(percent * 100).toFixed(0)}%)`;
+                  }}
+                  outerRadius={120}
+                  fill="#8884d8"
+                  dataKey="count"
+                  nameKey="value"
+                >
+                  {distributionData.map((entry, index) => (
+                    <Cell 
+                      key={`cell-${index}`} 
+                      fill={COLORS[index % COLORS.length]}
+                      // Highlight the current user's segment with a stroke
+                      stroke={currentUserValue === entry.value ? theme.palette.secondary.main : undefined}
+                      strokeWidth={currentUserValue === entry.value ? 3 : undefined}
+                    />
+                  ))}
+                </Pie>
+                <RechartsTooltip 
+                  formatter={formatTooltipValue} 
+                  labelFormatter={formatTooltipLabel}
+                />
+                {module.showLegend !== false && <Legend />}
+              </PieChart>
+            </ResponsiveContainer>
+          </Box>
+          
+          {/* Display current user's opinion */}
+          {currentUserValue !== null && (
+            <Box sx={{ mt: 2, p: 1.5, bgcolor: alpha(theme.palette.secondary.light, 0.1), borderRadius: 1, border: `1px solid ${alpha(theme.palette.secondary.main, 0.3)}` }}>
+              <Typography variant="body2" color="secondary.main" fontWeight="medium">
+                Your opinion: {currentUserValue} {currentUserValue === 1 ? `(${likertModule.minLabel})` : 
+                              currentUserValue === likertModule.steps ? `(${likertModule.maxLabel})` : ''}
+              </Typography>
+            </Box>
+          )}
+        </Paper>
+      );
+    }
+    
+    // Render area chart
+    if (chartType === 'area') {
+      return (
+        <Paper
+          variant="outlined"
+          sx={{ p: 2, mb: 3 }}
+        >
+          {sourceInfo}
+          {chartToggle}
+          
+          <Box sx={{ width: '100%', height: 300 }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart
                 data={distributionData}
-                cx="50%"
-                cy="50%"
-                labelLine={true}
-                label={({ name, value, percent }) => {
-                  const val = distributionData[name - 1]?.value;
-                  return `Level ${val} (${(percent * 100).toFixed(0)}%)`;
-                }}
-                outerRadius={120}
-                fill="#8884d8"
-                dataKey="count"
-                nameKey="value"
+                margin={{ top: 20, right: 30, left: 20, bottom: 30 }}
               >
-                {distributionData.map((entry, index) => (
-                  <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                ))}
-              </Pie>
-              <RechartsTooltip 
-                formatter={formatTooltipValue} 
-                labelFormatter={formatTooltipLabel}
-              />
-              {module.showLegend !== false && <Legend />}
-            </PieChart>
-          </ResponsiveContainer>
-        </Box>
-      </Paper>
-    );
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="value" type="number" domain={[1, likertModule.steps]}>
+                  <Label value="Opinion Scale" offset={-10} position="insideBottom" />
+                </XAxis>
+                <YAxis>
+                  <Label value="Number of Responses" angle={-90} position="insideLeft" />
+                </YAxis>
+                <Area 
+                  type="monotone"
+                  dataKey="count"
+                  stroke={theme.palette.primary.main}
+                  fill={alpha(theme.palette.primary.main, 0.6)}
+                  strokeWidth={2}
+                  name="Responses"
+                />
+                {currentUserValue !== null && (
+                  <ReferenceLine
+                    x={currentUserValue}
+                    stroke={theme.palette.secondary.main}
+                    strokeWidth={2}
+                    strokeDasharray="3 3"
+                    label={{ value: "Your response", position: "top", fill: theme.palette.secondary.main }}
+                  />
+                )}
+                <RechartsTooltip 
+                  formatter={formatTooltipValue} 
+                  labelFormatter={formatTooltipLabel}
+                />
+                {module.showLegend !== false && <Legend verticalAlign="top" height={36} />}
+              </AreaChart>
+            </ResponsiveContainer>
+          </Box>
+          
+          {/* Display current user's opinion */}
+          {currentUserValue !== null && (
+            <Box sx={{ mt: 2, p: 1.5, bgcolor: alpha(theme.palette.secondary.light, 0.1), borderRadius: 1, border: `1px solid ${alpha(theme.palette.secondary.main, 0.3)}` }}>
+              <Typography variant="body2" color="secondary.main" fontWeight="medium">
+                Your opinion: {currentUserValue} {currentUserValue === 1 ? `(${likertModule.minLabel})` : 
+                              currentUserValue === likertModule.steps ? `(${likertModule.maxLabel})` : ''}
+              </Typography>
+            </Box>
+          )}
+        </Paper>
+      );
+    }
   };
   
   // Safe rendering of the debug info

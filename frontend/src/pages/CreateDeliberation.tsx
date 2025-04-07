@@ -1162,6 +1162,7 @@ const CreateDeliberation: React.FC = () => {
               </Grid>
             </Paper>
 
+            {/* Module ID Reference System - commented out but kept for future use
             <Paper
               elevation={1}
               sx={{ 
@@ -1299,6 +1300,7 @@ const CreateDeliberation: React.FC = () => {
                 </Typography>
               </Box>
             </Paper>
+            */}
 
             <Typography variant="h6" gutterBottom sx={{ mt: 4, mb: 3, fontWeight: 500 }}>
               Survey Structure Preview

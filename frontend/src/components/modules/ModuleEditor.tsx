@@ -700,6 +700,8 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
                 >
                   <MenuItem value="bar">Bar Chart</MenuItem>
                   <MenuItem value="pie">Pie Chart</MenuItem>
+                  <MenuItem value="line">Line Chart</MenuItem>
+                  <MenuItem value="area">Area Chart</MenuItem>
                 </Select>
                 <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5 }}>
                   Choose the visualization style for the opinion distribution

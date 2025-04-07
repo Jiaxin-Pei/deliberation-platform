@@ -359,7 +359,7 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
       case 'face_of_crowd':
         const faceOfCrowdModule = updatedModule as any;
         faceOfCrowdModule.sourceLikertModule = sourceLikertModule || undefined;
-        faceOfCrowdModule.chartType = chartType as 'bar' | 'pie' || undefined;
+        faceOfCrowdModule.chartType = chartType as 'bar' | 'pie' | 'line' | 'area' || undefined;
         faceOfCrowdModule.showLegend = showLegend === false ? false : undefined;
         faceOfCrowdModule.responseThreshold = responseThreshold;
         faceOfCrowdModule.fallbackBehavior = fallbackBehavior;
@@ -735,6 +735,8 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
                 >
                   <MenuItem value="bar">Bar Chart</MenuItem>
                   <MenuItem value="pie">Pie Chart</MenuItem>
+                  <MenuItem value="line">Line Chart</MenuItem>
+                  <MenuItem value="area">Area Chart</MenuItem>
                 </Select>
                 <FormHelperText>
                   Choose the visualization style for the opinion distribution
