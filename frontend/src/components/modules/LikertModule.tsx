@@ -22,7 +22,7 @@ interface LikertModuleProps {
   onUpdateModule?: (updatedModule: ModuleBase) => void;
   isEditing?: boolean;
   isDragging?: boolean;
-  value?: string;
+  value?: any;
   onChange?: (value: any) => void;
   existingModuleIds?: string[];
   moduleValues?: Record<string, any>;
@@ -55,6 +55,9 @@ const LikertModule: React.FC<LikertModuleProps> = ({
     onChange?.(e.target.value);
   };
   
+  // Determine if value should be displayed (not null/undefined/empty string)
+  const shouldDisplayValue = value !== null && value !== undefined && value !== '' && value !== 0;
+  
   return (
     <BaseModule 
       module={module} 
@@ -74,10 +77,19 @@ const LikertModule: React.FC<LikertModuleProps> = ({
           name={`likert-${module.id}`}
           sx={{ 
             display: 'flex', 
-            flexDirection: { xs: 'column', sm: 'row' }, 
+            flexDirection: 'row',
             justifyContent: 'space-between',
             alignItems: 'center',
-            mb: 2
+            mb: 2,
+            overflowX: { xs: 'auto', sm: 'visible' },
+            pb: { xs: 1, sm: 0 },
+            '&::-webkit-scrollbar': {
+              height: '4px'
+            },
+            '&::-webkit-scrollbar-thumb': {
+              backgroundColor: theme.palette.divider,
+              borderRadius: '4px'
+            }
           }}
         >
           {Array.from({ length: module.steps }).map((_, index) => {
@@ -94,7 +106,8 @@ const LikertModule: React.FC<LikertModuleProps> = ({
                       color: theme.palette.text.secondary,
                       '&.Mui-checked': {
                         color: theme.palette.primary.main,
-                      }
+                      },
+                      padding: { xs: '4px', sm: '8px' },
                     }}
                   />
                 }
@@ -103,7 +116,8 @@ const LikertModule: React.FC<LikertModuleProps> = ({
                     variant="body2" 
                     align="center"
                     sx={{ 
-                      fontWeight: value === scaleValue ? 500 : 400
+                      fontWeight: value === scaleValue ? 500 : 400,
+                      fontSize: { xs: '0.75rem', sm: '0.875rem' }
                     }}
                   >
                     {scaleValue}
@@ -112,9 +126,11 @@ const LikertModule: React.FC<LikertModuleProps> = ({
                 labelPlacement="bottom"
                 disabled={isEditing}
                 sx={{
-                  margin: { xs: 0.5, sm: 0 },
+                  margin: 0,
                   flexDirection: 'column',
-                  alignItems: 'center'
+                  alignItems: 'center',
+                  minWidth: { xs: '32px', sm: '40px' },
+                  flexShrink: 0
                 }}
               />
             );
@@ -149,8 +165,8 @@ const LikertModule: React.FC<LikertModuleProps> = ({
         </Box>
       </FormControl>
       
-      {/* Display selected rating */}
-      {!isEditing && value && (
+      {/* Display selected rating only when a real selection has been made */}
+      {!isEditing && shouldDisplayValue && (
         <Paper 
           elevation={0}
           sx={{

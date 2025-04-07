@@ -219,7 +219,7 @@ const Participate: React.FC = () => {
       case 'text':
         return '';
       case 'likert':
-        return 0;
+        return null;
       case 'select':
         return module.multiple ? [] : '';
       case 'distribution':
@@ -278,7 +278,7 @@ const Participate: React.FC = () => {
             if (!value || value.trim() === '') moduleValid = false;
             break;
           case 'likert':
-            if (value === null || value === undefined || value === 0) moduleValid = false;
+            if (value === null || value === undefined) moduleValid = false;
             break;
           case 'select':
             if (Array.isArray(value) ? value.length === 0 : !value) moduleValid = false;
