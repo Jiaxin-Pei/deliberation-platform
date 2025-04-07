@@ -62,6 +62,7 @@ const Participate: React.FC = () => {
   const [pageValid, setPageValid] = useState(true);
   const [moduleResponses, setModuleResponses] = useState<Record<string, any[]>>({});
   const [firstIncompleteModuleId, setFirstIncompleteModuleId] = useState<string>('');
+  const [validationError, setValidationError] = useState<string>('');
   const theme = useTheme();
   
   // Define module highlight animation styles
@@ -254,8 +255,8 @@ const Participate: React.FC = () => {
     }));
   };
 
-  const validateCurrentPage = (): { isValid: boolean; incompleteModuleId: string } => {
-    if (!deliberation?.config) return { isValid: false, incompleteModuleId: '' };
+  const validateCurrentPage = (): { isValid: boolean; incompleteModuleId: string; errorMessage: string } => {
+    if (!deliberation?.config) return { isValid: false, incompleteModuleId: '', errorMessage: '' };
 
     const currentPageModules = deliberation.config.modules.filter(
       m => m.pageIndex === currentPage
@@ -264,6 +265,7 @@ const Participate: React.FC = () => {
     // Check if all required modules on this page have values
     let valid = true;
     let firstIncompleteModuleId = '';
+    let errorMessage = '';
     
     for (const module of currentPageModules) {
       // For AI chatbot modules, check minRounds instead of using the required flag
@@ -275,7 +277,21 @@ const Participate: React.FC = () => {
         // Check if the value is empty based on module type
         switch (module.type) {
           case 'text':
-            if (!value || value.trim() === '') moduleValid = false;
+            // First check if there's any text at all
+            if (!value || value.trim() === '') {
+              moduleValid = false;
+              errorMessage = 'Please fill out this required field.';
+            } else {
+              // Then check length requirements
+              const textLength = value.trim().length;
+              if (module.minLength && textLength < module.minLength) {
+                moduleValid = false;
+                errorMessage = `Your response is too short. Please enter at least ${module.minLength} characters.`;
+              } else if (module.maxLength && textLength > module.maxLength) {
+                moduleValid = false;
+                errorMessage = `Your response is too long. Please limit it to ${module.maxLength} characters.`;
+              }
+            }
             break;
           case 'likert':
             if (value === null || value === undefined) moduleValid = false;
@@ -326,12 +342,13 @@ const Participate: React.FC = () => {
     // Store the first incomplete module ID for state updates
     setFirstIncompleteModuleId(firstIncompleteModuleId);
     
-    return { isValid: valid, incompleteModuleId: firstIncompleteModuleId };
+    return { isValid: valid, incompleteModuleId: firstIncompleteModuleId, errorMessage };
   };
 
   const handleNext = () => {
-    const { isValid, incompleteModuleId } = validateCurrentPage();
+    const { isValid, incompleteModuleId, errorMessage } = validateCurrentPage();
     setPageValid(isValid);
+    setValidationError(errorMessage);
     
     if (!isValid) {
       // Scroll to and highlight the first incomplete module
@@ -352,6 +369,9 @@ const Participate: React.FC = () => {
       
       return;
     }
+    
+    // Clear validation error when successfully moving to next page
+    setValidationError('');
     
     if (currentPage < (deliberation?.config.totalPages || 1) - 1) {
       setCurrentPage(prev => prev + 1);
@@ -600,7 +620,7 @@ const Participate: React.FC = () => {
                 borderRadius: 2 
               }}
             >
-              Please complete all required fields before proceeding. The first incomplete field has been highlighted.
+              {validationError}
             </Alert>
           )}
 
