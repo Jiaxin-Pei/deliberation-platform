@@ -62,7 +62,7 @@ const Participate: React.FC = () => {
   const [pageValid, setPageValid] = useState(true);
   const [moduleResponses, setModuleResponses] = useState<Record<string, any[]>>({});
   const [firstIncompleteModuleId, setFirstIncompleteModuleId] = useState<string>('');
-  const [validationError, setValidationError] = useState<string>('');
+  const [moduleErrors, setModuleErrors] = useState<Record<string, string>>({});
   const theme = useTheme();
   
   // Define module highlight animation styles
@@ -255,34 +255,30 @@ const Participate: React.FC = () => {
     }));
   };
 
-  const validateCurrentPage = (): { isValid: boolean; incompleteModuleId: string; errorMessage: string } => {
-    if (!deliberation?.config) return { isValid: false, incompleteModuleId: '', errorMessage: '' };
+  const validateCurrentPage = (): { isValid: boolean; incompleteModuleId: string } => {
+    if (!deliberation?.config) return { isValid: false, incompleteModuleId: '' };
 
     const currentPageModules = deliberation.config.modules.filter(
       m => m.pageIndex === currentPage
     );
 
-    // Check if all required modules on this page have values
     let valid = true;
     let firstIncompleteModuleId = '';
-    let errorMessage = '';
+    const newModuleErrors: Record<string, string> = {};
     
     for (const module of currentPageModules) {
-      // For AI chatbot modules, check minRounds instead of using the required flag
       if (module.required || (module.type === 'ai_chatbot' && (module as any).minRounds > 0)) {
         const moduleData = moduleValues[module.id];
         const value = moduleData?.value;
         let moduleValid = true;
+        let errorMessage = '';
         
-        // Check if the value is empty based on module type
         switch (module.type) {
           case 'text':
-            // First check if there's any text at all
             if (!value || value.trim() === '') {
               moduleValid = false;
               errorMessage = 'Please fill out this required field.';
             } else {
-              // Then check length requirements
               const textLength = value.trim().length;
               if (module.minLength && textLength < module.minLength) {
                 moduleValid = false;
@@ -294,61 +290,79 @@ const Participate: React.FC = () => {
             }
             break;
           case 'likert':
-            if (value === null || value === undefined) moduleValid = false;
+            if (value === null || value === undefined) {
+              moduleValid = false;
+              errorMessage = 'Please select a rating.';
+            }
             break;
           case 'select':
-            if (Array.isArray(value) ? value.length === 0 : !value) moduleValid = false;
+            if (Array.isArray(value) ? value.length === 0 : !value) {
+              moduleValid = false;
+              errorMessage = module.multiple ? 'Please select at least one option.' : 'Please select an option.';
+            }
             break;
           case 'distribution':
-            if (!value || Object.values(value).reduce((a, b) => (a as number) + (b as number), 0) === 0) moduleValid = false;
+            if (!value || Object.values(value).reduce((a, b) => (a as number) + (b as number), 0) === 0) {
+              moduleValid = false;
+              errorMessage = 'Please distribute points among the options.';
+            }
             break;
           case 'comment_voting':
-            // For comment voting, check if the required number of votes are cast
-            if (!value || Object.keys(value).length < (module.minCommentsToVote || 3)) moduleValid = false;
+            const minVotes = module.minCommentsToVote || 3;
+            const voteCount = value ? Object.keys(value).filter(k => !k.startsWith('_')).length : 0;
+            const commentCount = value && value._commentCount ? value._commentCount : 0;
+            const requiredVotes = Math.min(minVotes, commentCount);
+            
+            if (voteCount < requiredVotes) {
+              moduleValid = false;
+              if (commentCount < minVotes) {
+                errorMessage = `Please vote on all ${commentCount} available comments.`;
+              } else {
+                errorMessage = `Please vote on at least ${minVotes} comments.`;
+              }
+            }
             break;
           case 'ai_chatbot':
-            // For AI chatbot, check if the user has completed the minimum number of rounds
             const minRounds = (module as any).minRounds || 0;
             if (!value || !value.messages || !Array.isArray(value.messages)) {
-              moduleValid = minRounds === 0; // Valid only if minRounds is 0
+              if (minRounds > 0) {
+                moduleValid = false;
+                errorMessage = `Please complete at least ${minRounds} conversation rounds.`;
+              }
             } else {
-              // Count the number of user messages (each user-assistant pair is one round)
               const userMessageCount = value.messages.filter((m: any) => m.role === 'user').length;
-              
-              // Use minRounds from the module config first, then from the value (as fallback)
               const requiredRounds = minRounds || value.minRounds || 0;
-              moduleValid = userMessageCount >= requiredRounds;
+              if (userMessageCount < requiredRounds) {
+                moduleValid = false;
+                errorMessage = `Please complete at least ${requiredRounds} conversation rounds.`;
+              }
               
-              // Add visual feedback to module data about completion status
               if (moduleValid && value.round > 0) {
                 moduleValues[module.id].value.completed = true;
               }
             }
             break;
-          default:
-            break;
         }
         
-        // If this module is not valid and we haven't recorded a first incomplete module yet, save it
-        if (!moduleValid && valid) {
-          firstIncompleteModuleId = module.id;
+        if (!moduleValid) {
+          if (valid) {
+            firstIncompleteModuleId = module.id;
+          }
           valid = false;
-        } else if (!moduleValid) {
-          valid = false;
+          newModuleErrors[module.id] = errorMessage;
         }
       }
     }
     
-    // Store the first incomplete module ID for state updates
     setFirstIncompleteModuleId(firstIncompleteModuleId);
+    setModuleErrors(newModuleErrors);
     
-    return { isValid: valid, incompleteModuleId: firstIncompleteModuleId, errorMessage };
+    return { isValid: valid, incompleteModuleId: firstIncompleteModuleId };
   };
 
   const handleNext = () => {
-    const { isValid, incompleteModuleId, errorMessage } = validateCurrentPage();
+    const { isValid, incompleteModuleId } = validateCurrentPage();
     setPageValid(isValid);
-    setValidationError(errorMessage);
     
     if (!isValid) {
       // Scroll to and highlight the first incomplete module
@@ -370,8 +384,8 @@ const Participate: React.FC = () => {
       return;
     }
     
-    // Clear validation error when successfully moving to next page
-    setValidationError('');
+    // Clear module errors when successfully moving to next page
+    setModuleErrors({});
     
     if (currentPage < (deliberation?.config.totalPages || 1) - 1) {
       setCurrentPage(prev => prev + 1);
@@ -385,6 +399,8 @@ const Participate: React.FC = () => {
 
   const handleBack = () => {
     if (currentPage > 0) {
+      // Clear module errors when navigating back
+      setModuleErrors({});
       setCurrentPage(prev => prev - 1);
       window.scrollTo(0, 0);
     }
@@ -610,20 +626,6 @@ const Participate: React.FC = () => {
             ))}
           </Stepper>
 
-          {!pageValid && (
-            <Alert 
-              severity="warning" 
-              variant="filled"
-              sx={{ 
-                mb: 3, 
-                py: 1.5,
-                borderRadius: 2 
-              }}
-            >
-              {validationError}
-            </Alert>
-          )}
-
           {isReviewPage ? (
             // Review page
             <Box>
@@ -723,16 +725,22 @@ const Participate: React.FC = () => {
                     <Box 
                       id={`module-${module.id}`}
                       key={module.id} 
-                      sx={{ 
-                        mb: 4,
-                        p: 3,
-                        borderRadius: 2,
-                        backgroundColor: index % 2 === 0 ? 
-                          alpha(theme.palette.primary.light, 0.05) : 
-                          'background.paper',
-                        border: `1px solid ${theme.palette.divider}`
-                      }}
+                      sx={{ mb: 4 }}
                     >
+                      {moduleErrors[module.id] && (
+                        <Alert 
+                          severity="warning" 
+                          sx={{ 
+                            mb: 2,
+                            borderRadius: 2,
+                            '& .MuiAlert-message': {
+                              width: '100%'
+                            }
+                          }}
+                        >
+                          {moduleErrors[module.id]}
+                        </Alert>
+                      )}
                       <ModuleFactory
                         module={module}
                         onDelete={() => {}}
@@ -748,7 +756,7 @@ const Participate: React.FC = () => {
                 </Box>
               )}
 
-              {currentPageModules.length === 0 && (
+              {!isReviewPage && currentPageModules.length === 0 && (
                 <Alert 
                   severity="info" 
                   variant="outlined"

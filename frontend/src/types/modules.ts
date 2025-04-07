@@ -70,6 +70,7 @@ export interface CommentVotingModule extends ModuleBase {
   approveLabel?: string;
   disapproveLabel?: string;
   passLabel?: string;
+  commentsPerPage?: number;
 }
 
 export type Module = 

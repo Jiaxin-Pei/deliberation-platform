@@ -82,6 +82,7 @@ class CommentVotingModule(ModuleBase):
     approveLabel: Optional[str] = "Approve"  # Label for approve votes
     disapproveLabel: Optional[str] = "Disapprove"  # Label for disapprove votes
     passLabel: Optional[str] = "Pass"  # Label for pass votes
+    commentsPerPage: Optional[int] = 5  # Number of comments to show per page
 
 Module = Union[
     TextModule, 

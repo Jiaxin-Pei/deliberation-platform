@@ -25,7 +25,9 @@ import {
   Sort as SortIcon,
   Comment as CommentIcon,
   Schedule as ScheduleIcon,
-  Person as PersonIcon
+  Person as PersonIcon,
+  NavigateBefore,
+  NavigateNext,
 } from '@mui/icons-material';
 import BaseModule from './BaseModule';
 import { CommentVotingModule as CommentVotingModuleType, ModuleBase, TextModule, LikertModule } from '../../types/modules';
@@ -97,6 +99,8 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
   const [votesRequired, setVotesRequired] = useState<number>(module.minCommentsToVote || 3);
   const [votesCompleted, setVotesCompleted] = useState<number>(0);
   const [showValidationError, setShowValidationError] = useState<boolean>(false);
+  const [currentPage, setCurrentPage] = useState<number>(0);
+  const commentsPerPage = module.commentsPerPage || 5;
   
   // Labels for vote buttons
   const approveLabel = module.approveLabel || 'Approve';
@@ -186,6 +190,7 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
             // Sort cached comments based on current sortOrder
             const sortedComments = sortComments(parsedComments, sortOrder);
             setComments(sortedComments);
+            setCurrentPage(0); // Reset to first page when new comments are loaded
             setLoading(false);
             return;
           } catch (err) {
@@ -241,6 +246,7 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
           processedComments = sortComments(processedComments, sortOrder);
           
           setComments(processedComments);
+          setCurrentPage(0); // Reset to first page when new comments are loaded
         } else {
           setComments([]);
           // Update the comment count to 0
@@ -267,6 +273,7 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
   useEffect(() => {
     if (comments.length > 0) {
       setComments(sortComments([...comments], sortOrder));
+      setCurrentPage(0); // Reset to first page when sort order changes
     }
   }, [sortOrder]);
   
@@ -651,7 +658,40 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
       {/* Comment list */}
       {!isEditing && !loading && !error && comments.length > 0 && (
         <Box>
-          {comments.map(comment => renderCommentCard(comment))}
+          {/* Paginated comments */}
+          {comments
+            .slice(currentPage * commentsPerPage, (currentPage + 1) * commentsPerPage)
+            .map(comment => renderCommentCard(comment))}
+          
+          {/* Pagination controls */}
+          {comments.length > commentsPerPage && (
+            <Box sx={{ 
+              display: 'flex', 
+              justifyContent: 'space-between', 
+              mt: 3,
+              mb: 2 
+            }}>
+              <Button
+                onClick={() => setCurrentPage(prev => prev - 1)}
+                disabled={currentPage === 0}
+                startIcon={<NavigateBefore />}
+                sx={{ visibility: currentPage === 0 ? 'hidden' : 'visible' }}
+              >
+                Previous
+              </Button>
+              <Typography variant="body2" color="text.secondary" sx={{ alignSelf: 'center' }}>
+                Page {currentPage + 1} of {Math.ceil(comments.length / commentsPerPage)}
+              </Typography>
+              <Button
+                onClick={() => setCurrentPage(prev => prev + 1)}
+                disabled={currentPage >= Math.ceil(comments.length / commentsPerPage) - 1}
+                endIcon={<NavigateNext />}
+                sx={{ visibility: currentPage >= Math.ceil(comments.length / commentsPerPage) - 1 ? 'hidden' : 'visible' }}
+              >
+                Next
+              </Button>
+            </Box>
+          )}
         </Box>
       )}
       
