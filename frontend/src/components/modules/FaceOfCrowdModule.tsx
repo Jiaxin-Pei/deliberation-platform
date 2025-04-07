@@ -491,8 +491,8 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
           </Box>
         )}
         
-        {/* Show real response count in both edit and view modes */}
-        {apiResponseValues.length > 0 && (
+        {/* Show real response count only in edit mode */}
+        {isEditing && apiResponseValues.length > 0 && (
           <Box sx={{ mt: 1, bgcolor: alpha(theme.palette.success.light, 0.1), p: 1, borderRadius: 1 }}>
             <Typography variant="caption" color="success.main">
               <strong>API Response Count:</strong> {apiResponseValues.length} responses collected for this question

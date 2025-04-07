@@ -96,6 +96,7 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
   const [sortOrder, setSortOrder] = useState<string>(module.sortOrder || 'time');
   const [votesRequired, setVotesRequired] = useState<number>(module.minCommentsToVote || 3);
   const [votesCompleted, setVotesCompleted] = useState<number>(0);
+  const [showValidationError, setShowValidationError] = useState<boolean>(false);
   
   // Labels for vote buttons
   const approveLabel = module.approveLabel || 'Approve';
@@ -135,8 +136,10 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
   // Load existing user votes from value prop
   useEffect(() => {
     if (value && Object.keys(value).length > 0) {
+      // Filter out metadata keys (starting with '_') when counting votes
+      const voteKeys = Object.keys(value).filter(key => !key.startsWith('_'));
       setUserVotes(value);
-      setVotesCompleted(Object.keys(value).length);
+      setVotesCompleted(voteKeys.length);
     }
   }, [value]);
   
@@ -164,7 +167,34 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
           return;
         }
         
-        // Use the public endpoint to fetch text module responses (comments)
+        // Check if we have comments cached in localStorage
+        const commentsKey = `deliberation_${deliberationId}_comments_${sourceTextModule.id}`;
+        const cachedComments = localStorage.getItem(commentsKey);
+        
+        // Use cached comments if available
+        if (cachedComments) {
+          try {
+            const parsedComments = JSON.parse(cachedComments);
+            console.log(`Using ${parsedComments.length} cached comments for module ${sourceTextModule.id}`);
+            
+            // Store the number of available comments in moduleValues for validation
+            if (onChange) {
+              const countUpdate = { _commentCount: parsedComments.length };
+              onChange({ ...userVotes, ...countUpdate });
+            }
+            
+            // Sort cached comments based on current sortOrder
+            const sortedComments = sortComments(parsedComments, sortOrder);
+            setComments(sortedComments);
+            setLoading(false);
+            return;
+          } catch (err) {
+            console.error('Error parsing cached comments:', err);
+            // Continue to fetch fresh comments if parsing fails
+          }
+        }
+        
+        // Fetch fresh comments if no cache is available
         const response = await apiService.getPublicModuleResponses(deliberationId, sourceTextModule.id);
         
         if (Array.isArray(response.data)) {
@@ -197,23 +227,48 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
             };
           }).filter(comment => comment.text.trim() !== '');
           
+          // Cache comments in localStorage for future use
+          localStorage.setItem(commentsKey, JSON.stringify(processedComments));
+          
+          // Store the number of available comments in moduleValues for validation
+          if (onChange) {
+            // Create a minimal update that just adds the _commentCount property
+            const countUpdate = { _commentCount: processedComments.length };
+            onChange({ ...userVotes, ...countUpdate });
+          }
+          
           // Sort comments based on sortOrder
           processedComments = sortComments(processedComments, sortOrder);
           
           setComments(processedComments);
         } else {
           setComments([]);
+          // Update the comment count to 0
+          if (onChange) {
+            onChange({ ...userVotes, _commentCount: 0 });
+          }
         }
       } catch (err) {
         console.error(`Failed to fetch comments:`, err);
         setError('Failed to load comments. Please try again later.');
+        // Set comment count to 0 on error
+        if (onChange) {
+          onChange({ ...userVotes, _commentCount: 0 });
+        }
       } finally {
         setLoading(false);
       }
     };
     
     fetchComments();
-  }, [sourceTextModule, isEditing, sortOrder]);
+  }, [sourceTextModule?.id, isEditing, sortOrder]);
+  
+  // Update comments when sort order changes without re-fetching
+  useEffect(() => {
+    if (comments.length > 0) {
+      setComments(sortComments([...comments], sortOrder));
+    }
+  }, [sortOrder]);
   
   // Sort comments based on the selected order
   const sortComments = (commentsToSort: CommentWithVotes[], order: string): CommentWithVotes[] => {
@@ -246,8 +301,11 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
       }
     };
     
+    // Count only actual votes (exclude metadata keys that start with '_')
+    const voteCount = Object.keys(newUserVotes).filter(key => !key.startsWith('_')).length;
+    
     setUserVotes(newUserVotes);
-    setVotesCompleted(Object.keys(newUserVotes).length);
+    setVotesCompleted(voteCount);
     
     // Update comments list to reflect the vote
     const updatedComments = comments.map(comment => {
@@ -273,9 +331,16 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
     
     setComments(updatedComments);
     
-    // Call onChange to persist the votes
+    // Call onChange to persist the votes, preserving the _commentCount property
     if (onChange) {
-      onChange(newUserVotes);
+      // Preserve any metadata like _commentCount
+      const metadataKeys = Object.keys(userVotes).filter(key => key.startsWith('_'));
+      const metadata = metadataKeys.reduce((obj, key) => {
+        obj[key] = userVotes[key];
+        return obj;
+      }, {} as Record<string, any>);
+      
+      onChange({ ...newUserVotes, ...metadata, _commentCount: comments.length });
     }
   };
   
@@ -409,7 +474,11 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
   
   // Render the progress bar
   const renderProgressBar = () => {
+    // Skip progress display in edit mode
     if (isEditing) return null;
+    
+    // Don't show progress if there are not enough comments to vote on
+    if (comments.length < votesRequired) return null;
     
     const percentage = Math.min(100, Math.round((votesCompleted / votesRequired) * 100));
     
@@ -441,9 +510,34 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
             }}
           />
         </Box>
+        
+        {/* Validation message */}
+        {showValidationError && votesCompleted < votesRequired && comments.length >= votesRequired && (
+          <Alert severity="error" sx={{ mt: 2 }}>
+            Please vote on at least {votesRequired} comments before proceeding to the next page.
+          </Alert>
+        )}
       </Box>
     );
   };
+  
+  // Use a side effect to check if page is trying to navigate with insufficient votes
+  useEffect(() => {
+    // If there are enough comments but not enough votes, show error
+    const hasInsufficientVotes = !isEditing && 
+                                 comments.length >= votesRequired && 
+                                 votesCompleted < votesRequired;
+    
+    // Check if module is marked as required and validation is failing
+    if (module.required && hasInsufficientVotes) {
+      setShowValidationError(true);
+    } else {
+      setShowValidationError(false);
+    }
+  }, [votesCompleted, votesRequired, comments.length, isEditing, module.required]);
+
+  // Check if the module has enough comments to require voting
+  const hasEnoughCommentsToRequireVoting = comments.length >= votesRequired;
   
   // Render the module
   return (

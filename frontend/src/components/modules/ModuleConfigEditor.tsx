@@ -852,16 +852,21 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
                 </FormHelperText>
               </FormControl>
               
-              {/* Minimum Comments to Vote */}
-              <TextField
-                type="number"
-                label="Minimum Comments to Vote On"
-                value={minCommentsToVote}
-                onChange={(e) => setMinCommentsToVote(parseInt(e.target.value) || 3)}
-                InputProps={{ inputProps: { min: 1 } }}
-                error={!!errors.minCommentsToVote}
-                helperText={errors.minCommentsToVote || "Minimum number of comments participants must vote on"}
-              />
+              {/* Min Comments To Vote */}
+              <FormControl fullWidth>
+                <TextField
+                  label="Minimum Comments to Vote"
+                  type="number"
+                  value={minCommentsToVote}
+                  onChange={(e) => setMinCommentsToVote(Number(e.target.value))}
+                  InputProps={{
+                    inputProps: { min: 1 }
+                  }}
+                />
+                <FormHelperText>
+                  Users must vote on at least this many comments before proceeding (unless fewer comments are available)
+                </FormHelperText>
+              </FormControl>
               
               {/* Vote Labels */}
               <Typography variant="subtitle2" sx={{ mt: 1 }}>Customize Vote Labels</Typography>
