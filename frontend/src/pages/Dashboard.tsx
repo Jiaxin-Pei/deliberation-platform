@@ -260,8 +260,16 @@ const Dashboard: React.FC = () => {
       if (err.response && err.response.status === 409) {
         // Conflict status - there are responses
         setHasResponses(true);
-        if (err.response.data && err.response.data.responses_count) {
-          setResponsesCount(err.response.data.responses_count);
+        // Check both potential locations for the responses_count
+        if (err.response.data && (err.response.data.responses_count || err.response.data.detail?.responses_count)) {
+          // Get the responses count either directly from data or from data.detail
+          const count = err.response.data.responses_count || err.response.data.detail?.responses_count || 0;
+          console.log('Response count from API:', count);
+          setResponsesCount(count);
+        } else {
+          // Set a default of 0 if no count provided
+          setResponsesCount(0);
+          console.log('No response count found in API response:', err.response.data);
         }
       } else {
         setError(`Failed to delete deliberation: ${err.response?.data?.detail || err.message || 'Unknown error'}`);

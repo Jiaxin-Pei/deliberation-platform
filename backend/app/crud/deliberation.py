@@ -149,6 +149,7 @@ def delete_deliberation(db: Session, deliberation_id: UUID, force: bool = False)
         return {
             "success": False, 
             "needs_confirmation": True,
+            "response_count": response_count,
             "message": f"This deliberation has {response_count} responses. Set force=True to confirm deletion."
         }
     

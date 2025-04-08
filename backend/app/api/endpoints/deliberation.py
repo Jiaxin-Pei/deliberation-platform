@@ -239,7 +239,8 @@ def delete_deliberation(
                 detail={
                     "message": result["message"],
                     "needs_confirmation": True,
-                    "force_param_required": True
+                    "force_param_required": True,
+                    "responses_count": result.get("response_count", 0)
                 }
             )
         # Other error

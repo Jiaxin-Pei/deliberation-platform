@@ -436,14 +436,22 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
               <TextField
                 type="number"
                 label="Minimum Length"
-                value={minLength || ''}
-                onChange={(e) => setMinLength(parseInt(e.target.value) || undefined)}
+                value={minLength === undefined ? '' : minLength}
+                onChange={(e) => {
+                  const val = e.target.value === '' ? undefined : Math.max(0, parseInt(e.target.value) || 0);
+                  setMinLength(val);
+                }}
+                InputProps={{ inputProps: { min: 0 } }}
               />
               <TextField
                 type="number"
                 label="Maximum Length"
-                value={maxLength || ''}
-                onChange={(e) => setMaxLength(parseInt(e.target.value) || undefined)}
+                value={maxLength === undefined ? '' : maxLength}
+                onChange={(e) => {
+                  const val = e.target.value === '' ? undefined : Math.max(0, parseInt(e.target.value) || 0);
+                  setMaxLength(val);
+                }}
+                InputProps={{ inputProps: { min: 0 } }}
               />
               <ModuleReferenceInput
                 label="Placeholder"
@@ -508,10 +516,14 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
                 type="number"
                 label="Number of Steps"
                 value={steps}
-                onChange={(e) => setSteps(parseInt(e.target.value) || 5)}
+                onChange={(e) => {
+                  const val = Math.max(2, parseInt(e.target.value) || 5);
+                  setSteps(val);
+                }}
                 required
                 error={!!errors.steps}
-                helperText={errors.steps || ''}
+                helperText={errors.steps || 'Minimum 2 steps required'}
+                InputProps={{ inputProps: { min: 2 } }}
               />
             </Stack>
           )}
@@ -568,9 +580,13 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
                   <TextField
                     type="number"
                     label="Maximum Number of Selections"
-                    value={maxSelections || ''}
-                    onChange={(e) => setMaxSelections(parseInt(e.target.value) || undefined)}
+                    value={maxSelections === undefined ? '' : maxSelections}
+                    onChange={(e) => {
+                      const val = e.target.value === '' ? undefined : Math.max(1, parseInt(e.target.value) || 0);
+                      setMaxSelections(val);
+                    }}
                     helperText="Leave blank to allow any number of selections"
+                    InputProps={{ inputProps: { min: 1 } }}
                   />
                 )}
               </>
@@ -642,7 +658,10 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
                 type="number"
                 label="Minimum Conversation Rounds"
                 value={minRounds}
-                onChange={(e) => setMinRounds(parseInt(e.target.value) || 0)}
+                onChange={(e) => {
+                  const val = Math.max(0, parseInt(e.target.value) || 0);
+                  setMinRounds(val);
+                }}
                 InputProps={{ inputProps: { min: 0 } }}
                 helperText="Minimum number of rounds required before proceeding (0 = no minimum)"
               />
@@ -651,9 +670,12 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
                 type="number"
                 label="Maximum Conversation Rounds"
                 value={maxRounds}
-                onChange={(e) => setMaxRounds(parseInt(e.target.value) || 5)}
-                InputProps={{ inputProps: { min: minRounds } }}
-                helperText={maxRounds < minRounds ? "Max rounds must be greater than or equal to min rounds" : "Maximum number of rounds allowed (0 = no limit, not recommended)"}
+                onChange={(e) => {
+                  const val = Math.max(1, parseInt(e.target.value) || 5);
+                  setMaxRounds(val);
+                }}
+                InputProps={{ inputProps: { min: 1 } }}
+                helperText={maxRounds < minRounds ? "Max rounds must be greater than or equal to min rounds" : "Maximum number of rounds allowed (1 or higher)"}
                 error={maxRounds < minRounds}
                 required
               />
@@ -748,7 +770,10 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
                 type="number"
                 label="Response Threshold"
                 value={responseThreshold}
-                onChange={(e) => setResponseThreshold(parseInt(e.target.value) || 5)}
+                onChange={(e) => {
+                  const val = Math.max(1, parseInt(e.target.value) || 5);
+                  setResponseThreshold(val);
+                }}
                 InputProps={{ inputProps: { min: 1 } }}
                 helperText="Minimum number of responses required to show real distribution"
               />
@@ -858,7 +883,10 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
                   type="number"
                   label="Minimum Comments to Vote On"
                   value={minCommentsToVote}
-                  onChange={(e) => setMinCommentsToVote(parseInt(e.target.value) || 3)}
+                  onChange={(e) => {
+                    const val = Math.max(1, parseInt(e.target.value) || 3);
+                    setMinCommentsToVote(val);
+                  }}
                   InputProps={{ inputProps: { min: 1 } }}
                   helperText="Minimum number of comments participants must vote on"
                 />
@@ -869,7 +897,7 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
                 label="Comments Per Page"
                 value={module.commentsPerPage || 5}
                 onChange={(e) => {
-                  const value = parseInt(e.target.value) || 5;
+                  const value = Math.max(1, parseInt(e.target.value) || 5);
                   onSave({
                     ...module,
                     commentsPerPage: value

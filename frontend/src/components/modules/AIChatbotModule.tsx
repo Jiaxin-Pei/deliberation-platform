@@ -169,6 +169,17 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
       setMessages(value.messages);
       setRound(value.round || 1);
       setInitializedChat(true);
+      
+      // If this module has a completion message already, make sure it stays marked as completed
+      if (value.completed || (value.round > module.maxRounds)) {
+        if (onChange && !value.completed) {
+          onChange({
+            ...value,
+            completed: true
+          });
+        }
+      }
+      
       return;
     }
     
@@ -188,7 +199,7 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
         observer.unobserve(chatRef.current);
       }
     };
-  }, [isEditing, initializedChat, value]);
+  }, [isEditing, initializedChat, value, onChange, module.maxRounds]);
 
   // Initialize in editing mode
   useEffect(() => {
@@ -207,6 +218,12 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
   const handleSend = async () => {
     if (!input.trim()) return;
     
+    // Don't allow sending messages if already completed
+    if (value && value.completed) return;
+    
+    // Don't allow more messages if max rounds exceeded
+    if (round > module.maxRounds) return;
+    
     const userMessage: Message = { role: 'user', content: input };
     const updatedMessages = [...messages, userMessage];
     setMessages(updatedMessages);
@@ -214,6 +231,35 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
     setIsLoading(true);
     
     try {
+      // Calculate current user message count to determine if this is the final round
+      const userMessageCount = updatedMessages.filter(msg => msg.role === 'user').length;
+      
+      // Check if this user message is the last one allowed (reaching max rounds)
+      if (!isEditing && userMessageCount >= module.maxRounds) {
+        setIsLoading(false);
+        
+        // Add completion message
+        const completionMessage: Message = {
+          role: 'assistant',
+          content: 'Your required conversation rounds are now complete. You may proceed to the next page.'
+        };
+        
+        const newMessages = [...updatedMessages, completionMessage];
+        setMessages(newMessages);
+        setRound(userMessageCount + 1); // Set round based on user message count
+        
+        // Set completed flag to prevent further messages
+        if (onChange) {
+          onChange({ 
+            messages: newMessages, 
+            round: userMessageCount + 1,
+            completed: true
+          });
+        }
+        
+        return;
+      }
+      
       // Only simulate response in editing mode, not in preview mode
       if (isEditing) {
         // Simulate response in edit mode only
@@ -423,7 +469,7 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyPress={(e) => e.key === 'Enter' && !e.shiftKey && handleSend()}
-              disabled={isLoading || (round > module.maxRounds && !isEditing)}
+              disabled={isLoading || (round > module.maxRounds && !isEditing) || (value && value.completed)}
               multiline
               maxRows={3}
               sx={{ flex: 1 }}
@@ -432,7 +478,7 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
               variant="contained" 
               color="primary"
               onClick={handleSend}
-              disabled={!input.trim() || isLoading || (round > module.maxRounds && !isEditing)}
+              disabled={!input.trim() || isLoading || round > module.maxRounds || (value && value.completed)}
               sx={{ alignSelf: 'flex-start', mt: 1 }}
             >
               <SendIcon />
@@ -474,6 +520,23 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
                 />
               )}
             </Box>
+          )}
+          
+          {/* Add message when max rounds are reached in editing mode */}
+          {isEditing && (round > module.maxRounds || (value && value.completed)) && (
+            <Typography 
+              variant="body2" 
+              color="success.main" 
+              sx={{ 
+                mt: 2, 
+                p: 2, 
+                bgcolor: (theme) => alpha(theme.palette.success.light, 0.1),
+                borderRadius: 1,
+                fontWeight: 'medium'
+              }}
+            >
+              You have finished the required conversation rounds, you may proceed now.
+            </Typography>
           )}
         </Box>
       );
@@ -565,7 +628,7 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyPress={(e) => e.key === 'Enter' && !e.shiftKey && handleSend()}
-            disabled={isLoading || (round > module.maxRounds && !isEditing)}
+            disabled={isLoading || (round > module.maxRounds && !isEditing) || (value && value.completed)}
             multiline
             maxRows={3}
             sx={{ flex: 1 }}
@@ -574,7 +637,7 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
             variant="contained" 
             color="primary"
             onClick={handleSend}
-            disabled={!input.trim() || isLoading || (round > module.maxRounds && !isEditing)}
+            disabled={!input.trim() || isLoading || round > module.maxRounds || (value && value.completed)}
             sx={{ alignSelf: 'flex-start', mt: 1 }}
           >
             <SendIcon />
@@ -595,6 +658,23 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
               color="primary"
             />
           </Box>
+        )}
+        
+        {/* Add message when max rounds are reached */}
+        {!isEditing && (round > module.maxRounds || (value && value.completed)) && (
+          <Typography 
+            variant="body2" 
+            color="success.main" 
+            sx={{ 
+              mt: 2, 
+              p: 2, 
+              bgcolor: (theme) => alpha(theme.palette.success.light, 0.1),
+              borderRadius: 1,
+              fontWeight: 'medium'
+            }}
+          >
+            You have finished the required conversation rounds, you may proceed now.
+          </Typography>
         )}
       </Box>
     );

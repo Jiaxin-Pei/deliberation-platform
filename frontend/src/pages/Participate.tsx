@@ -26,6 +26,9 @@ import { processModuleReferences } from '../utils/moduleReferences';
 import api from '../utils/api';  // Import our API utility
 import { apiService } from '../utils/api';  // Import apiService explicitly
 import { useAuth } from '../hooks/useAuth';  // Import useAuth hook
+import ThumbUpIcon from '@mui/icons-material/ThumbUp';
+import ThumbDownIcon from '@mui/icons-material/ThumbDown';
+import SkipNextIcon from '@mui/icons-material/SkipNext';
 
 // Generate a unique session ID
 const generateSessionId = (): string => {
@@ -685,9 +688,8 @@ const Participate: React.FC = () => {
                           existingModules={deliberation.config.modules}
                         />
                       ) : (
-                        <Typography variant="body1">
-                          {renderResponseValue(module, moduleValues[module.id]?.value, moduleValues)}
-                        </Typography>
+                        // Render the response value, which can be a string or JSX element
+                        renderResponseValue(module, moduleValues[module.id]?.value, moduleValues)
                       )}
                     </Box>
                   </CardContent>
@@ -844,7 +846,7 @@ const renderResponseValue = (
   module: Module, 
   value: any, 
   moduleValues: Record<string, any> = {}
-): string => {
+): string | JSX.Element => {
   if (value === undefined || value === null) {
     return 'No response';
   }
@@ -877,6 +879,104 @@ const renderResponseValue = (
     case 'plaintext':
       // Plain text modules don't have a user response
       return 'Informational content only';
+    
+    case 'comment_voting':
+      if (typeof value === 'object' && value !== null) {
+        // Filter out metadata fields (starting with _)
+        const voteEntries = Object.entries(value).filter(([key]) => !key.startsWith('_'));
+        
+        if (voteEntries.length === 0) {
+          return 'No votes cast';
+        }
+        
+        // Count votes by type
+        const voteCounts: Record<string, number> = {
+          approve: 0,
+          disapprove: 0,
+          pass: 0
+        };
+        
+        voteEntries.forEach(([_, voteData]) => {
+          if (voteData && typeof voteData === 'object' && 'type' in voteData) {
+            const voteType = voteData.type as string;
+            voteCounts[voteType] = (voteCounts[voteType] || 0) + 1;
+          }
+        });
+        
+        // Get custom labels from module if available
+        const approveLabel = (module as any).approveLabel || 'Approve';
+        const disapproveLabel = (module as any).disapproveLabel || 'Disapprove';
+        const passLabel = (module as any).passLabel || 'Pass';
+        
+        // Calculate total votes and percentages
+        const totalVotes = voteEntries.length;
+        const approvePercent = Math.round((voteCounts.approve / totalVotes) * 100) || 0;
+        const disapprovePercent = Math.round((voteCounts.disapprove / totalVotes) * 100) || 0;
+        const passPercent = Math.round((voteCounts.pass / totalVotes) * 100) || 0;
+        
+        return (
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+            <Typography variant="body1" sx={{ fontWeight: 'medium', mb: 1 }}>
+              You voted on {voteEntries.length} comments:
+            </Typography>
+            
+            {/* Visual progress bar */}
+            <Box sx={{ display: 'flex', height: 8, borderRadius: 4, overflow: 'hidden', mb: 1.5 }}>
+              {approvePercent > 0 && (
+                <Box sx={{ 
+                  width: `${approvePercent}%`, 
+                  bgcolor: 'success.main',
+                  borderRight: voteCounts.disapprove || voteCounts.pass ? '1px solid white' : 'none'
+                }} />
+              )}
+              {disapprovePercent > 0 && (
+                <Box sx={{ 
+                  width: `${disapprovePercent}%`, 
+                  bgcolor: 'error.main',
+                  borderRight: voteCounts.pass ? '1px solid white' : 'none'
+                }} />
+              )}
+              {passPercent > 0 && (
+                <Box sx={{ 
+                  width: `${passPercent}%`, 
+                  bgcolor: 'action.disabled'
+                }} />
+              )}
+            </Box>
+            
+            <Box sx={{ display: 'flex', gap: 2 }}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                <ThumbUpIcon color="success" fontSize="small" />
+                <Typography variant="body2">
+                  {voteCounts.approve} {approveLabel} ({approvePercent}%)
+                </Typography>
+              </Box>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                <ThumbDownIcon color="error" fontSize="small" />
+                <Typography variant="body2">
+                  {voteCounts.disapprove} {disapproveLabel} ({disapprovePercent}%)
+                </Typography>
+              </Box>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+                <SkipNextIcon color="action" fontSize="small" />
+                <Typography variant="body2">
+                  {voteCounts.pass} {passLabel} ({passPercent}%)
+                </Typography>
+              </Box>
+            </Box>
+            
+            {value._commentCount && (
+              <Typography variant="caption" color="text.secondary" sx={{ mt: 1 }}>
+                {value._commentCount > voteCounts.approve + voteCounts.disapprove + voteCounts.pass
+                  ? `${value._commentCount - (voteCounts.approve + voteCounts.disapprove + voteCounts.pass)} comments remaining`
+                  : 'Voted on all available comments'
+                }
+              </Typography>
+            )}
+          </Box>
+        );
+      }
+      return 'No votes cast';
     
     case 'ai_chatbot':
       if (value && value.messages && Array.isArray(value.messages)) {

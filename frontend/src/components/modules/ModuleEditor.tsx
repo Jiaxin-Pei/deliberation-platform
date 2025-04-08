@@ -426,14 +426,22 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
               <TextField
                 type="number"
                 label="Minimum Length"
-                value={minLength || ''}
-                onChange={(e) => setMinLength(parseInt(e.target.value) || undefined)}
+                value={minLength === undefined ? '' : minLength}
+                onChange={(e) => {
+                  const val = e.target.value === '' ? undefined : Math.max(0, parseInt(e.target.value) || 0);
+                  setMinLength(val);
+                }}
+                InputProps={{ inputProps: { min: 0 } }}
               />
               <TextField
                 type="number"
                 label="Maximum Length"
-                value={maxLength || ''}
-                onChange={(e) => setMaxLength(parseInt(e.target.value) || undefined)}
+                value={maxLength === undefined ? '' : maxLength}
+                onChange={(e) => {
+                  const val = e.target.value === '' ? undefined : Math.max(0, parseInt(e.target.value) || 0);
+                  setMaxLength(val);
+                }}
+                InputProps={{ inputProps: { min: 0 } }}
               />
               <ModuleReferenceInput
                 label="Placeholder"
@@ -493,8 +501,12 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
                 type="number"
                 label="Number of Steps"
                 value={steps}
-                onChange={(e) => setSteps(parseInt(e.target.value) || 5)}
+                onChange={(e) => {
+                  const val = Math.max(2, parseInt(e.target.value) || 5);
+                  setSteps(val);
+                }}
                 required
+                InputProps={{ inputProps: { min: 2 } }}
               />
             </Stack>
           )}
