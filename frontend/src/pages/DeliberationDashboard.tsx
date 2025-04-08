@@ -169,6 +169,9 @@ const DeliberationDashboard: React.FC = () => {
   const [inviteLoading, setInviteLoading] = useState(false);
   const [inviteError, setInviteError] = useState('');
   
+  // End confirmation dialog state
+  const [openEndConfirmDialog, setOpenEndConfirmDialog] = useState(false);
+  
   // Copy link state
   const [linkCopied, setLinkCopied] = useState(false);
   
@@ -248,38 +251,64 @@ const DeliberationDashboard: React.FC = () => {
   }, [id]);
   
   // Status management functions
-  const handleStatusChange = async (action: string) => {
+  const handleStatusChange = async (action: string, event?: React.MouseEvent) => {
+    // Prevent default form submission behavior if event is provided
+    if (event) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    
+    // Show confirmation dialog for the end/complete action
+    if (action === 'complete' || action === 'end') {
+      setOpenEndConfirmDialog(true);
+      return;
+    }
+    
     if (!id) return;
     
     try {
       setActionLoading(action);
       
+      let updatedDeliberation;
+      
       // Use the appropriate apiService method based on the action
       if (action === 'start') {
-        await apiService.startDeliberation(id);
+        const response = await apiService.startDeliberation(id);
+        updatedDeliberation = response.data;
       } else if (action === 'pause') {
-        await apiService.pauseDeliberation(id);
+        const response = await apiService.pauseDeliberation(id);
+        updatedDeliberation = response.data;
       } else if (action === 'resume') {
-        await apiService.resumeDeliberation(id);
-      } else if (action === 'end') {
-        await apiService.endDeliberation(id);
+        const response = await apiService.resumeDeliberation(id);
+        updatedDeliberation = response.data;
+      } else if (action === 'complete' || action === 'end') {
+        const response = await apiService.completeDeliberation(id);
+        updatedDeliberation = response.data;
       } else {
         // For any other actions, use a generic post with the action name
         try {
-          await axios.post(
+          const response = await axios.post(
             `${process.env.REACT_APP_API_BASE_URL || 'http://localhost:8000'}/api/deliberations/${id}/${action}`,
             {},
             { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } }
           );
+          updatedDeliberation = response.data;
         } catch (error) {
           console.error(`Error with action ${action}:`, error);
           throw error;
         }
       }
       
-      // Refresh deliberation data
-      const response = await apiService.getDeliberation(id);
-      setDeliberation(response.data);
+      // Update only the deliberation state with the returned data
+      // This avoids unnecessary fetches and prevents page flashing
+      if (updatedDeliberation) {
+        setDeliberation(updatedDeliberation);
+      } else {
+        // Fallback to a full fetch only if no data was returned
+        const response = await apiService.getDeliberation(id);
+        setDeliberation(response.data);
+      }
+      
       setSuccessMessage(`Deliberation ${action} successful!`);
       
       // Clear success message after 3 seconds
@@ -287,6 +316,38 @@ const DeliberationDashboard: React.FC = () => {
     } catch (err) {
       console.error(`Failed to ${action} deliberation:`, err);
       setError(`Failed to ${action} deliberation. Please try again.`);
+    } finally {
+      setActionLoading('');
+    }
+  };
+  
+  // Handle the confirmation to end a deliberation
+  const handleEndConfirmation = async () => {
+    if (!id) return;
+    
+    try {
+      setActionLoading('complete');
+      setOpenEndConfirmDialog(false);
+      
+      // Use the completeDeliberation function which targets the correct endpoint
+      const response = await apiService.completeDeliberation(id);
+      
+      // Update with the returned data
+      if (response && response.data) {
+        setDeliberation(response.data);
+        setSuccessMessage('Deliberation ended successfully!');
+      } else {
+        // Fallback to a full fetch only if no data was returned
+        const refreshResponse = await apiService.getDeliberation(id);
+        setDeliberation(refreshResponse.data);
+        setSuccessMessage('Deliberation ended successfully!');
+      }
+      
+      // Clear success message after 3 seconds
+      setTimeout(() => setSuccessMessage(''), 3000);
+    } catch (err) {
+      console.error(`Failed to end deliberation:`, err);
+      setError(`Failed to end deliberation. Please try again.`);
     } finally {
       setActionLoading('');
     }
@@ -992,7 +1053,7 @@ const DeliberationDashboard: React.FC = () => {
                 variant="contained"
                 color="success"
                 startIcon={actionLoading === 'launch' ? <CircularProgress size={20} color="inherit" /> : <StartIcon />}
-                onClick={() => handleStatusChange('launch')}
+                onClick={(event) => handleStatusChange('launch', event)}
                 disabled={!!actionLoading}
               >
                 Launch
@@ -1004,7 +1065,7 @@ const DeliberationDashboard: React.FC = () => {
                 variant="contained"
                 color="warning"
                 startIcon={actionLoading === 'pause' ? <CircularProgress size={20} color="inherit" /> : <PauseIcon />}
-                onClick={() => handleStatusChange('pause')}
+                onClick={(event) => handleStatusChange('pause', event)}
                 disabled={!!actionLoading}
               >
                 Pause
@@ -1016,7 +1077,7 @@ const DeliberationDashboard: React.FC = () => {
                 variant="contained"
                 color="success"
                 startIcon={actionLoading === 'resume' ? <CircularProgress size={20} color="inherit" /> : <StartIcon />}
-                onClick={() => handleStatusChange('resume')}
+                onClick={(event) => handleStatusChange('resume', event)}
                 disabled={!!actionLoading}
               >
                 Resume
@@ -1028,10 +1089,10 @@ const DeliberationDashboard: React.FC = () => {
                 variant="contained"
                 color="error"
                 startIcon={actionLoading === 'complete' ? <CircularProgress size={20} color="inherit" /> : <StopIcon />}
-                onClick={() => handleStatusChange('complete')}
+                onClick={(event) => handleStatusChange('complete', event)}
                 disabled={!!actionLoading}
               >
-                End
+                End Study
               </Button>
             )}
             
@@ -1578,7 +1639,7 @@ const DeliberationDashboard: React.FC = () => {
                       variant="contained" 
                       color="success"
                       size="small"
-                      onClick={() => handleStatusChange('launch')}
+                      onClick={(event) => handleStatusChange('launch', event)}
                       disabled={!!actionLoading}
                       sx={{ borderRadius: 1.5 }}
                     >
@@ -1591,7 +1652,7 @@ const DeliberationDashboard: React.FC = () => {
                       variant="contained" 
                       color="warning"
                       size="small"
-                      onClick={() => handleStatusChange('pause')}
+                      onClick={(event) => handleStatusChange('pause', event)}
                       disabled={!!actionLoading}
                       sx={{ borderRadius: 1.5 }}
                     >
@@ -1604,11 +1665,24 @@ const DeliberationDashboard: React.FC = () => {
                       variant="contained" 
                       color="success"
                       size="small"
-                      onClick={() => handleStatusChange('resume')}
+                      onClick={(event) => handleStatusChange('resume', event)}
                       disabled={!!actionLoading}
                       sx={{ borderRadius: 1.5 }}
                     >
                       Resume
+                    </Button>
+                  )}
+                  
+                  {(deliberation?.status === 'active' || deliberation?.status === 'paused') && (
+                    <Button 
+                      variant="contained" 
+                      color="error"
+                      size="small"
+                      onClick={(event) => handleStatusChange('complete', event)}
+                      disabled={!!actionLoading}
+                      sx={{ borderRadius: 1.5, ml: 1 }}
+                    >
+                      End Study
                     </Button>
                   )}
                 </ListItem>
@@ -1632,6 +1706,36 @@ const DeliberationDashboard: React.FC = () => {
                     Edit Design
                   </Button>
                 </ListItem>
+                
+                {(deliberation?.status === 'active' || deliberation?.status === 'paused') && (
+                  <>
+                    <Divider component="li" textAlign="left">
+                      <Typography variant="caption" color="error" sx={{ fontWeight: 500, px: 1 }}>
+                        Destructive Actions
+                      </Typography>
+                    </Divider>
+                    
+                    <ListItem sx={{ py: 2 }}>
+                      <ListItemIcon>
+                        <StopIcon color="error" />
+                      </ListItemIcon>
+                      <ListItemText 
+                        primary={<Typography variant="subtitle1" sx={{ fontWeight: 600 }}>End Deliberation</Typography>}
+                        secondary="This will permanently close the deliberation and prevent any further responses"
+                      />
+                      <Button 
+                        variant="contained" 
+                        color="error"
+                        size="small"
+                        onClick={(event) => handleStatusChange('complete', event)}
+                        disabled={!!actionLoading}
+                        sx={{ borderRadius: 1.5 }}
+                      >
+                        End Study
+                      </Button>
+                    </ListItem>
+                  </>
+                )}
               </List>
             </Box>
           </Paper>
@@ -2009,6 +2113,58 @@ const DeliberationDashboard: React.FC = () => {
             sx={{ borderRadius: 1.5 }}
           >
             Invite
+          </Button>
+        </DialogActions>
+      </Dialog>
+      
+      {/* End confirmation dialog */}
+      <Dialog
+        open={openEndConfirmDialog}
+        onClose={() => setOpenEndConfirmDialog(false)}
+        PaperProps={{
+          sx: {
+            borderRadius: 2,
+            boxShadow: '0 8px 32px rgba(0, 0, 0, 0.12)'
+          }
+        }}
+      >
+        <DialogTitle sx={{ fontWeight: 600, pb: 1 }}>End Deliberation Study</DialogTitle>
+        <DialogContent sx={{ width: '450px', maxWidth: '100%' }}>
+          <Typography variant="body1" sx={{ mb: 2 }}>
+            <strong>Are you sure you want to end the study "{deliberation?.title}"?</strong>
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            This will:
+            <ul>
+              <li>Close the deliberation to all participants</li>
+              <li>Prevent any new responses from being submitted</li>
+              <li>Mark the deliberation as completed</li>
+              <li>Make all current data final</li>
+            </ul>
+          </Typography>
+          <Box sx={{ mt: 2, p: 2, bgcolor: '#fff9c4', borderRadius: 1 }}>
+            <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 500 }}>
+              This action cannot be undone. Currently collected data will remain available.
+            </Typography>
+          </Box>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 3 }}>
+          <Button 
+            onClick={() => setOpenEndConfirmDialog(false)}
+            variant="text"
+            sx={{ borderRadius: 1.5 }}
+          >
+            Cancel
+          </Button>
+          <Button 
+            onClick={handleEndConfirmation} 
+            variant="contained"
+            color="error"
+            disabled={!!actionLoading}
+            startIcon={actionLoading ? <CircularProgress size={20} /> : null}
+            sx={{ borderRadius: 1.5 }}
+          >
+            End Study
           </Button>
         </DialogActions>
       </Dialog>

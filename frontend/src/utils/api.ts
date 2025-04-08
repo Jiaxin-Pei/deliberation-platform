@@ -50,12 +50,53 @@ api.interceptors.request.use(
 // Add a response interceptor to handle errors
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
+  async (error) => {
     // Handle unauthorized errors
     if (error.response && error.response.status === 401) {
-      // Redirect to login or refresh token
-      localStorage.removeItem('token');
-      window.location.href = '/login';
+      // Don't immediately redirect on 401 - check if we're on an admin page
+      const currentPath = window.location.pathname;
+      const isAdminPage = currentPath.startsWith('/dashboard') || 
+                          currentPath.startsWith('/admin') || 
+                          currentPath.startsWith('/deliberation/');
+      
+      // Only consider special handling for admin pages
+      if (isAdminPage) {
+        const tokenTimestamp = localStorage.getItem('token_timestamp');
+        const currentTime = new Date().getTime();
+        const token = localStorage.getItem('token');
+        
+        // If token exists and timestamp exists and is less than 1 hour old, try to refresh the session
+        if (token && tokenTimestamp && (currentTime - parseInt(tokenTimestamp)) < 60 * 60 * 1000) {
+          // Token is still within our extended session window
+          // Update the timestamp to refresh the session
+          localStorage.setItem('token_timestamp', currentTime.toString());
+          
+          // We could optionally try to silently validate the token here
+          try {
+            // Only attempt this for specific admin-required endpoints
+            if (!error.config.url?.includes('/api/auth/validate')) {
+              // Try to silently validate the token without causing a loop
+              await apiService.validateToken();
+              
+              // If successful, retry the original request
+              return api(error.config);
+            }
+          } catch (validationError) {
+            // If validation fails, continue with normal error handling
+            console.log('Token validation failed, proceeding with normal error flow');
+          }
+          
+          // If we didn't retry or retry failed, just return the original error
+          return Promise.reject(error);
+        }
+        
+        // Token is too old or timestamp doesn't exist - clear all auth data
+        localStorage.removeItem('token');
+        localStorage.removeItem('token_timestamp');
+        
+        // Only redirect to login for admin pages
+        window.location.href = '/login';
+      }
     }
     return Promise.reject(error);
   }
@@ -86,6 +127,7 @@ export const apiService = {
   // Deliberation actions
   startDeliberation: (id: string) => api.post(`/api/deliberations/${id}/start`),
   endDeliberation: (id: string) => api.post(`/api/deliberations/${id}/end`),
+  completeDeliberation: (id: string) => api.post(`/api/deliberations/${id}/complete`),
   pauseDeliberation: (id: string) => api.post(`/api/deliberations/${id}/pause`),
   resumeDeliberation: (id: string) => api.post(`/api/deliberations/${id}/resume`),
   

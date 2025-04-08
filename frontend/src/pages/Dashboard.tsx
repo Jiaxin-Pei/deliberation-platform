@@ -197,34 +197,58 @@ const Dashboard: React.FC = () => {
     }
   };
 
-  const handleStatusChange = async (deliberationId: string, action: string) => {
+  const handleStatusChange = async (deliberationId: string, action: string, event?: React.MouseEvent) => {
+    // Prevent default form submission behavior if event is provided
+    if (event) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    
     try {
       setStatusLoading(deliberationId);
       
+      let updatedDeliberation;
+      
       // Use the appropriate apiService method based on the action
       if (action === 'start' || action === 'launch') {
-        await apiService.startDeliberation(deliberationId);
+        const response = await apiService.startDeliberation(deliberationId);
+        updatedDeliberation = response.data;
       } else if (action === 'pause') {
-        await apiService.pauseDeliberation(deliberationId);
+        const response = await apiService.pauseDeliberation(deliberationId);
+        updatedDeliberation = response.data;
       } else if (action === 'resume') {
-        await apiService.resumeDeliberation(deliberationId);
-      } else if (action === 'end') {
-        await apiService.endDeliberation(deliberationId);
+        const response = await apiService.resumeDeliberation(deliberationId);
+        updatedDeliberation = response.data;
+      } else if (action === 'end' || action === 'complete') {
+        const response = await apiService.completeDeliberation(deliberationId);
+        updatedDeliberation = response.data;
       } else {
         // For any other actions, use apiService method when possible
         try {
-          await axios.post(
+          const response = await axios.post(
             `${process.env.REACT_APP_API_BASE_URL || 'http://localhost:8000'}/api/deliberations/${deliberationId}/${action}`,
             {},
             { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } }
           );
+          updatedDeliberation = response.data;
         } catch (error) {
           console.error(`Error with action ${action}:`, error);
           throw error;
         }
       }
       
-      await fetchDeliberations();
+      // If we got an updated deliberation object back from the API
+      // update just that specific object in our state without a full reload
+      if (updatedDeliberation) {
+        setDeliberations(prevDeliberations => 
+          prevDeliberations.map(d => 
+            d.id === deliberationId ? {...d, ...updatedDeliberation} : d
+          )
+        );
+      } else {
+        // Fallback to full refresh only if needed
+        await fetchDeliberations();
+      }
     } catch (err) {
       console.error(`Failed to ${action} deliberation:`, err);
       setError(`Failed to ${action} deliberation. Please try again.`);
@@ -516,7 +540,7 @@ const Dashboard: React.FC = () => {
                         onClick={(e) => {
                           e.stopPropagation();
                           if (getStatusAction(deliberation.status) && deliberation.status !== 'completed') {
-                            handleStatusChange(deliberation.id, getStatusAction(deliberation.status)!.action);
+                            handleStatusChange(deliberation.id, getStatusAction(deliberation.status)!.action, e);
                           }
                         }}
                         disabled={statusLoading === deliberation.id || deliberation.status === 'completed'}
@@ -651,7 +675,7 @@ const Dashboard: React.FC = () => {
                         onClick={(e) => {
                           e.stopPropagation();
                           if (getStatusAction(deliberation.status) && deliberation.status !== 'completed') {
-                            handleStatusChange(deliberation.id, getStatusAction(deliberation.status)!.action);
+                            handleStatusChange(deliberation.id, getStatusAction(deliberation.status)!.action, e);
                           }
                         }}
                         disabled={statusLoading === deliberation.id || deliberation.status === 'completed'}

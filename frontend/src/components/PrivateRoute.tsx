@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 
@@ -9,7 +9,22 @@ interface PrivateRouteProps {
 const PrivateRoute: React.FC<PrivateRouteProps> = ({ children }) => {
   const { isAuthenticated } = useAuth();
 
+  // Check if there's a token but we're not authenticated
   if (!isAuthenticated) {
+    // Check if there's a token and a valid timestamp before redirecting
+    const token = localStorage.getItem('token');
+    const tokenTimestamp = localStorage.getItem('token_timestamp');
+    
+    if (token && tokenTimestamp) {
+      // If token exists and was created less than 1 hour ago, allow access
+      const currentTime = new Date().getTime();
+      if ((currentTime - parseInt(tokenTimestamp)) < 60 * 60 * 1000) {
+        // Token is less than 1 hour old, render children
+        return <>{children}</>;
+      }
+    }
+    
+    // Otherwise redirect to login
     return <Navigate to="/login" replace />;
   }
 
