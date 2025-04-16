@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef, useEffect } from 'react';
 import { 
   TextField, 
   Box, 
@@ -45,6 +45,9 @@ const TextModule: React.FC<TextModuleProps> = ({
 }) => {
   const theme = useTheme();
   const textLength = value?.length || 0;
+  const textFieldRef = useRef<HTMLDivElement>(null);
+  const textAreaRef = useRef<HTMLTextAreaElement>(null);
+  const lastFocusedRef = useRef<boolean>(false);
   
   // Calculate progress if min/max length is set
   const hasLengthConstraints = module.minLength || module.maxLength;
@@ -68,7 +71,41 @@ const TextModule: React.FC<TextModuleProps> = ({
 
   const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     onChange?.(e.target.value);
+    // Mark that this field was recently focused
+    lastFocusedRef.current = true;
   };
+
+  // Effect to scroll back to the text field after blur, primarily for mobile
+  useEffect(() => {
+    // Function to handle blur event
+    const handleBlur = () => {
+      // If this text field was the last one focused, scroll back to it
+      if (lastFocusedRef.current && textFieldRef.current && !isEditing) {
+        // Small delay to allow virtual keyboard to close on mobile
+        setTimeout(() => {
+          // Only do this on mobile devices
+          if (window.innerWidth <= 768 && textFieldRef.current) {
+            // Scroll back to the text field with a small offset for better visibility
+            const yOffset = -100; 
+            const y = textFieldRef.current.getBoundingClientRect().top + window.pageYOffset + yOffset;
+            window.scrollTo({ top: y, behavior: 'smooth' });
+          }
+          lastFocusedRef.current = false;
+        }, 100);
+      }
+    };
+
+    // Add blur listener to the text field
+    const textArea = textAreaRef.current;
+    if (textArea) {
+      textArea.addEventListener('blur', handleBlur);
+      
+      // Clean up
+      return () => {
+        textArea.removeEventListener('blur', handleBlur);
+      };
+    }
+  }, [isEditing]);
 
   return (
     <BaseModule 
@@ -82,30 +119,33 @@ const TextModule: React.FC<TextModuleProps> = ({
       moduleValues={moduleValues}
       existingModules={existingModules}
     >
-      <TextField
-        fullWidth
-        multiline
-        minRows={3}
-        maxRows={10}
-        value={value || ''}
-        onChange={handleChange}
-        placeholder={processedPlaceholder}
-        disabled={isEditing}
-        InputProps={{
-          sx: {
-            bgcolor: 'background.paper',
+      <Box ref={textFieldRef}>
+        <TextField
+          fullWidth
+          multiline
+          minRows={3}
+          maxRows={10}
+          value={value || ''}
+          onChange={handleChange}
+          placeholder={processedPlaceholder}
+          disabled={isEditing}
+          InputProps={{
+            sx: {
+              bgcolor: 'background.paper',
+            },
+            inputRef: textAreaRef
+          }}
+          helperText={
+            module.minLength || module.maxLength ? (
+              <Typography variant="caption" component="span">
+                {textLength} characters
+                {module.minLength ? ` (min: ${module.minLength})` : ''}
+                {module.maxLength ? ` (max: ${module.maxLength})` : ''}
+              </Typography>
+            ) : null
           }
-        }}
-        helperText={
-          module.minLength || module.maxLength ? (
-            <Typography variant="caption" component="span">
-              {textLength} characters
-              {module.minLength ? ` (min: ${module.minLength})` : ''}
-              {module.maxLength ? ` (max: ${module.maxLength})` : ''}
-            </Typography>
-          ) : null
-        }
-      />
+        />
+      </Box>
       
       {/* Character count and progress */}
       {hasLengthConstraints && !isEditing && (

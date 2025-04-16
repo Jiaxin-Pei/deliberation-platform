@@ -299,12 +299,17 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
   const handleVote = (commentId: string, voteType: 'approve' | 'disapprove' | 'pass') => {
     if (isEditing) return;
     
+    // Find the comment to get its text
+    const commentToVote = comments.find(comment => comment.id === commentId);
+    if (!commentToVote) return;
+    
     // Update local user votes
     const newUserVotes = {
       ...userVotes,
       [commentId]: {
         commentId,
-        type: voteType
+        type: voteType,
+        commentText: commentToVote.text // Save the comment text with the vote
       }
     };
     

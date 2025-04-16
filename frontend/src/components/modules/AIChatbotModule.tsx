@@ -69,6 +69,7 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
   const isPreviewMode = !isEditing && moduleValues && Object.keys(moduleValues).length > 0;
   const [initializedChat, setInitializedChat] = useState(false);
   const chatRef = useRef<HTMLDivElement>(null);
+  const messagesEndRef = useRef<HTMLDivElement>(null); // Reference for the end of messages
 
   // Function to process system prompt and replace {module_id} placeholders
   const processSystemPrompt = (systemPrompt: string): string => {
@@ -214,6 +215,13 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
       setInitializedChat(true);
     }
   }, [isEditing]);
+
+  // Add scroll to bottom effect when messages change
+  useEffect(() => {
+    if (messagesEndRef.current) {
+      messagesEndRef.current.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [messages]); // Scroll when messages change
 
   const handleSend = async () => {
     if (!input.trim()) return;
@@ -458,6 +466,8 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
                   </Box>
                 </ListItem>
               )}
+              {/* Invisible element to scroll to */}
+              <div ref={messagesEndRef} />
             </List>
           </Paper>
           
@@ -617,6 +627,8 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
                 </Box>
               </ListItem>
             )}
+            {/* Invisible element to scroll to */}
+            <div ref={messagesEndRef} />
           </List>
         </Paper>
         

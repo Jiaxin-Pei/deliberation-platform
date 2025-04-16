@@ -62,7 +62,33 @@ interface FaceOfCrowdModuleProps {
   showDebug?: boolean;
 }
 
-const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#9370DB', '#FF6B6B'];
+// Accessible color palette with consistent light-to-dark gradients
+// Using blue spectrum as the primary palette with high contrast
+const COLORS = [
+  '#e3f2fd', '#bbdefb', '#90caf9', '#64b5f6', '#42a5f5', '#2196f3', '#1e88e5', '#1976d2', '#1565c0', '#0d47a1'
+];
+
+// Secondary palettes for multi-series data
+const COLOR_PALETTES = {
+  blue: ['#e3f2fd', '#bbdefb', '#90caf9', '#64b5f6', '#42a5f5', '#2196f3', '#1e88e5', '#1976d2', '#1565c0', '#0d47a1'],
+  teal: ['#e0f2f1', '#b2dfdb', '#80cbc4', '#4db6ac', '#26a69a', '#009688', '#00897b', '#00796b', '#00695c', '#004d40'],
+  purple: ['#f3e5f5', '#e1bee7', '#ce93d8', '#ba68c8', '#ab47bc', '#9c27b0', '#8e24aa', '#7b1fa2', '#6a1b9a', '#4a148c'],
+  amber: ['#fff8e1', '#ffecb3', '#ffe082', '#ffd54f', '#ffca28', '#ffc107', '#ffb300', '#ffa000', '#ff8f00', '#ff6f00'],
+};
+
+// Generate a color based on position in the scale (0-1)
+const getColorForPosition = (position: number, totalSteps: number, colorScheme: string[] = COLORS): string => {
+  // Ensure position is within bounds
+  const normalizedPosition = Math.max(0, Math.min(1, position / totalSteps));
+  
+  // Get color index based on position
+  const index = Math.min(
+    Math.floor(normalizedPosition * colorScheme.length),
+    colorScheme.length - 1
+  );
+  
+  return colorScheme[index];
+};
 
 const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
   module,
@@ -94,7 +120,10 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
   
   // Custom tooltip formatter functions
   const formatTooltipValue = (value: number, name: string): [string, string] => {
-    return [`${value} responses`, 'Count'];
+    // Calculate total for percentage
+    const total = distributionData.reduce((sum, item) => sum + item.count, 0);
+    const percentage = total > 0 ? Math.round((value / total) * 100) : 0;
+    return [`${value} responses (${percentage}%)`, 'Count'];
   };
   
   const formatTooltipLabel = (value: string | number): string => {
@@ -118,6 +147,13 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
     }
     
     return label;
+  };
+  
+  // Additional function to format Y-axis values as percentages
+  const formatYAxisTick = (value: number) => {
+    const total = distributionData.reduce((sum, item) => sum + item.count, 0);
+    if (total === 0) return '0%';
+    return `${Math.round((value / total) * 100)}%`;
   };
   
   // Handle chart type change
@@ -202,7 +238,7 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
           value: stepNum,
           name: step,
           count,
-          color: getStepColor(stepNum, likertModule.steps, theme),
+          color: getColorForPosition(stepNum - 1, likertModule.steps),
           label: getStepLabel(stepNum, likertModule.steps, likertModule.minLabel, likertModule.maxLabel)
         };
       });
@@ -228,7 +264,7 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
           value: stepNum,
           name: step,
           count,
-          color: getStepColor(stepNum, likertModule.steps, theme),
+          color: getColorForPosition(stepNum - 1, likertModule.steps),
           label: getStepLabel(stepNum, likertModule.steps, likertModule.minLabel, likertModule.maxLabel)
         };
       });
@@ -254,7 +290,7 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
         value: parseInt(step),
         name: step,
         count,
-        color: getStepColor(parseInt(step), likertModule.steps, theme),
+        color: getColorForPosition(parseInt(step) - 1, likertModule.steps),
         label: getStepLabel(parseInt(step), likertModule.steps, likertModule.minLabel, likertModule.maxLabel)
       }));
 
@@ -269,7 +305,7 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
       value: parseInt(step),
       name: step,
       count: 0,
-      color: getStepColor(parseInt(step), likertModule.steps, theme),
+      color: getColorForPosition(parseInt(step) - 1, likertModule.steps),
       label: getStepLabel(parseInt(step), likertModule.steps, likertModule.minLabel, likertModule.maxLabel)
     }));
     
@@ -377,14 +413,14 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
   // Render the distribution visualization
   const renderDistributionVisualization = () => {
     if (!likertModule) return (
-      <Paper variant="outlined" sx={{ p: 3, mb: 3, textAlign: 'center' }}>
+      <Box sx={{ textAlign: 'center', mb: 3 }}>
         <Typography variant="subtitle1" color="text.secondary">
           Source module not found
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
           Please select a valid Likert module as the source for this visualization.
         </Typography>
-      </Paper>
+      </Box>
     );
     
     if (loading) return <CircularProgress />;
@@ -425,31 +461,33 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
         : "As more people respond, the distribution of opinions will be shown here.";
       
       return (
-        <Paper variant="outlined" sx={{ p: 3, mb: 3, textAlign: 'center' }}>
-          <Typography variant="subtitle1" color="text.secondary">
-            {messageTitle}
-          </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-            {messageContent}
-          </Typography>
-          {moduleValues._responses && (
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 2 }}>
-              {apiResponseValues.length > 0 ? 
-                `Currently ${apiResponseValues.length} response(s) collected` : 
-                "No responses collected yet"
-              }
+        <>
+          <Box sx={{ textAlign: 'center', mb: 3 }}>
+            <Typography variant="subtitle1" color="text.secondary">
+              {messageTitle}
             </Typography>
-          )}
-          
-          {/* In preview mode with 'hide' settings, show a note about configuration */}
-          {isEditing && fallbackBehavior === 'hide' && (
-            <Box sx={{ mt: 2, p: 1, bgcolor: alpha(theme.palette.info.main, 0.1), borderRadius: 1 }}>
-              <Typography variant="caption" color="info.main">
-                <strong>Preview Note:</strong> In the live view, data will be hidden until {responseThreshold} responses are collected.
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+              {messageContent}
+            </Typography>
+            {moduleValues._responses && (
+              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 2 }}>
+                {apiResponseValues.length > 0 ? 
+                  `Currently ${apiResponseValues.length} response(s) collected` : 
+                  "No responses collected yet"
+                }
               </Typography>
-            </Box>
-          )}
-        </Paper>
+            )}
+            
+            {/* In preview mode with 'hide' settings, show a note about configuration */}
+            {isEditing && fallbackBehavior === 'hide' && (
+              <Box sx={{ mt: 2, p: 1, bgcolor: alpha(theme.palette.info.main, 0.1), borderRadius: 1 }}>
+                <Typography variant="caption" color="info.main">
+                  <strong>Preview Note:</strong> In the live view, data will be hidden until {responseThreshold} responses are collected.
+                </Typography>
+              </Box>
+            )}
+          </Box>
+        </>
       );
     }
     
@@ -460,17 +498,17 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
     // Header information about the source module
     const sourceInfo = (
       <Box sx={{ mb: 2 }}>
-        <Typography variant="subtitle1" gutterBottom>
+        <Typography variant="h6" gutterBottom>
           Opinion Distribution: {processModuleReferences(likertModule.title, moduleValues)}
         </Typography>
         <Grid container spacing={2}>
           <Grid item xs={6}>
-            <Typography variant="body2" color="text.secondary" fontWeight="medium">
+            <Typography variant="body1" color="text.secondary" fontWeight="medium" fontSize={15}>
               Minimum ({minLabel}): 1
             </Typography>
           </Grid>
           <Grid item xs={6} sx={{ textAlign: 'right' }}>
-            <Typography variant="body2" color="text.secondary" fontWeight="medium">
+            <Typography variant="body1" color="text.secondary" fontWeight="medium" fontSize={15}>
               Maximum ({maxLabel}): {likertModule.steps}
             </Typography>
           </Grid>
@@ -540,33 +578,59 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
     // Render bar chart
     if (chartType === 'bar') {
       return (
-        <Paper
-          variant="outlined"
-          sx={{ p: 2, mb: 3 }}
-        >
+        <>
           {sourceInfo}
           {chartToggle}
           
-          <Box sx={{ width: '100%', height: 300 }}>
+          <Box 
+            sx={{ 
+              width: '100%', 
+              height: 300,
+              '.recharts-text': {
+                fontSize: '14px',
+                fontWeight: 500,
+              }
+            }}
+          >
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={distributionData}
-                margin={{ top: 20, right: 30, left: 20, bottom: 30 }}
+                margin={{ top: 20, right: 10, left: 0, bottom: 50 }}
+                barCategoryGap={15}
+                barGap={5}
               >
                 <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="value" type="number" domain={[1, likertModule.steps]}>
-                  <Label value="Opinion Scale" offset={-10} position="insideBottom" />
+                <XAxis 
+                  dataKey="value" 
+                  type="number" 
+                  domain={[1, likertModule.steps]}
+                  padding={{ left: 20, right: 20 }}
+                  tickMargin={15}
+                  tick={{ fontSize: 16 }}
+                >
                 </XAxis>
-                <YAxis>
-                  <Label value="Number of Responses" angle={-90} position="insideLeft" />
-                </YAxis>
+                <YAxis 
+                  padding={{ top: 20 }}
+                  tickMargin={5}
+                  tick={{ fontSize: 16 }}
+                  tickFormatter={formatYAxisTick}
+                  width={30}
+                  dx={8}
+                />
                 <Bar 
                   dataKey="count"
                   fill={theme.palette.primary.main}
                   name="Responses"
+                  radius={[3, 3, 0, 0]}
+                  barSize={likertModule.steps > 5 ? 20 : 30}
                 >
                   {distributionData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                    <Cell 
+                      key={`cell-${index}`} 
+                      fill={entry.color || getColorForPosition(entry.value - 1, likertModule.steps)}
+                      stroke={alpha(theme.palette.primary.dark, 0.3)}
+                      strokeWidth={1}
+                    />
                   ))}
                 </Bar>
                 {currentUserValue !== null && (
@@ -581,8 +645,31 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
                 <RechartsTooltip 
                   formatter={formatTooltipValue} 
                   labelFormatter={formatTooltipLabel}
+                  cursor={false}
                 />
-                {module.showLegend !== false && <Legend verticalAlign="top" height={36} />}
+                {/* Add labels for min and max values on left and right sides */}
+                <text 
+                  x={5} 
+                  y={275} 
+                  textAnchor="start" 
+                  dominantBaseline="middle" 
+                  fill={theme.palette.text.secondary}
+                  fontSize={14}
+                  fontWeight="500"
+                >
+                  {likertModule.minLabel}
+                </text>
+                <text 
+                  x="98%" 
+                  y={275} 
+                  textAnchor="end" 
+                  dominantBaseline="middle" 
+                  fill={theme.palette.text.secondary}
+                  fontSize={14}
+                  fontWeight="500"
+                >
+                  {likertModule.maxLabel}
+                </text>
               </BarChart>
             </ResponsiveContainer>
           </Box>
@@ -590,39 +677,65 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
           {/* Display current user's opinion */}
           {currentUserValue !== null && (
             <Box sx={{ mt: 2, p: 1.5, bgcolor: alpha(theme.palette.secondary.light, 0.1), borderRadius: 1, border: `1px solid ${alpha(theme.palette.secondary.main, 0.3)}` }}>
-              <Typography variant="body2" color="secondary.main" fontWeight="medium">
+              <Typography variant="body1" color="secondary.main" fontWeight="medium" fontSize={16}>
                 Your opinion: {currentUserValue} {currentUserValue === 1 ? `(${likertModule.minLabel})` : 
                               currentUserValue === likertModule.steps ? `(${likertModule.maxLabel})` : ''}
               </Typography>
             </Box>
           )}
-        </Paper>
+        </>
       );
     }
     
     // Render line chart
     if (chartType === 'line') {
       return (
-        <Paper
-          variant="outlined"
-          sx={{ p: 2, mb: 3 }}
-        >
+        <>
           {sourceInfo}
           {chartToggle}
           
-          <Box sx={{ width: '100%', height: 300 }}>
+          <Box 
+            sx={{ 
+              width: '100%', 
+              height: 300,
+              '.recharts-text': {
+                fontSize: '14px',
+                fontWeight: 500,
+              }
+            }}
+          >
             <ResponsiveContainer width="100%" height="100%">
               <LineChart
                 data={distributionData}
-                margin={{ top: 20, right: 30, left: 20, bottom: 30 }}
+                margin={{ top: 20, right: 10, left: 0, bottom: 50 }}
               >
                 <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="value" type="number" domain={[1, likertModule.steps]}>
-                  <Label value="Opinion Scale" offset={-10} position="insideBottom" />
+                <XAxis 
+                  dataKey="value" 
+                  type="number" 
+                  domain={[1, likertModule.steps]}
+                  padding={{ left: 20, right: 20 }}
+                  tickMargin={15}
+                  tick={{ fontSize: 16 }}
+                >
+                  <Label 
+                    value="Opinion Scale" 
+                    position="bottom" 
+                    offset={10} 
+                    style={{
+                      textAnchor: 'middle',
+                      fontSize: 16,
+                      fontWeight: 500,
+                      fill: theme.palette.text.secondary
+                    }}
+                  />
                 </XAxis>
-                <YAxis>
-                  <Label value="Number of Responses" angle={-90} position="insideLeft" />
-                </YAxis>
+                <YAxis 
+                  padding={{ top: 20 }}
+                  tickMargin={5}
+                  tick={{ fontSize: 16 }}
+                  tickFormatter={formatYAxisTick}
+                />
                 <Line 
                   type="monotone"
                   dataKey="count"
@@ -631,7 +744,16 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
                   name="Responses"
                   dot={{ fill: theme.palette.primary.main, strokeWidth: 1, r: 4 }}
                   activeDot={{ r: 6, fill: theme.palette.primary.dark }}
-                />
+                  isAnimationActive={true}
+                  animationDuration={800}
+                >
+                  {distributionData.map((entry, index) => (
+                    <Cell 
+                      key={`point-${index}`} 
+                      fill={entry.color || getColorForPosition(entry.value - 1, likertModule.steps)}
+                    />
+                  ))}
+                </Line>
                 {currentUserValue !== null && (
                   <ReferenceLine
                     x={currentUserValue}
@@ -644,8 +766,31 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
                 <RechartsTooltip 
                   formatter={formatTooltipValue} 
                   labelFormatter={formatTooltipLabel}
+                  cursor={false}
                 />
-                {module.showLegend !== false && <Legend verticalAlign="top" height={36} />}
+                {/* Add labels for min and max values on left and right sides */}
+                <text 
+                  x={5} 
+                  y={150} 
+                  textAnchor="start" 
+                  dominantBaseline="middle" 
+                  fill={theme.palette.text.secondary}
+                  fontSize={14}
+                  fontWeight="500"
+                >
+                  {likertModule.minLabel}
+                </text>
+                <text 
+                  x="98%" 
+                  y={150} 
+                  textAnchor="end" 
+                  dominantBaseline="middle" 
+                  fill={theme.palette.text.secondary}
+                  fontSize={14}
+                  fontWeight="500"
+                >
+                  {likertModule.maxLabel}
+                </text>
               </LineChart>
             </ResponsiveContainer>
           </Box>
@@ -653,29 +798,37 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
           {/* Display current user's opinion */}
           {currentUserValue !== null && (
             <Box sx={{ mt: 2, p: 1.5, bgcolor: alpha(theme.palette.secondary.light, 0.1), borderRadius: 1, border: `1px solid ${alpha(theme.palette.secondary.main, 0.3)}` }}>
-              <Typography variant="body2" color="secondary.main" fontWeight="medium">
+              <Typography variant="body1" color="secondary.main" fontWeight="medium" fontSize={16}>
                 Your opinion: {currentUserValue} {currentUserValue === 1 ? `(${likertModule.minLabel})` : 
                               currentUserValue === likertModule.steps ? `(${likertModule.maxLabel})` : ''}
               </Typography>
             </Box>
           )}
-        </Paper>
+        </>
       );
     }
     
     // Render pie chart
     if (chartType === 'pie') {
       return (
-        <Paper
-          variant="outlined"
-          sx={{ p: 2, mb: 3 }}
-        >
+        <>
           {sourceInfo}
           {chartToggle}
           
-          <Box sx={{ width: '100%', height: 300 }}>
+          <Box 
+            sx={{ 
+              width: '100%', 
+              height: 300,
+              '.recharts-text': {
+                fontSize: '14px',
+                fontWeight: 500,
+              }
+            }}
+          >
             <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
+              <PieChart
+                margin={{ top: 20, right: 10, left: 0, bottom: 50 }}
+              >
                 <Pie
                   data={distributionData}
                   cx="50%"
@@ -683,28 +836,56 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
                   labelLine={true}
                   label={({ name, value, percent }) => {
                     const val = distributionData[name - 1]?.value;
-                    return `Level ${val} (${(percent * 100).toFixed(0)}%)`;
+                    const label = val === 1 ? likertModule.minLabel : 
+                                 val === likertModule.steps ? likertModule.maxLabel : 
+                                 `${val}`;
+                    return `${label} (${(percent * 100).toFixed(0)}%)`;
                   }}
                   outerRadius={120}
                   fill="#8884d8"
                   dataKey="count"
                   nameKey="value"
+                  isAnimationActive={true}
+                  animationDuration={800}
                 >
                   {distributionData.map((entry, index) => (
                     <Cell 
                       key={`cell-${index}`} 
-                      fill={COLORS[index % COLORS.length]}
+                      fill={entry.color || getColorForPosition(entry.value - 1, likertModule.steps)}
                       // Highlight the current user's segment with a stroke
-                      stroke={currentUserValue === entry.value ? theme.palette.secondary.main : undefined}
-                      strokeWidth={currentUserValue === entry.value ? 3 : undefined}
+                      stroke={currentUserValue === entry.value ? theme.palette.secondary.main : alpha(theme.palette.primary.dark, 0.3)}
+                      strokeWidth={currentUserValue === entry.value ? 3 : 1}
                     />
                   ))}
                 </Pie>
                 <RechartsTooltip 
                   formatter={formatTooltipValue} 
                   labelFormatter={formatTooltipLabel}
+                  cursor={false}
                 />
-                {module.showLegend !== false && <Legend />}
+                {/* Add labels for min and max values on left and right sides */}
+                <text 
+                  x={5} 
+                  y={150} 
+                  textAnchor="start" 
+                  dominantBaseline="middle" 
+                  fill={theme.palette.text.secondary}
+                  fontSize={14}
+                  fontWeight="500"
+                >
+                  {likertModule.minLabel}
+                </text>
+                <text 
+                  x="98%" 
+                  y={150} 
+                  textAnchor="end" 
+                  dominantBaseline="middle" 
+                  fill={theme.palette.text.secondary}
+                  fontSize={14}
+                  fontWeight="500"
+                >
+                  {likertModule.maxLabel}
+                </text>
               </PieChart>
             </ResponsiveContainer>
           </Box>
@@ -712,39 +893,65 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
           {/* Display current user's opinion */}
           {currentUserValue !== null && (
             <Box sx={{ mt: 2, p: 1.5, bgcolor: alpha(theme.palette.secondary.light, 0.1), borderRadius: 1, border: `1px solid ${alpha(theme.palette.secondary.main, 0.3)}` }}>
-              <Typography variant="body2" color="secondary.main" fontWeight="medium">
+              <Typography variant="body1" color="secondary.main" fontWeight="medium" fontSize={16}>
                 Your opinion: {currentUserValue} {currentUserValue === 1 ? `(${likertModule.minLabel})` : 
                               currentUserValue === likertModule.steps ? `(${likertModule.maxLabel})` : ''}
               </Typography>
             </Box>
           )}
-        </Paper>
+        </>
       );
     }
     
     // Render area chart
     if (chartType === 'area') {
       return (
-        <Paper
-          variant="outlined"
-          sx={{ p: 2, mb: 3 }}
-        >
+        <>
           {sourceInfo}
           {chartToggle}
           
-          <Box sx={{ width: '100%', height: 300 }}>
+          <Box 
+            sx={{ 
+              width: '100%', 
+              height: 300,
+              '.recharts-text': {
+                fontSize: '14px',
+                fontWeight: 500,
+              }
+            }}
+          >
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart
                 data={distributionData}
-                margin={{ top: 20, right: 30, left: 20, bottom: 30 }}
+                margin={{ top: 20, right: 10, left: 0, bottom: 50 }}
               >
                 <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="value" type="number" domain={[1, likertModule.steps]}>
-                  <Label value="Opinion Scale" offset={-10} position="insideBottom" />
+                <XAxis 
+                  dataKey="value" 
+                  type="number" 
+                  domain={[1, likertModule.steps]}
+                  padding={{ left: 20, right: 20 }}
+                  tickMargin={15}
+                  tick={{ fontSize: 16 }}
+                >
+                  <Label 
+                    value="Opinion Scale" 
+                    position="bottom" 
+                    offset={10} 
+                    style={{
+                      textAnchor: 'middle',
+                      fontSize: 16,
+                      fontWeight: 500,
+                      fill: theme.palette.text.secondary
+                    }}
+                  />
                 </XAxis>
-                <YAxis>
-                  <Label value="Number of Responses" angle={-90} position="insideLeft" />
-                </YAxis>
+                <YAxis 
+                  padding={{ top: 20 }}
+                  tickMargin={5}
+                  tick={{ fontSize: 16 }}
+                  tickFormatter={formatYAxisTick}
+                />
                 <Area 
                   type="monotone"
                   dataKey="count"
@@ -752,7 +959,17 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
                   fill={alpha(theme.palette.primary.main, 0.6)}
                   strokeWidth={2}
                   name="Responses"
-                />
+                  isAnimationActive={true}
+                  animationDuration={800}
+                >
+                  {distributionData.map((entry, index) => (
+                    <Cell 
+                      key={`area-${index}`} 
+                      fill={alpha(entry.color || getColorForPosition(entry.value - 1, likertModule.steps), 0.7)}
+                      stroke={entry.color || getColorForPosition(entry.value - 1, likertModule.steps)}
+                    />
+                  ))}
+                </Area>
                 {currentUserValue !== null && (
                   <ReferenceLine
                     x={currentUserValue}
@@ -765,8 +982,31 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
                 <RechartsTooltip 
                   formatter={formatTooltipValue} 
                   labelFormatter={formatTooltipLabel}
+                  cursor={false}
                 />
-                {module.showLegend !== false && <Legend verticalAlign="top" height={36} />}
+                {/* Add labels for min and max values on left and right sides */}
+                <text 
+                  x={5} 
+                  y={150} 
+                  textAnchor="start" 
+                  dominantBaseline="middle" 
+                  fill={theme.palette.text.secondary}
+                  fontSize={14}
+                  fontWeight="500"
+                >
+                  {likertModule.minLabel}
+                </text>
+                <text 
+                  x="98%" 
+                  y={150} 
+                  textAnchor="end" 
+                  dominantBaseline="middle" 
+                  fill={theme.palette.text.secondary}
+                  fontSize={14}
+                  fontWeight="500"
+                >
+                  {likertModule.maxLabel}
+                </text>
               </AreaChart>
             </ResponsiveContainer>
           </Box>
@@ -774,13 +1014,13 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
           {/* Display current user's opinion */}
           {currentUserValue !== null && (
             <Box sx={{ mt: 2, p: 1.5, bgcolor: alpha(theme.palette.secondary.light, 0.1), borderRadius: 1, border: `1px solid ${alpha(theme.palette.secondary.main, 0.3)}` }}>
-              <Typography variant="body2" color="secondary.main" fontWeight="medium">
+              <Typography variant="body1" color="secondary.main" fontWeight="medium" fontSize={16}>
                 Your opinion: {currentUserValue} {currentUserValue === 1 ? `(${likertModule.minLabel})` : 
                               currentUserValue === likertModule.steps ? `(${likertModule.maxLabel})` : ''}
               </Typography>
             </Box>
           )}
-        </Paper>
+        </>
       );
     }
   };
@@ -840,9 +1080,8 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
 
 // Helper functions
 const getStepColor = (value: number, totalSteps: number, theme: any): string => {
-  // Map step number to a color in the palette
-  const colorIndex = Math.min(Math.floor((value - 1) / Math.max(1, Math.ceil(totalSteps / COLORS.length))), COLORS.length - 1);
-  return COLORS[colorIndex];
+  // Use the new gradient color function
+  return getColorForPosition(value - 1, totalSteps);
 };
 
 const getStepLabel = (value: number, totalSteps: number, minLabel: string, maxLabel: string): string => {

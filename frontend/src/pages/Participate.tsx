@@ -563,11 +563,19 @@ const Participate: React.FC = () => {
   };
 
   return (
-    <Container maxWidth="md" sx={{ py: 4 }}>
+    <Container 
+      maxWidth="md" 
+      sx={{ 
+        py: { xs: 1, sm: 1 }, 
+        px: { xs: 0.5, sm: 2 },
+        width: { xs: '100%' },
+        maxWidth: { xs: '100%', sm: 'md' }
+      }}
+    >
       <Paper 
         elevation={3} 
         sx={{ 
-          borderRadius: 3,
+          borderRadius: { xs: 0, sm: 3 },
           overflow: 'hidden',
           position: 'relative'
         }}
@@ -585,7 +593,27 @@ const Participate: React.FC = () => {
           }} 
         />
         
-        <Box sx={{ p: { xs: 3, md: 5 } }}>
+        {/* Mobile-friendly progress indicator */}
+        <Box sx={{ 
+          display: 'flex', 
+          justifyContent: 'flex-end', 
+          px: 3, 
+          py: 1,
+          borderBottom: `1px solid ${alpha(theme.palette.divider, 0.1)}`
+        }}>
+          <Typography 
+            variant="body2" 
+            sx={{ 
+              fontWeight: 500,
+              color: 'text.secondary',
+              fontSize: { xs: '0.75rem', sm: '0.875rem' }
+            }}
+          >
+            {`Page ${currentPage + 1} of ${totalPages} (${Math.floor(progressPercentage)}% Complete)`}
+          </Typography>
+        </Box>
+        
+        <Box sx={{ p: { xs: 2, md: 3 } }}>
           <Typography 
             variant="h4" 
             fontWeight="500"
@@ -604,31 +632,6 @@ const Participate: React.FC = () => {
             </Typography>
           )}
 
-          <Stepper 
-            activeStep={currentPage} 
-            sx={{ 
-              mb: 4,
-              '& .MuiStepLabel-root': {
-                color: theme.palette.text.secondary
-              },
-              '& .MuiStepIcon-root.Mui-active': {
-                color: theme.palette.primary.main
-              },
-              '& .MuiStepIcon-root.Mui-completed': {
-                color: theme.palette.success.main
-              }
-            }}
-            alternativeLabel
-          >
-            {Array.from({ length: deliberation.config.totalPages + 1 }).map((_, i) => (
-              <Step key={i}>
-                <StepLabel>
-                  {i === deliberation.config.totalPages ? 'Review' : `Page ${i + 1}`}
-                </StepLabel>
-              </Step>
-            ))}
-          </Stepper>
-
           {isReviewPage ? (
             // Review page
             <Box>
@@ -643,58 +646,98 @@ const Participate: React.FC = () => {
                 Review Your Responses
               </Typography>
               
-              {deliberation.config.modules.map((module, index) => (
-                <Card 
-                  key={module.id} 
-                  variant="outlined" 
-                  sx={{ 
-                    mb: 3, 
-                    borderRadius: 2,
-                    borderColor: theme.palette.divider,
-                    backgroundColor: index % 2 === 0 ? 
-                      alpha(theme.palette.primary.light, 0.05) : 
-                      'background.paper'
-                  }}
-                >
-                  <CardContent sx={{ p: 3 }}>
-                    <Typography variant="h6" fontWeight="medium">
-                      {module.title}
-                    </Typography>
-                    
-                    {module.description && (
-                      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                        {module.description}
-                      </Typography>
-                    )}
-                    
-                    <Box 
+              {(() => {
+                // Sort modules by pageIndex first, maintaining original order within pages
+                const sortedModules = [...deliberation.config.modules].sort(
+                  (a, b) => {
+                    if (a.pageIndex !== b.pageIndex) {
+                      return a.pageIndex - b.pageIndex;
+                    }
+                    // Assuming original array order reflects order within the page
+                    return 0; 
+                  }
+                );
+
+                let currentPageIndex = -1;
+
+                return sortedModules.map((module, index) => {
+                  // Check if we need to render a page header
+                  const pageHeader = module.pageIndex !== currentPageIndex ? (
+                    <Typography 
+                      variant="h6" 
                       sx={{ 
-                        mt: 2, 
-                        p: 2, 
-                        borderRadius: 2,
-                        bgcolor: 'background.paper',
-                        border: `1px solid ${theme.palette.divider}`
+                        mt: currentPageIndex !== -1 ? 4 : 0, // Add top margin for subsequent pages
+                        mb: 2,
+                        pb: 1,
+                        borderBottom: `1px dashed ${theme.palette.divider}`
                       }}
                     >
-                      {/* For plaintext modules, we'll use ModuleFactory to properly render any references */}
-                      {module.type === 'plaintext' ? (
-                        <ModuleFactory
-                          module={module}
-                          onDelete={() => {}}
-                          isEditing={false}
-                          value={moduleValues[module.id]?.value}
-                          moduleValues={allModuleValues}
-                          moduleReferences={moduleValues}
-                          existingModules={deliberation.config.modules}
-                        />
-                      ) : (
-                        // Render the response value, which can be a string or JSX element
-                        renderResponseValue(module, moduleValues[module.id]?.value, moduleValues)
-                      )}
-                    </Box>
-                  </CardContent>
-                </Card>
-              ))}
+                      Page {module.pageIndex + 1}
+                    </Typography>
+                  ) : null;
+                  
+                  // Update the current page index *after* the check
+                  currentPageIndex = module.pageIndex;
+
+                  return (
+                    <React.Fragment key={module.id}>
+                      {pageHeader}
+                      <Card 
+                        variant="outlined" 
+                        sx={{ 
+                          mb: 3, 
+                          borderRadius: 2,
+                          borderColor: theme.palette.divider,
+                          // Alternate background slightly for visual separation within a page if needed
+                          // backgroundColor: index % 2 === 0 ? 
+                          //   alpha(theme.palette.primary.light, 0.03) : 
+                          //   'background.paper' 
+                          // Let's keep it simple for now
+                          backgroundColor: 'background.paper'
+                        }}
+                      >
+                        <CardContent sx={{ p: 3 }}>
+                          <Typography variant="h6" fontWeight="medium">
+                            {module.title}
+                          </Typography>
+                          
+                          {module.description && (
+                            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                              {module.description}
+                            </Typography>
+                          )}
+                          
+                          <Box 
+                            sx={{ 
+                              mt: 2, 
+                              p: 2, 
+                              borderRadius: 2,
+                              bgcolor: alpha(theme.palette.grey[100], 0.5), // Slightly different background for response
+                              border: `1px solid ${theme.palette.divider}`
+                            }}
+                          >
+                            {/* For plaintext modules, use ModuleFactory for reference processing */}
+                            {module.type === 'plaintext' ? (
+                              <ModuleFactory
+                                module={module}
+                                onDelete={() => {}}
+                                isEditing={false}
+                                value={moduleValues[module.id]?.value}
+                                moduleValues={allModuleValues}
+                                // moduleReferences={moduleValues} // Already included in allModuleValues
+                                existingModules={deliberation.config.modules}
+                              />
+                            ) : (
+                              // Render the response value
+                              renderResponseValue(module, moduleValues[module.id]?.value, allModuleValues, theme)
+                            )}
+                          </Box>
+                        </CardContent>
+                      </Card>
+                    </React.Fragment>
+                  );
+                });
+              })()}
             </Box>
           ) : (
             // Regular module page
@@ -845,7 +888,8 @@ const Participate: React.FC = () => {
 const renderResponseValue = (
   module: Module, 
   value: any, 
-  moduleValues: Record<string, any> = {}
+  moduleValues: Record<string, any> = {},
+  theme?: any
 ): string | JSX.Element => {
   if (value === undefined || value === null) {
     return 'No response';
@@ -944,7 +988,7 @@ const renderResponseValue = (
               )}
             </Box>
             
-            <Box sx={{ display: 'flex', gap: 2 }}>
+            <Box sx={{ display: 'flex', gap: 2, mb: 2 }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                 <ThumbUpIcon color="success" fontSize="small" />
                 <Typography variant="body2">
@@ -965,6 +1009,68 @@ const renderResponseValue = (
               </Box>
             </Box>
             
+            {/* Show individual comments and votes */}
+            <Typography variant="subtitle2" sx={{ mt: 1, mb: 1 }}>
+              Your votes on individual comments:
+            </Typography>
+            
+            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              {voteEntries.map(([commentId, voteData]: [string, any]) => (
+                <Box 
+                  key={commentId}
+                  sx={{ 
+                    p: 1.5, 
+                    borderRadius: 2,
+                    border: '1px solid',
+                    borderColor: theme ? theme.palette.divider : '#e0e0e0',
+                    bgcolor: 'background.paper'
+                  }}
+                >
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 1 }}>
+                    <Typography variant="caption" color="text.secondary">
+                      Comment ID: {commentId}
+                    </Typography>
+                    <Box sx={{ 
+                      display: 'flex', 
+                      alignItems: 'center',
+                      px: 1.5,
+                      py: 0.5,
+                      borderRadius: 1,
+                      bgcolor: (() => {
+                        switch(voteData.type) {
+                          case 'approve': return theme ? alpha(theme.palette.success.main, 0.1) : '#e8f5e9';
+                          case 'disapprove': return theme ? alpha(theme.palette.error.main, 0.1) : '#ffebee';
+                          default: return theme ? alpha(theme.palette.action.disabled, 0.1) : '#f5f5f5';
+                        }
+                      })()
+                    }}>
+                      {voteData.type === 'approve' && <ThumbUpIcon color="success" fontSize="small" sx={{ mr: 0.5 }} />}
+                      {voteData.type === 'disapprove' && <ThumbDownIcon color="error" fontSize="small" sx={{ mr: 0.5 }} />}
+                      {voteData.type === 'pass' && <SkipNextIcon color="action" fontSize="small" sx={{ mr: 0.5 }} />}
+                      <Typography 
+                        variant="caption" 
+                        fontWeight="medium"
+                        color={(() => {
+                          switch(voteData.type) {
+                            case 'approve': return 'success.main';
+                            case 'disapprove': return 'error.main';
+                            default: return 'text.secondary';
+                          }
+                        })()}
+                      >
+                        {voteData.type === 'approve' ? approveLabel : 
+                         voteData.type === 'disapprove' ? disapproveLabel : passLabel}
+                      </Typography>
+                    </Box>
+                  </Box>
+                  
+                  <Typography variant="body2">
+                    {voteData.commentText || "Comment text not available"}
+                  </Typography>
+                </Box>
+              ))}
+            </Box>
+            
             {value._commentCount && (
               <Typography variant="caption" color="text.secondary" sx={{ mt: 1 }}>
                 {value._commentCount > voteCounts.approve + voteCounts.disapprove + voteCounts.pass
@@ -980,18 +1086,50 @@ const renderResponseValue = (
     
     case 'ai_chatbot':
       if (value && value.messages && Array.isArray(value.messages)) {
-        // Extract just the last user message and AI response for summary
         const userMessages = value.messages.filter((m: {role: string, content: string}) => m.role === 'user');
         const assistantMessages = value.messages.filter((m: {role: string, content: string}) => m.role === 'assistant');
         
         if (userMessages.length === 0) return 'No conversation yet';
         
-        const lastUserMsg = userMessages[userMessages.length - 1].content;
-        const lastAssistantMsg = assistantMessages.length > 0 
-          ? assistantMessages[assistantMessages.length - 1].content 
-          : 'No response';
-          
-        return `Last question: "${lastUserMsg.substring(0, 30)}${lastUserMsg.length > 30 ? '...' : ''}" - ${value.round - 1} of ${module.maxRounds} rounds completed`;
+        // Show the full conversation instead of just a summary
+        return (
+          <Box sx={{ width: '100%' }}>
+            {value.messages.filter((m: {role: string}) => m.role !== 'system').map((message: {role: string, content: string}, index: number) => (
+              <Box 
+                key={index}
+                sx={{ 
+                  display: 'flex', 
+                  flexDirection: message.role === 'user' ? 'row-reverse' : 'row',
+                  mb: 2
+                }}
+              >
+                <Box
+                  sx={{
+                    p: 1.5,
+                    maxWidth: '80%',
+                    backgroundColor: message.role === 'user' 
+                      ? (theme ? alpha(theme.palette.primary.light, 0.1) : '#f0f7ff')
+                      : (theme ? alpha(theme.palette.secondary.light, 0.1) : '#f0f4f8'),
+                    borderRadius: 2,
+                    boxShadow: 1
+                  }}
+                >
+                  <Typography variant="body2">
+                    {message.content.split('\n').map((line, i) => (
+                      <React.Fragment key={i}>
+                        {line}
+                        {i < message.content.split('\n').length - 1 && <br />}
+                      </React.Fragment>
+                    ))}
+                  </Typography>
+                </Box>
+              </Box>
+            ))}
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+              {`${value.round - 1} of ${module.maxRounds} conversation rounds completed`}
+            </Typography>
+          </Box>
+        );
       }
       return 'No conversation recorded';
     
