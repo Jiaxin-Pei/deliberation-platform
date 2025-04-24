@@ -2,11 +2,14 @@ from typing import List, Optional, Dict, Any
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from uuid import UUID
+from fastapi.responses import StreamingResponse
 from ...core.deps import get_db, get_current_user, get_session_id
 from ...crud import response as response_crud, deliberation as deliberation_crud, participant as participant_crud
 from ...schemas.response import Response, ResponseCreate, ResponseUpdate
 from ...schemas.deliberation import DeliberationStatus
 from ...models.user import User
+import csv
+import io
 
 router = APIRouter()
 
@@ -182,4 +185,83 @@ def get_public_module_responses(
         db=db,
         deliberation_id=deliberation_id,
         module_id=module_id
+    )
+
+@router.get("/deliberation/{deliberation_id}/export", response_class=StreamingResponse)
+def export_responses_csv(
+    deliberation_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Export all responses for a deliberation as CSV - requires admin/creator authentication."""
+    deliberation = deliberation_crud.get_deliberation(db=db, deliberation_id=deliberation_id)
+    if not deliberation:
+        raise HTTPException(status_code=404, detail="Deliberation not found")
+    
+    # Only allow access if user is creator
+    if not (deliberation.creator_id == current_user.id):
+        raise HTTPException(status_code=403, detail="Not enough permissions")
+    
+    # Get all responses without pagination
+    responses = response_crud.get_all_responses(db=db, deliberation_id=deliberation_id)
+    
+    # Create a CSV output buffer
+    output = io.StringIO()
+    writer = csv.writer(output)
+    
+    # Get module configuration to determine column headers
+    modules = []
+    if deliberation.config and "modules" in deliberation.config:
+        modules = [
+            module for module in deliberation.config["modules"] 
+            if module.get("type") != "plaintext"  # Exclude modules that don't collect data
+        ]
+        
+        # Sort modules by page and position
+        modules.sort(key=lambda m: (m.get("pageIndex", 0), m.get("id", "")))
+    
+    # Write header row
+    headers = ["Response ID", "Session ID", "Submission Date"]
+    for module in modules:
+        module_title = module.get("title") or module.get("id", "Unnamed Module")
+        headers.append(module_title)
+    
+    writer.writerow(headers)
+    
+    # Write data rows
+    for response in responses:
+        row = [
+            response.id,
+            response.session_id,
+            response.created_at.isoformat()
+        ]
+        
+        # Add module data
+        for module in modules:
+            module_id = module.get("id", "")
+            value = response.response_metadata.get(module_id, "") if response.response_metadata else ""
+            
+            # Handle complex values (convert to string representation)
+            if isinstance(value, dict) or isinstance(value, list):
+                try:
+                    import json
+                    value = json.dumps(value)
+                except:
+                    value = str(value)
+            
+            row.append(value)
+        
+        writer.writerow(row)
+    
+    # Prepare the response
+    output.seek(0)
+    
+    # Create a filename based on the deliberation title
+    sanitized_title = ''.join(c if c.isalnum() else '_' for c in deliberation.title)
+    filename = f"{sanitized_title}_responses.csv"
+    
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": f"attachment; filename={filename}"}
     ) 

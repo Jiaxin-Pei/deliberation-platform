@@ -20,6 +20,16 @@ def get_responses(
         .limit(limit)\
         .all()
 
+def get_all_responses(
+    db: Session,
+    deliberation_id: int
+) -> List[Response]:
+    """Get all responses for a deliberation without pagination (for export)."""
+    return db.query(Response)\
+        .filter(Response.deliberation_id == deliberation_id)\
+        .order_by(desc(Response.created_at))\
+        .all()
+
 def create_response(
     db: Session,
     response: ResponseCreate

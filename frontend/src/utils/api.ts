@@ -155,9 +155,11 @@ export const apiService = {
   getModuleAnalytics: (deliberationId: string, moduleId: string) => api.get(`/api/analytics/deliberation/${deliberationId}/module/${moduleId}`),
   
   // Export
-  exportDeliberationData: (deliberationId: string, format: string = 'csv') => api.get(`/api/export/deliberation/${deliberationId}`, { 
-    params: { format },
-    responseType: 'blob'
+  exportDeliberationData: (deliberationId: string, format: string = 'csv') => api.get(`/api/responses/deliberation/${deliberationId}/export`, { 
+    responseType: 'blob',
+    headers: {
+      'Authorization': `Bearer ${localStorage.getItem('token')}`
+    }
   }),
 };
 

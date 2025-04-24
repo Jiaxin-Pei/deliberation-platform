@@ -93,6 +93,7 @@ import {
 } from 'recharts';
 import axios from 'axios';
 import { apiService } from '../utils/api';
+import { useSnackbar } from 'notistack';
 
 interface Deliberation {
   id: string;
@@ -152,6 +153,7 @@ enum ChartType {
 const DeliberationDashboard: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { enqueueSnackbar } = useSnackbar();
   
   // State variables
   const [deliberation, setDeliberation] = useState<Deliberation | null>(null);
@@ -959,6 +961,38 @@ const DeliberationDashboard: React.FC = () => {
     }
   };
   
+  // Add this function to handle CSV export
+  const handleExportData = async () => {
+    try {
+      // Show loading
+      setActionLoading('export');
+      
+      // Use the API service to download CSV
+      const response = await apiService.exportDeliberationData(id as string);
+      
+      // Create a download URL and trigger download
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      
+      // Create filename based on deliberation title
+      const fileName = `${deliberation?.title || 'deliberation'}_responses.csv`;
+      link.setAttribute('download', fileName);
+      
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      
+      // Hide loading
+      setActionLoading(null);
+    } catch (error) {
+      console.error('Error exporting data:', error);
+      setActionLoading(null);
+      // Show error notification
+      enqueueSnackbar('Failed to export data. Please try again.', { variant: 'error' });
+    }
+  };
+  
   // Render loading state
   if (loading) {
     return (
@@ -1223,10 +1257,11 @@ const DeliberationDashboard: React.FC = () => {
                   
                   <Button 
                     variant="outlined" 
-                    startIcon={<DownloadIcon />}
+                    startIcon={actionLoading === 'export' ? <CircularProgress size={20} color="inherit" /> : <DownloadIcon />}
                     sx={{ mt: 2, borderRadius: 1.5 }}
                     size="small"
-                    disabled={responses.length === 0}
+                    disabled={responses.length === 0 || !!actionLoading}
+                    onClick={handleExportData}
                   >
                     Export Data
                   </Button>
@@ -1356,8 +1391,10 @@ const DeliberationDashboard: React.FC = () => {
                 {responses.length > 0 && (
                   <Button 
                     variant="outlined" 
-                    startIcon={<DownloadIcon />}
+                    startIcon={actionLoading === 'export' ? <CircularProgress size={20} color="inherit" /> : <DownloadIcon />}
                     sx={{ borderRadius: 1.5 }}
+                    disabled={!!actionLoading}
+                    onClick={handleExportData}
                   >
                     Export Data
                   </Button>
