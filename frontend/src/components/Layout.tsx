@@ -234,6 +234,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
         </Box>
       </Box>
       <Divider />
+      {/* Temporarily commented out
       <MenuItem onClick={() => { navigate('/profile'); handleProfileMenuClose(); }}>
         <ListItemIcon>
           <AccountCircleIcon fontSize="small" />
@@ -246,6 +247,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
         </ListItemIcon>
         <ListItemText>Settings</ListItemText>
       </MenuItem>
+      */}
       <Divider />
       <MenuItem onClick={handleLogout} sx={{ color: 'error.main' }}>
         <ListItemIcon sx={{ color: 'error.main' }}>
@@ -386,6 +388,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
         <Divider sx={{ my: 2 }} />
         
         <ListItem disablePadding sx={{ mb: 0.5 }}>
+          {/* Temporarily commented out
           <ListItemButton
             onClick={() => navigate('/analytics')}
             sx={{ 
@@ -400,9 +403,11 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
             </ListItemIcon>
             {drawerExpanded && <ListItemText primary="Analytics" />}
           </ListItemButton>
+          */}
         </ListItem>
         
         <ListItem disablePadding sx={{ mb: 0.5 }}>
+          {/* Temporarily commented out
           <ListItemButton
             onClick={() => navigate('/settings')}
             sx={{ 
@@ -417,6 +422,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
             </ListItemIcon>
             {drawerExpanded && <ListItemText primary="Settings" />}
           </ListItemButton>
+          */}
         </ListItem>
       </List>
       
@@ -424,6 +430,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
       <Box sx={{ p: 2 }}>
         {drawerExpanded ? (
           <>
+            {/* Temporarily commented out
             <Button
               variant="outlined"
               fullWidth
@@ -433,6 +440,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
             >
               Help Center
             </Button>
+            */}
             
             <Button
               variant="contained"
@@ -447,6 +455,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
           </>
         ) : (
           <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
+            {/* Temporarily commented out
             <Tooltip title="Help Center" placement="right">
               <IconButton 
                 size="small"
@@ -455,6 +464,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
                 <HelpIcon fontSize="small" />
               </IconButton>
             </Tooltip>
+            */}
             
             <Tooltip title="Logout" placement="right">
               <IconButton 

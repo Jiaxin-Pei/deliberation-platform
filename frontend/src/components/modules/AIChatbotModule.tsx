@@ -555,6 +555,19 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
     // Non-editing mode display
     return (
       <Box sx={{ width: '100%' }} ref={chatRef}>
+        {/* Display title and description */}
+        <Box sx={{ mb: 2 }}>
+          <Typography variant="h5" component="h2" sx={{ fontWeight: 'bold' }}>
+            {module.title}
+          </Typography>
+          {module.description && (
+            <Typography variant="body1" color="text.secondary" sx={{ mt: 1 }}>
+              {module.description}
+            </Typography>
+          )}
+          <Divider sx={{ my: 2 }} />
+        </Box>
+        
         {/* Existing chat UI for participate mode */}
         <Paper 
           elevation={2}

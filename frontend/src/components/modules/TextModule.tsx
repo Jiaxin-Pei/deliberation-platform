@@ -69,6 +69,22 @@ const TextModule: React.FC<TextModuleProps> = ({
     ? processModuleReferences(module.placeholder, moduleValues, module.id)
     : "Enter your response...";
 
+  // Auto-populate with the placeholder text when:
+  // 1. There is a placeholder that's not the default
+  // 2. The current value is empty
+  // 3. We're not in editing mode
+  useEffect(() => {
+    if (
+      !isEditing && 
+      module.placeholder && 
+      processedPlaceholder !== "Enter your response..." && 
+      !value && 
+      onChange
+    ) {
+      onChange(processedPlaceholder);
+    }
+  }, [processedPlaceholder, isEditing, value, onChange, module.placeholder]);
+
   const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     onChange?.(e.target.value);
     // Mark that this field was recently focused
@@ -189,6 +205,7 @@ const TextModule: React.FC<TextModuleProps> = ({
           <Typography variant="body2">Value: {value || "<empty>"}</Typography>
           <Typography variant="body2">Min: {module.minLength || "none"} / Max: {module.maxLength || "none"}</Typography>
           <Typography variant="body2">Valid: {isLengthValid ? "Yes" : "No"}</Typography>
+          <Typography variant="body2">Placeholder: {processedPlaceholder}</Typography>
         </Box>
       )}
     </BaseModule>

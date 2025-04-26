@@ -984,10 +984,10 @@ const DeliberationDashboard: React.FC = () => {
       link.remove();
       
       // Hide loading
-      setActionLoading(null);
+      setActionLoading('');
     } catch (error) {
       console.error('Error exporting data:', error);
-      setActionLoading(null);
+      setActionLoading('');
       // Show error notification
       enqueueSnackbar('Failed to export data. Please try again.', { variant: 'error' });
     }
@@ -1030,65 +1030,60 @@ const DeliberationDashboard: React.FC = () => {
   return (
     <Container maxWidth="xl" sx={{ py: 4 }}>
       {/* Header */}
-      <Paper 
-        elevation={0}
-        sx={{ 
-          mb: 4, 
-          p: 3, 
-          borderRadius: 2,
-          background: 'linear-gradient(to right, #f5f7fa, #f8f9fb)',
-          borderLeft: '4px solid',
-          borderColor: 'primary.main'
-        }}
-      >
-        <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
+      <Box sx={{ mb: 4 }}>
+        {/* Title and Actions */}
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 3 }}>
           <Box>
-            <Button 
-              variant="text" 
-              size="small" 
-              startIcon={<BackIcon />}
-              onClick={() => navigate('/dashboard')}
-              sx={{ mb: 1 }}
-            >
-              Back to Dashboard
-            </Button>
-            
-            <Typography variant="h4" component="h1" sx={{ fontWeight: 700, mb: 1 }}>
+            <Typography variant="h2" component="h1" sx={{ fontWeight: 700, mb: 1.5, fontSize: '2.75rem' }}>
               {deliberation?.title}
             </Typography>
             
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 2 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
               <Chip 
                 label={deliberation?.status?.toUpperCase() || ''}
-                color={
-                  deliberation?.status === 'active' ? 'success' :
-                  deliberation?.status === 'paused' ? 'warning' :
-                  deliberation?.status === 'completed' ? 'secondary' :
-                  deliberation?.status === 'draft' ? 'info' : 'default'
-                }
-                sx={{ fontWeight: 500 }}
+                sx={{ 
+                  fontWeight: 500,
+                  bgcolor: deliberation?.status === 'active' ? '#e6f4ea' : 
+                           deliberation?.status === 'paused' ? '#fff3e0' : 
+                           deliberation?.status === 'completed' ? '#e8eaed' : 
+                           deliberation?.status === 'draft' ? '#e8f0fe' : '#e8eaed',
+                  color: deliberation?.status === 'active' ? '#137333' : 
+                         deliberation?.status === 'paused' ? '#b06000' : 
+                         deliberation?.status === 'completed' ? '#5f6368' : 
+                         deliberation?.status === 'draft' ? '#1967d2' : '#5f6368',
+                }}
               />
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body1" color="text.secondary">
                 Created on {new Date(deliberation?.created_at || '').toLocaleDateString()}
               </Typography>
             </Box>
             
             {deliberation?.description && (
-              <Typography variant="body1" color="text.secondary" sx={{ maxWidth: '800px' }}>
+              <Typography variant="body1" color="text.secondary" sx={{ maxWidth: '800px', mt: 2 }}>
                 {deliberation.description}
               </Typography>
             )}
           </Box>
           
           {/* Action buttons */}
-          <Box sx={{ display: 'flex', gap: 1 }}>
+          <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center' }}>
             {deliberation?.status === 'draft' && (
               <Button
                 variant="contained"
-                color="success"
-                startIcon={actionLoading === 'launch' ? <CircularProgress size={20} color="inherit" /> : <StartIcon />}
+                startIcon={actionLoading === 'launch' ? <CircularProgress size={18} color="inherit" /> : <StartIcon />}
                 onClick={(event) => handleStatusChange('launch', event)}
                 disabled={!!actionLoading}
+                sx={{ 
+                  borderRadius: 1, 
+                  px: 2.5,
+                  py: 0.75,
+                  fontSize: '0.875rem',
+                  bgcolor: '#60797e',
+                  '&:hover': {
+                    bgcolor: '#4e666b'
+                  },
+                  textTransform: 'none'
+                }}
               >
                 Launch
               </Button>
@@ -1096,11 +1091,23 @@ const DeliberationDashboard: React.FC = () => {
             
             {deliberation?.status === 'active' && (
               <Button
-                variant="contained"
-                color="warning"
-                startIcon={actionLoading === 'pause' ? <CircularProgress size={20} color="inherit" /> : <PauseIcon />}
+                variant="outlined"
+                startIcon={actionLoading === 'pause' ? <CircularProgress size={18} color="inherit" /> : <PauseIcon />}
                 onClick={(event) => handleStatusChange('pause', event)}
                 disabled={!!actionLoading}
+                sx={{ 
+                  borderRadius: 1, 
+                  px: 2.5,
+                  py: 0.75,
+                  fontSize: '0.875rem',
+                  color: '#8c6d3f',
+                  borderColor: '#8c6d3f',
+                  '&:hover': {
+                    bgcolor: 'rgba(140, 109, 63, 0.04)',
+                    borderColor: '#805e2e'
+                  },
+                  textTransform: 'none'
+                }}
               >
                 Pause
               </Button>
@@ -1108,11 +1115,23 @@ const DeliberationDashboard: React.FC = () => {
             
             {deliberation?.status === 'paused' && (
               <Button
-                variant="contained"
-                color="success"
-                startIcon={actionLoading === 'resume' ? <CircularProgress size={20} color="inherit" /> : <StartIcon />}
+                variant="outlined"
+                startIcon={actionLoading === 'resume' ? <CircularProgress size={18} color="inherit" /> : <StartIcon />}
                 onClick={(event) => handleStatusChange('resume', event)}
                 disabled={!!actionLoading}
+                sx={{ 
+                  borderRadius: 1, 
+                  px: 2.5,
+                  py: 0.75,
+                  fontSize: '0.875rem',
+                  color: '#3d7a7a',
+                  borderColor: '#3d7a7a',
+                  '&:hover': {
+                    bgcolor: 'rgba(61, 122, 122, 0.04)',
+                    borderColor: '#2d6363'
+                  },
+                  textTransform: 'none'
+                }}
               >
                 Resume
               </Button>
@@ -1120,38 +1139,117 @@ const DeliberationDashboard: React.FC = () => {
             
             {(deliberation?.status === 'active' || deliberation?.status === 'paused') && (
               <Button
-                variant="contained"
-                color="error"
-                startIcon={actionLoading === 'complete' ? <CircularProgress size={20} color="inherit" /> : <StopIcon />}
+                variant="outlined"
+                startIcon={actionLoading === 'complete' ? <CircularProgress size={18} color="inherit" /> : <StopIcon />}
                 onClick={(event) => handleStatusChange('complete', event)}
                 disabled={!!actionLoading}
+                sx={{ 
+                  borderRadius: 1, 
+                  px: 2.5,
+                  py: 0.75,
+                  fontSize: '0.875rem',
+                  color: '#8b5e58',
+                  borderColor: '#8b5e58',
+                  '&:hover': {
+                    bgcolor: 'rgba(139, 94, 88, 0.04)',
+                    borderColor: '#774b46'
+                  },
+                  textTransform: 'none'
+                }}
               >
                 End Study
               </Button>
             )}
             
-            <Button
-              variant="outlined"
-              startIcon={<ShareIcon />}
-              onClick={handleCopyLink}
-            >
-              {linkCopied ? 'Link Copied!' : 'Share Link'}
-            </Button>
-            
-            <Button
-              variant="outlined"
-              startIcon={<EditIcon />}
-              onClick={() => navigate(`/edit/${id}`)}
-            >
-              Edit Design
-            </Button>
-            
-            <IconButton onClick={handleMenuOpen} sx={{ ml: 1 }}>
-              <MoreIcon />
-            </IconButton>
+            <Box sx={{ display: 'flex', gap: 1 }}>
+              <Tooltip title="Share participation link">
+                <IconButton
+                  onClick={handleCopyLink}
+                  size="small"
+                  sx={{ 
+                    color: '#5f6b7c',
+                    border: '1px solid',
+                    borderColor: 'rgba(0, 0, 0, 0.12)',
+                    p: 1,
+                    '&:hover': {
+                      bgcolor: 'rgba(95, 107, 124, 0.04)'
+                    }
+                  }}
+                >
+                  <ShareIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+              
+              <Tooltip title="Edit deliberation design">
+                <IconButton
+                  onClick={() => navigate(`/edit/${id}`)}
+                  size="small"
+                  sx={{ 
+                    color: '#5f6b7c',
+                    border: '1px solid',
+                    borderColor: 'rgba(0, 0, 0, 0.12)',
+                    p: 1,
+                    '&:hover': {
+                      bgcolor: 'rgba(95, 107, 124, 0.04)'
+                    }
+                  }}
+                >
+                  <EditIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+              
+              <Tooltip title="More actions">
+                <IconButton 
+                  onClick={handleMenuOpen}
+                  size="small"
+                  sx={{ 
+                    color: '#5f6b7c',
+                    border: '1px solid',
+                    borderColor: 'rgba(0, 0, 0, 0.12)',
+                    p: 1,
+                    '&:hover': {
+                      bgcolor: 'rgba(95, 107, 124, 0.04)'
+                    }
+                  }}
+                >
+                  <MoreIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+            </Box>
           </Box>
         </Box>
-      </Paper>
+        
+        {/* Tabs */}
+        <Box sx={{ borderBottom: 1, borderColor: 'divider', mb: 3 }}>
+          <Tabs 
+            value={activeTab} 
+            onChange={handleTabChange}
+            sx={{
+              '& .MuiTab-root': {
+                minHeight: '48px',
+                textTransform: 'none',
+                fontSize: '1rem',
+                fontWeight: 500,
+                py: 1.5,
+                color: '#5f6368'
+              },
+              '& .Mui-selected': {
+                color: '#1967d2'
+              },
+              '& .MuiTabs-indicator': {
+                backgroundColor: '#1967d2'
+              }
+            }}
+          >
+            <Tab label="Overview" />
+            <Tab label="Responses" />
+            <Tab label="Participants" />
+            <Tab label="Modules" />
+            <Tab label="Settings" />
+            <Tab label="Analytics" />
+          </Tabs>
+        </Box>
+      </Box>
       
       {/* Success message */}
       {successMessage && (
@@ -1167,38 +1265,6 @@ const DeliberationDashboard: React.FC = () => {
         </Alert>
       )}
       
-      {/* Tabs */}
-      <Paper 
-        elevation={0} 
-        sx={{ 
-          borderRadius: 2,
-          mb: 3,
-          boxShadow: '0 2px 10px rgba(0, 0, 0, 0.05)'
-        }}
-      >
-        <Tabs 
-          value={activeTab} 
-          onChange={handleTabChange}
-          sx={{
-            '& .MuiTab-root': {
-              minHeight: '64px',
-              textTransform: 'none',
-              fontSize: '0.9rem',
-              fontWeight: 500
-            },
-            borderBottom: 1, 
-            borderColor: 'divider'
-          }}
-        >
-          <Tab label="Overview" icon={<AnalyticsIcon />} iconPosition="start" />
-          <Tab label="Responses" icon={<BarChart />} iconPosition="start" />
-          <Tab label="Participants" icon={<PersonIcon />} iconPosition="start" />
-          <Tab label="Modules" icon={<ModulesIcon />} iconPosition="start" />
-          <Tab label="Settings" icon={<SettingsIcon />} iconPosition="start" />
-          <Tab label="Analytics" icon={<AnalyticsOutlinedIcon />} iconPosition="start" />
-        </Tabs>
-      </Paper>
-      
       {/* Tab panels */}
       <Box sx={{ mb: 4 }}>
         {/* Overview tab */}
@@ -1212,27 +1278,28 @@ const DeliberationDashboard: React.FC = () => {
                     Participants
                   </Typography>
                   <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
-                    <PersonIcon fontSize="large" color="primary" sx={{ mr: 1 }} />
+                    <PersonIcon fontSize="large" sx={{ mr: 1, color: '#1967d2' }} />
                     <Typography variant="h4" sx={{ fontWeight: 600 }}>{responses.length}</Typography>
                   </Box>
                   
-                  <Box>
-                    <Typography variant="body2" color="text.secondary">
-                      {responses.length} active participants
-                    </Typography>
-                    <LinearProgress 
-                      variant="determinate" 
-                      value={participants.length > 0 ? (responses.length / participants.length) * 100 : 0}
-                      sx={{ mt: 1, mb: 2, borderRadius: 2, height: 6 }}
-                    />
-                  </Box>
+                  <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                    {responses.length} active participants
+                  </Typography>
                   
                   <Button 
                     variant="outlined" 
                     startIcon={<GroupAddIcon />}
                     onClick={() => setOpenInviteDialog(true)}
                     size="small"
-                    sx={{ borderRadius: 1.5 }}
+                    sx={{ 
+                      borderRadius: 1.5,
+                      color: '#1967d2',
+                      borderColor: '#1967d2',
+                      '&:hover': {
+                        borderColor: '#174ea6',
+                        bgcolor: 'rgba(66, 133, 244, 0.04)'
+                      }
+                    }}
                   >
                     Invite More
                   </Button>
@@ -1247,7 +1314,7 @@ const DeliberationDashboard: React.FC = () => {
                     Responses
                   </Typography>
                   <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
-                    <AnalyticsIcon fontSize="large" color="primary" sx={{ mr: 1 }} />
+                    <AnalyticsIcon fontSize="large" sx={{ mr: 1, color: '#1967d2' }} />
                     <Typography variant="h4" sx={{ fontWeight: 600 }}>{responses.length}</Typography>
                   </Box>
                   
@@ -1258,7 +1325,20 @@ const DeliberationDashboard: React.FC = () => {
                   <Button 
                     variant="outlined" 
                     startIcon={actionLoading === 'export' ? <CircularProgress size={20} color="inherit" /> : <DownloadIcon />}
-                    sx={{ mt: 2, borderRadius: 1.5 }}
+                    sx={{ 
+                      mt: 2, 
+                      borderRadius: 1.5,
+                      color: '#1967d2',
+                      borderColor: '#1967d2',
+                      '&:hover': {
+                        borderColor: '#174ea6',
+                        bgcolor: 'rgba(66, 133, 244, 0.04)'
+                      },
+                      '&.Mui-disabled': {
+                        borderColor: 'rgba(25, 103, 210, 0.3)',
+                        color: 'rgba(25, 103, 210, 0.3)'
+                      }
+                    }}
                     size="small"
                     disabled={responses.length === 0 || !!actionLoading}
                     onClick={handleExportData}
@@ -1276,7 +1356,7 @@ const DeliberationDashboard: React.FC = () => {
                     Modules
                   </Typography>
                   <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
-                    <ModulesIcon fontSize="large" color="primary" sx={{ mr: 1 }} />
+                    <ModulesIcon fontSize="large" sx={{ mr: 1, color: '#1967d2' }} />
                     <Typography variant="h4" sx={{ fontWeight: 600 }}>{deliberation?.config?.modules?.length || 0}</Typography>
                   </Box>
                   
@@ -2212,11 +2292,11 @@ const DeliberationDashboard: React.FC = () => {
         open={Boolean(menuAnchorEl)}
         onClose={handleMenuClose}
         PaperProps={{
-          elevation: 3,
+          elevation: 2,
           sx: {
-            borderRadius: 2,
+            borderRadius: 1.5,
             minWidth: 200,
-            boxShadow: '0 8px 16px rgba(0, 0, 0, 0.1)',
+            boxShadow: '0 4px 12px rgba(0, 0, 0, 0.08)',
             mt: 1
           }
         }}
@@ -2225,42 +2305,42 @@ const DeliberationDashboard: React.FC = () => {
       >
         <MenuItem 
           onClick={() => { handleCopyLink(); handleMenuClose(); }}
-          sx={{ py: 1.5 }}
+          sx={{ py: 1.25, fontSize: '0.875rem' }}
         >
           <ListItemIcon>
-            <ShareIcon fontSize="small" color="primary" />
+            <ShareIcon fontSize="small" sx={{ color: '#5f6b7c' }} />
           </ListItemIcon>
           <ListItemText primary="Copy Link" />
         </MenuItem>
         
         <MenuItem 
           onClick={() => { navigate(`/edit/${id}`); handleMenuClose(); }}
-          sx={{ py: 1.5 }}
+          sx={{ py: 1.25, fontSize: '0.875rem' }}
         >
           <ListItemIcon>
-            <EditIcon fontSize="small" color="primary" />
+            <EditIcon fontSize="small" sx={{ color: '#5f6b7c' }} />
           </ListItemIcon>
           <ListItemText primary="Edit Design" />
         </MenuItem>
         
         <MenuItem 
           onClick={() => { setOpenInviteDialog(true); handleMenuClose(); }}
-          sx={{ py: 1.5 }}
+          sx={{ py: 1.25, fontSize: '0.875rem' }}
         >
           <ListItemIcon>
-            <GroupAddIcon fontSize="small" color="primary" />
+            <GroupAddIcon fontSize="small" sx={{ color: '#5f6b7c' }} />
           </ListItemIcon>
           <ListItemText primary="Invite Participants" />
         </MenuItem>
         
-        <Divider />
+        <Divider sx={{ my: 0.5 }} />
         
         <MenuItem 
           onClick={() => { navigate('/dashboard'); handleMenuClose(); }}
-          sx={{ py: 1.5 }}
+          sx={{ py: 1.25, fontSize: '0.875rem' }}
         >
           <ListItemIcon>
-            <BackIcon fontSize="small" color="action" />
+            <BackIcon fontSize="small" sx={{ color: '#72777d' }} />
           </ListItemIcon>
           <ListItemText primary="Back to Dashboard" />
         </MenuItem>
