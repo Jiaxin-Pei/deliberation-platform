@@ -648,6 +648,7 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
                   <MenuItem value="gpt-4">GPT-4</MenuItem>
                   <MenuItem value="gpt-4-turbo">GPT-4 Turbo</MenuItem>
                   <MenuItem value="gpt-4o">GPT-4o</MenuItem>
+                  <MenuItem value="gpt-4o-mini">GPT-4o Mini</MenuItem>
                 </Select>
               </FormControl>
               <ModuleReferenceInput

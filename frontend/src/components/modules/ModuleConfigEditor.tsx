@@ -690,9 +690,8 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
                   <MenuItem value="gpt-3.5-turbo">GPT-3.5 Turbo</MenuItem>
                   <MenuItem value="gpt-4">GPT-4</MenuItem>
                   <MenuItem value="gpt-4-turbo">GPT-4 Turbo</MenuItem>
-                  <MenuItem value="claude-3-opus">Claude 3 Opus</MenuItem>
-                  <MenuItem value="claude-3-sonnet">Claude 3 Sonnet</MenuItem>
-                  <MenuItem value="claude-3-haiku">Claude 3 Haiku</MenuItem>
+                  <MenuItem value="gpt-4o">GPT-4o</MenuItem>
+                  <MenuItem value="gpt-4o-mini">GPT-4o Mini</MenuItem>
                 </Select>
               </FormControl>
               
