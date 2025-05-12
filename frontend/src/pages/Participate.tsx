@@ -534,6 +534,7 @@ const Participate: React.FC = () => {
               Thank you for participating in this deliberation. Your input is valuable 
               and will contribute to the discussion.
             </Typography>
+            {/* 
             <Button 
               variant="outlined" 
               color="primary"
@@ -542,6 +543,7 @@ const Participate: React.FC = () => {
             >
               Return Home
             </Button>
+            */}
           </CardContent>
         </Card>
       </Container>

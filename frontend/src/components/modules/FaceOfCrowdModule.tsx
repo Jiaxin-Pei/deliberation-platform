@@ -90,6 +90,18 @@ const getColorForPosition = (position: number, totalSteps: number, colorScheme: 
   return colorScheme[index];
 };
 
+// Helper function to strip HTML tags for SVG text elements
+const stripHtmlTags = (html: string): string => {
+  const tmp = document.createElement('DIV');
+  tmp.innerHTML = html;
+  return tmp.textContent || tmp.innerText || '';
+};
+
+// Helper function to render HTML content safely
+const renderHtmlContent = (html: string): React.ReactNode => {
+  return <div dangerouslySetInnerHTML={{ __html: html }} />;
+};
+
 const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
   module,
   onDelete,
@@ -141,9 +153,9 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
     let label = `Opinion level ${numValue}`;
     
     if (index === 0) {
-      label += ` (${likertModule.minLabel})`;
+      label += ` (${stripHtmlTags(likertModule.minLabel)})`;
     } else if (index === likertModule.steps - 1) {
-      label += ` (${likertModule.maxLabel})`;
+      label += ` (${stripHtmlTags(likertModule.maxLabel)})`;
     }
     
     return label;
@@ -501,18 +513,20 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
         <Typography variant="h6" gutterBottom>
           Opinion Distribution: {processModuleReferences(likertModule.title, moduleValues)}
         </Typography>
+        {/* Commented out min/max labels at the top
         <Grid container spacing={2}>
           <Grid item xs={6}>
             <Typography variant="body1" color="text.secondary" fontWeight="medium" fontSize={15}>
-              Minimum ({minLabel}): 1
+              Minimum ({renderHtmlContent(minLabel)}): 1
             </Typography>
           </Grid>
           <Grid item xs={6} sx={{ textAlign: 'right' }}>
             <Typography variant="body1" color="text.secondary" fontWeight="medium" fontSize={15}>
-              Maximum ({maxLabel}): {likertModule.steps}
+              Maximum ({renderHtmlContent(maxLabel)}): {likertModule.steps}
             </Typography>
           </Grid>
         </Grid>
+        */}
         
         {/* Show configuration info in editing mode */}
         {isEditing && (
@@ -595,7 +609,7 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={distributionData}
-                margin={{ top: 20, right: 10, left: 0, bottom: 50 }}
+                margin={{ top: 20, right: 10, left: 0, bottom: 20 }}
                 barCategoryGap={15}
                 barGap={5}
               >
@@ -647,39 +661,36 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
                   labelFormatter={formatTooltipLabel}
                   cursor={false}
                 />
-                {/* Add labels for min and max values on left and right sides */}
-                <text 
-                  x={5} 
-                  y={275} 
-                  textAnchor="start" 
-                  dominantBaseline="middle" 
-                  fill={theme.palette.text.secondary}
-                  fontSize={14}
-                  fontWeight="500"
-                >
-                  {likertModule.minLabel}
-                </text>
-                <text 
-                  x="98%" 
-                  y={275} 
-                  textAnchor="end" 
-                  dominantBaseline="middle" 
-                  fill={theme.palette.text.secondary}
-                  fontSize={14}
-                  fontWeight="500"
-                >
-                  {likertModule.maxLabel}
-                </text>
               </BarChart>
             </ResponsiveContainer>
+          </Box>
+          
+          {/* Labels for min and max values below the chart */}
+          <Box sx={{ mt: 0.5, display: 'flex', justifyContent: 'space-between', px: 2 }}>
+            <Box>
+              <Typography variant="body2" fontWeight="bold" color="text.secondary">
+                Minimum (1)
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                {renderHtmlContent(likertModule.minLabel)}
+              </Typography>
+            </Box>
+            <Box>
+              <Typography variant="body2" fontWeight="bold" color="text.secondary" align="right">
+                Maximum ({likertModule.steps})
+              </Typography>
+              <Typography variant="body2" color="text.secondary" align="right">
+                {renderHtmlContent(likertModule.maxLabel)}
+              </Typography>
+            </Box>
           </Box>
           
           {/* Display current user's opinion */}
           {currentUserValue !== null && (
             <Box sx={{ mt: 2, p: 1.5, bgcolor: alpha(theme.palette.secondary.light, 0.1), borderRadius: 1, border: `1px solid ${alpha(theme.palette.secondary.main, 0.3)}` }}>
               <Typography variant="body1" color="secondary.main" fontWeight="medium" fontSize={16}>
-                Your opinion: {currentUserValue} {currentUserValue === 1 ? `(${likertModule.minLabel})` : 
-                              currentUserValue === likertModule.steps ? `(${likertModule.maxLabel})` : ''}
+                Your opinion: {currentUserValue} {currentUserValue === 1 ? `(${renderHtmlContent(likertModule.minLabel)})` : 
+                              currentUserValue === likertModule.steps ? `(${renderHtmlContent(likertModule.maxLabel)})` : ''}
               </Typography>
             </Box>
           )}
@@ -707,7 +718,7 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
             <ResponsiveContainer width="100%" height="100%">
               <LineChart
                 data={distributionData}
-                margin={{ top: 20, right: 10, left: 0, bottom: 50 }}
+                margin={{ top: 20, right: 10, left: 0, bottom: 20 }}
               >
                 <CartesianGrid strokeDasharray="3 3" />
                 <XAxis 
@@ -718,6 +729,7 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
                   tickMargin={15}
                   tick={{ fontSize: 16 }}
                 >
+                  {/* Commented out Opinion Scale label
                   <Label 
                     value="Opinion Scale" 
                     position="bottom" 
@@ -729,6 +741,7 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
                       fill: theme.palette.text.secondary
                     }}
                   />
+                  */}
                 </XAxis>
                 <YAxis 
                   padding={{ top: 20 }}
@@ -768,39 +781,36 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
                   labelFormatter={formatTooltipLabel}
                   cursor={false}
                 />
-                {/* Add labels for min and max values on left and right sides */}
-                <text 
-                  x={5} 
-                  y={150} 
-                  textAnchor="start" 
-                  dominantBaseline="middle" 
-                  fill={theme.palette.text.secondary}
-                  fontSize={14}
-                  fontWeight="500"
-                >
-                  {likertModule.minLabel}
-                </text>
-                <text 
-                  x="98%" 
-                  y={150} 
-                  textAnchor="end" 
-                  dominantBaseline="middle" 
-                  fill={theme.palette.text.secondary}
-                  fontSize={14}
-                  fontWeight="500"
-                >
-                  {likertModule.maxLabel}
-                </text>
               </LineChart>
             </ResponsiveContainer>
+          </Box>
+          
+          {/* Labels for min and max values below the chart */}
+          <Box sx={{ mt: 0.5, display: 'flex', justifyContent: 'space-between', px: 2 }}>
+            <Box>
+              <Typography variant="body2" fontWeight="bold" color="text.secondary">
+                Minimum (1)
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                {renderHtmlContent(likertModule.minLabel)}
+              </Typography>
+            </Box>
+            <Box>
+              <Typography variant="body2" fontWeight="bold" color="text.secondary" align="right">
+                Maximum ({likertModule.steps})
+              </Typography>
+              <Typography variant="body2" color="text.secondary" align="right">
+                {renderHtmlContent(likertModule.maxLabel)}
+              </Typography>
+            </Box>
           </Box>
           
           {/* Display current user's opinion */}
           {currentUserValue !== null && (
             <Box sx={{ mt: 2, p: 1.5, bgcolor: alpha(theme.palette.secondary.light, 0.1), borderRadius: 1, border: `1px solid ${alpha(theme.palette.secondary.main, 0.3)}` }}>
               <Typography variant="body1" color="secondary.main" fontWeight="medium" fontSize={16}>
-                Your opinion: {currentUserValue} {currentUserValue === 1 ? `(${likertModule.minLabel})` : 
-                              currentUserValue === likertModule.steps ? `(${likertModule.maxLabel})` : ''}
+                Your opinion: {currentUserValue} {currentUserValue === 1 ? `(${renderHtmlContent(likertModule.minLabel)})` : 
+                              currentUserValue === likertModule.steps ? `(${renderHtmlContent(likertModule.maxLabel)})` : ''}
               </Typography>
             </Box>
           )}
@@ -827,7 +837,7 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
           >
             <ResponsiveContainer width="100%" height="100%">
               <PieChart
-                margin={{ top: 20, right: 10, left: 0, bottom: 50 }}
+                margin={{ top: 20, right: 10, left: 0, bottom: 20 }}
               >
                 <Pie
                   data={distributionData}
@@ -836,8 +846,8 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
                   labelLine={true}
                   label={({ name, value, percent }) => {
                     const val = distributionData[name - 1]?.value;
-                    const label = val === 1 ? likertModule.minLabel : 
-                                 val === likertModule.steps ? likertModule.maxLabel : 
+                    const label = val === 1 ? stripHtmlTags(likertModule.minLabel) : 
+                                 val === likertModule.steps ? stripHtmlTags(likertModule.maxLabel) : 
                                  `${val}`;
                     return `${label} (${(percent * 100).toFixed(0)}%)`;
                   }}
@@ -863,39 +873,36 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
                   labelFormatter={formatTooltipLabel}
                   cursor={false}
                 />
-                {/* Add labels for min and max values on left and right sides */}
-                <text 
-                  x={5} 
-                  y={150} 
-                  textAnchor="start" 
-                  dominantBaseline="middle" 
-                  fill={theme.palette.text.secondary}
-                  fontSize={14}
-                  fontWeight="500"
-                >
-                  {likertModule.minLabel}
-                </text>
-                <text 
-                  x="98%" 
-                  y={150} 
-                  textAnchor="end" 
-                  dominantBaseline="middle" 
-                  fill={theme.palette.text.secondary}
-                  fontSize={14}
-                  fontWeight="500"
-                >
-                  {likertModule.maxLabel}
-                </text>
               </PieChart>
             </ResponsiveContainer>
+          </Box>
+          
+          {/* Labels for min and max values below the chart */}
+          <Box sx={{ mt: 0.5, display: 'flex', justifyContent: 'space-between', px: 2 }}>
+            <Box>
+              <Typography variant="body2" fontWeight="bold" color="text.secondary">
+                Minimum (1)
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                {renderHtmlContent(likertModule.minLabel)}
+              </Typography>
+            </Box>
+            <Box>
+              <Typography variant="body2" fontWeight="bold" color="text.secondary" align="right">
+                Maximum ({likertModule.steps})
+              </Typography>
+              <Typography variant="body2" color="text.secondary" align="right">
+                {renderHtmlContent(likertModule.maxLabel)}
+              </Typography>
+            </Box>
           </Box>
           
           {/* Display current user's opinion */}
           {currentUserValue !== null && (
             <Box sx={{ mt: 2, p: 1.5, bgcolor: alpha(theme.palette.secondary.light, 0.1), borderRadius: 1, border: `1px solid ${alpha(theme.palette.secondary.main, 0.3)}` }}>
               <Typography variant="body1" color="secondary.main" fontWeight="medium" fontSize={16}>
-                Your opinion: {currentUserValue} {currentUserValue === 1 ? `(${likertModule.minLabel})` : 
-                              currentUserValue === likertModule.steps ? `(${likertModule.maxLabel})` : ''}
+                Your opinion: {currentUserValue} {currentUserValue === 1 ? `(${renderHtmlContent(likertModule.minLabel)})` : 
+                              currentUserValue === likertModule.steps ? `(${renderHtmlContent(likertModule.maxLabel)})` : ''}
               </Typography>
             </Box>
           )}
@@ -923,7 +930,7 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart
                 data={distributionData}
-                margin={{ top: 20, right: 10, left: 0, bottom: 50 }}
+                margin={{ top: 20, right: 10, left: 0, bottom: 20 }}
               >
                 <CartesianGrid strokeDasharray="3 3" />
                 <XAxis 
@@ -934,6 +941,7 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
                   tickMargin={15}
                   tick={{ fontSize: 16 }}
                 >
+                  {/* Commented out Opinion Scale label
                   <Label 
                     value="Opinion Scale" 
                     position="bottom" 
@@ -945,6 +953,7 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
                       fill: theme.palette.text.secondary
                     }}
                   />
+                  */}
                 </XAxis>
                 <YAxis 
                   padding={{ top: 20 }}
@@ -984,39 +993,36 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
                   labelFormatter={formatTooltipLabel}
                   cursor={false}
                 />
-                {/* Add labels for min and max values on left and right sides */}
-                <text 
-                  x={5} 
-                  y={150} 
-                  textAnchor="start" 
-                  dominantBaseline="middle" 
-                  fill={theme.palette.text.secondary}
-                  fontSize={14}
-                  fontWeight="500"
-                >
-                  {likertModule.minLabel}
-                </text>
-                <text 
-                  x="98%" 
-                  y={150} 
-                  textAnchor="end" 
-                  dominantBaseline="middle" 
-                  fill={theme.palette.text.secondary}
-                  fontSize={14}
-                  fontWeight="500"
-                >
-                  {likertModule.maxLabel}
-                </text>
               </AreaChart>
             </ResponsiveContainer>
+          </Box>
+          
+          {/* Labels for min and max values below the chart */}
+          <Box sx={{ mt: 0.5, display: 'flex', justifyContent: 'space-between', px: 2 }}>
+            <Box>
+              <Typography variant="body2" fontWeight="bold" color="text.secondary">
+                Minimum (1)
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                {renderHtmlContent(likertModule.minLabel)}
+              </Typography>
+            </Box>
+            <Box>
+              <Typography variant="body2" fontWeight="bold" color="text.secondary" align="right">
+                Maximum ({likertModule.steps})
+              </Typography>
+              <Typography variant="body2" color="text.secondary" align="right">
+                {renderHtmlContent(likertModule.maxLabel)}
+              </Typography>
+            </Box>
           </Box>
           
           {/* Display current user's opinion */}
           {currentUserValue !== null && (
             <Box sx={{ mt: 2, p: 1.5, bgcolor: alpha(theme.palette.secondary.light, 0.1), borderRadius: 1, border: `1px solid ${alpha(theme.palette.secondary.main, 0.3)}` }}>
               <Typography variant="body1" color="secondary.main" fontWeight="medium" fontSize={16}>
-                Your opinion: {currentUserValue} {currentUserValue === 1 ? `(${likertModule.minLabel})` : 
-                              currentUserValue === likertModule.steps ? `(${likertModule.maxLabel})` : ''}
+                Your opinion: {currentUserValue} {currentUserValue === 1 ? `(${renderHtmlContent(likertModule.minLabel)})` : 
+                              currentUserValue === likertModule.steps ? `(${renderHtmlContent(likertModule.maxLabel)})` : ''}
               </Typography>
             </Box>
           )}

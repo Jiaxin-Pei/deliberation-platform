@@ -397,10 +397,6 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
               <PersonIcon sx={{ fontSize: 14, mr: 0.5 }} />
               {comment.userId}
             </Typography>
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center' }}>
-              <ScheduleIcon sx={{ fontSize: 14, mr: 0.5 }} />
-              {new Date(comment.createdAt).toLocaleString()}
-            </Typography>
           </Box>
           
           <Typography variant="body1" sx={{ my: 1 }}>
