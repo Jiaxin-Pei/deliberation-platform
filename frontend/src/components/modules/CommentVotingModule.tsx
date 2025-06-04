@@ -171,93 +171,103 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
           return;
         }
         
-        // Check if we have comments cached in localStorage
+        // Cache key for localStorage fallback
         const commentsKey = `deliberation_${deliberationId}_comments_${sourceTextModule.id}`;
-        const cachedComments = localStorage.getItem(commentsKey);
         
-        // Use cached comments if available
-        if (cachedComments) {
-          try {
-            const parsedComments = JSON.parse(cachedComments);
-            console.log(`Using ${parsedComments.length} cached comments for module ${sourceTextModule.id}`);
+        try {
+          // Always fetch fresh comments from the API first
+          console.log(`Fetching fresh comments for module ${sourceTextModule.id}`);
+          const response = await apiService.getPublicModuleResponses(deliberationId, sourceTextModule.id);
+          
+          if (Array.isArray(response.data)) {
+            // Process comments
+            let processedComments: CommentWithVotes[] = response.data.map((item: any) => {
+              let text = '';
+              if (typeof item === 'string') {
+                text = item;
+              } else if (typeof item === 'object' && item !== null) {
+                if ('value' in item) {
+                  text = String(item.value);
+                } else if ('text' in item) {
+                  text = String(item.text);
+                }
+              }
+              
+              // Create comment object with placeholder votes
+              return {
+                id: item.id || Math.random().toString(36).substring(2),
+                text: text,
+                userId: item.user_id || 'anonymous',
+                createdAt: item.created_at || new Date().toISOString(),
+                likertValue: item.likert_value || null,
+                metadata: item.metadata || {},
+                votes: {
+                  approve: 0,
+                  disapprove: 0,
+                  pass: 0
+                }
+              };
+            }).filter(comment => comment.text.trim() !== '');
+            
+            // Update localStorage cache with fresh data
+            localStorage.setItem(commentsKey, JSON.stringify(processedComments));
+            console.log(`Cached ${processedComments.length} fresh comments for module ${sourceTextModule.id}`);
             
             // Store the number of available comments in moduleValues for validation
             if (onChange) {
-              const countUpdate = { _commentCount: parsedComments.length };
+              const countUpdate = { _commentCount: processedComments.length };
               onChange({ ...userVotes, ...countUpdate });
             }
             
-            // Sort cached comments based on current sortOrder
-            const sortedComments = sortComments(parsedComments, sortOrder);
-            setComments(sortedComments);
+            // Sort comments based on sortOrder
+            processedComments = sortComments(processedComments, sortOrder);
+            
+            setComments(processedComments);
             setCurrentPage(0); // Reset to first page when new comments are loaded
-            setLoading(false);
-            return;
-          } catch (err) {
-            console.error('Error parsing cached comments:', err);
-            // Continue to fetch fresh comments if parsing fails
+          } else {
+            setComments([]);
+            // Update the comment count to 0
+            if (onChange) {
+              onChange({ ...userVotes, _commentCount: 0 });
+            }
           }
-        }
-        
-        // Fetch fresh comments if no cache is available
-        const response = await apiService.getPublicModuleResponses(deliberationId, sourceTextModule.id);
-        
-        if (Array.isArray(response.data)) {
-          // Process comments
-          let processedComments: CommentWithVotes[] = response.data.map((item: any) => {
-            let text = '';
-            if (typeof item === 'string') {
-              text = item;
-            } else if (typeof item === 'object' && item !== null) {
-              if ('value' in item) {
-                text = String(item.value);
-              } else if ('text' in item) {
-                text = String(item.text);
+        } catch (apiError) {
+          console.error(`Failed to fetch fresh comments, trying cache:`, apiError);
+          
+          // Fallback to cached comments if API fails
+          const cachedComments = localStorage.getItem(commentsKey);
+          if (cachedComments) {
+            try {
+              const parsedComments = JSON.parse(cachedComments);
+              console.log(`Using ${parsedComments.length} cached comments as fallback for module ${sourceTextModule.id}`);
+              
+              // Store the number of available comments in moduleValues for validation
+              if (onChange) {
+                const countUpdate = { _commentCount: parsedComments.length };
+                onChange({ ...userVotes, ...countUpdate });
+              }
+              
+              // Sort cached comments based on current sortOrder
+              const sortedComments = sortComments(parsedComments, sortOrder);
+              setComments(sortedComments);
+              setCurrentPage(0);
+            } catch (parseError) {
+              console.error('Error parsing cached comments:', parseError);
+              setError('Failed to load comments. Please try again later.');
+              if (onChange) {
+                onChange({ ...userVotes, _commentCount: 0 });
               }
             }
-            
-            // Create comment object with placeholder votes
-            return {
-              id: item.id || Math.random().toString(36).substring(2),
-              text: text,
-              userId: item.user_id || 'anonymous',
-              createdAt: item.created_at || new Date().toISOString(),
-              likertValue: item.likert_value || null,
-              metadata: item.metadata || {},
-              votes: {
-                approve: 0,
-                disapprove: 0,
-                pass: 0
-              }
-            };
-          }).filter(comment => comment.text.trim() !== '');
-          
-          // Cache comments in localStorage for future use
-          localStorage.setItem(commentsKey, JSON.stringify(processedComments));
-          
-          // Store the number of available comments in moduleValues for validation
-          if (onChange) {
-            // Create a minimal update that just adds the _commentCount property
-            const countUpdate = { _commentCount: processedComments.length };
-            onChange({ ...userVotes, ...countUpdate });
-          }
-          
-          // Sort comments based on sortOrder
-          processedComments = sortComments(processedComments, sortOrder);
-          
-          setComments(processedComments);
-          setCurrentPage(0); // Reset to first page when new comments are loaded
-        } else {
-          setComments([]);
-          // Update the comment count to 0
-          if (onChange) {
-            onChange({ ...userVotes, _commentCount: 0 });
+          } else {
+            setError('Failed to load comments. Please try again later.');
+            if (onChange) {
+              onChange({ ...userVotes, _commentCount: 0 });
+            }
           }
         }
       } catch (err) {
-        console.error(`Failed to fetch comments:`, err);
+        console.error(`Unexpected error during comment fetch:`, err);
         setError('Failed to load comments. Please try again later.');
-        // Set comment count to 0 on error
         if (onChange) {
           onChange({ ...userVotes, _commentCount: 0 });
         }

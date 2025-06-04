@@ -126,6 +126,7 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
   const [chartType, setChartType] = useState<'bar' | 'pie' | 'line' | 'area'>(module.chartType || 'bar');
   const [apiResponseCount, setApiResponseCount] = useState<number>(0);
   const [apiResponseValues, setApiResponseValues] = useState<number[]>([]);
+  const [forceRefresh, setForceRefresh] = useState<number>(Date.now()); // Add timestamp to force fresh data fetch
   
   // Safe module values for passing to child components
   const safeModuleValues = { ...moduleValues };
@@ -362,14 +363,14 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
           return;
         }
         
-        console.log(`Making API request to fetch responses for deliberation ${deliberationId}, module ${likertModule.id}`);
+        console.log(`Making API request to fetch fresh responses for deliberation ${deliberationId}, module ${likertModule.id} (refresh: ${forceRefresh})`);
         
         // Use the apiService method for public access
         const response = await apiService.getPublicModuleResponses(deliberationId, likertModule.id);
         
         if (Array.isArray(response.data)) {
           const count = response.data.length;
-          console.log(`[API] Fetched ${count} responses directly for module ${likertModule.id}`);
+          console.log(`[API] Fetched ${count} fresh responses directly for module ${likertModule.id}`);
           
           // Process the response values to ensure they're numbers
           const numericValues = response.data.map((item: any, index: number) => {
@@ -408,7 +409,15 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
     if (likertModule) {
       fetchResponseData();
     }
-  }, [likertModule, isEditing]);
+  }, [likertModule, isEditing, forceRefresh]);
+  
+  // Force refresh when component mounts in viewing mode to ensure fresh data
+  useEffect(() => {
+    if (!isEditing) {
+      console.log('FaceOfCrowd component mounted in viewing mode - forcing fresh data fetch');
+      setForceRefresh(Date.now());
+    }
+  }, []); // Only run on mount
   
   // Find the current user's value
   useEffect(() => {
