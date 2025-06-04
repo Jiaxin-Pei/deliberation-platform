@@ -126,7 +126,7 @@ interface Participant {
   full_name?: string;
   has_responded: boolean;
   responded_at?: string;
-  invitation_token: string;
+  participation_code: string;
   is_active: boolean;
 }
 
@@ -1591,7 +1591,7 @@ const DeliberationDashboard: React.FC = () => {
                       <TableRow>
                         <TableCell>Email</TableCell>
                         <TableCell>Status</TableCell>
-                        <TableCell>Invitation Token</TableCell>
+                        <TableCell>Participation Code</TableCell>
                         <TableCell>Actions</TableCell>
                       </TableRow>
                     </TableHead>
@@ -1609,7 +1609,7 @@ const DeliberationDashboard: React.FC = () => {
                           </TableCell>
                           <TableCell>
                             <Typography variant="body2" sx={{ fontFamily: 'monospace' }}>
-                              {participant.invitation_token}
+                              {participant.participation_code}
                             </Typography>
                           </TableCell>
                           <TableCell>

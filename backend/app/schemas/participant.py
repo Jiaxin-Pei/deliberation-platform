@@ -25,7 +25,7 @@ class ParticipantUpdate(BaseModel):
 
 class ParticipantInDBBase(ParticipantBase):
     id: int
-    invitation_token: str
+    participation_code: str
     response_timestamp: Optional[datetime] = None
     created_at: datetime
     updated_at: datetime

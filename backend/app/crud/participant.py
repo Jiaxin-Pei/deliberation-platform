@@ -10,7 +10,7 @@ def get_participant(db: Session, participant_id: int) -> Optional[Participant]:
     return db.query(Participant).filter(Participant.id == participant_id).first()
 
 def get_participant_by_token(db: Session, token: str) -> Optional[Participant]:
-    return db.query(Participant).filter(Participant.invitation_token == token).first()
+    return db.query(Participant).filter(Participant.participation_code == token).first()
 
 def get_participants(
     db: Session,
@@ -29,14 +29,14 @@ def create_participant(
     db: Session,
     participant: ParticipantCreate
 ) -> Participant:
-    # Generate a unique invitation token
+    # Generate a unique participation code
     token = secrets.token_urlsafe(32)
     while get_participant_by_token(db, token):
         token = secrets.token_urlsafe(32)
     
     db_participant = Participant(
         **participant.model_dump(),
-        invitation_token=token
+        participation_code=token
     )
     db.add(db_participant)
     db.commit()

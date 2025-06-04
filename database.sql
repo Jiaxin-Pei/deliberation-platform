@@ -39,7 +39,7 @@ CREATE TABLE participants (
     full_name VARCHAR,
     has_responded BOOLEAN DEFAULT false,
     responded_at TIMESTAMP WITH TIME ZONE,
-    invitation_token VARCHAR UNIQUE,
+    participation_code VARCHAR UNIQUE,
     is_active BOOLEAN DEFAULT true,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP

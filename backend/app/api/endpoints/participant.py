@@ -112,7 +112,7 @@ def get_participant_by_token(
     token: str,
     db: Session = Depends(get_db)
 ):
-    """Get a participant by their invitation token."""
+    """Get a participant by their participation code."""
     participant = participant_crud.get_participant_by_token(db=db, token=token)
     if not participant:
         raise HTTPException(status_code=404, detail="Invalid or expired token")

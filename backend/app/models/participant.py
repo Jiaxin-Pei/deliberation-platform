@@ -11,7 +11,7 @@ class Participant(BaseModel):
     full_name = Column(String)
     has_responded = Column(Boolean, default=False)
     responded_at = Column(DateTime)
-    invitation_token = Column(String, unique=True)
+    participation_code = Column(String, unique=True)
     is_active = Column(Boolean, default=True)
 
     # Relationships
