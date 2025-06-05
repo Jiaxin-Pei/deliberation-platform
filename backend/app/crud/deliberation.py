@@ -5,6 +5,7 @@ from sqlalchemy import desc, func
 from ..models.deliberation import Deliberation, DeliberationStatus
 from ..schemas.deliberation import DeliberationCreate, DeliberationUpdate
 from ..models.response import Response
+import re
 
 def get_deliberation(db: Session, deliberation_id: UUID) -> Optional[Deliberation]:
     # print(f"[DEBUG CRUD] Fetching deliberation with ID: {deliberation_id}")
@@ -192,4 +193,72 @@ def update_deliberation_status(
     db.commit()
     db.refresh(db_deliberation)
     # print(f"[DEBUG CRUD] Successfully updated deliberation {deliberation_id} status from {old_status} to {status}")
-    return db_deliberation 
+    return db_deliberation
+
+def duplicate_deliberation(
+    db: Session,
+    deliberation_id: UUID,
+    creator_id: int
+) -> Deliberation:
+    """
+    Duplicate an existing deliberation with all its settings.
+    The new deliberation will have a modified title and be in draft status.
+    """
+    # print(f"[DEBUG CRUD] Duplicating deliberation {deliberation_id} for creator {creator_id}")
+    
+    # Get the original deliberation
+    original_deliberation = get_deliberation(db, deliberation_id)
+    if not original_deliberation:
+        raise ValueError("Original deliberation not found")
+    
+    # Generate a new title with suffix
+    new_title = generate_duplicate_title(db, original_deliberation.title, creator_id)
+    
+    # Create the duplicate deliberation data
+    duplicate_data = {
+        'title': new_title,
+        'description': original_deliberation.description,
+        'config': original_deliberation.config.copy() if original_deliberation.config else {},
+        'creator_id': creator_id,
+        'status': DeliberationStatus.DRAFT
+    }
+    
+    try:
+        db_deliberation = Deliberation(**duplicate_data)
+        db.add(db_deliberation)
+        db.commit()
+        db.refresh(db_deliberation)
+        # print(f"[DEBUG CRUD] Successfully duplicated deliberation with ID: {db_deliberation.id}")
+        return db_deliberation
+    except Exception as e:
+        db.rollback()
+        # print(f"[DEBUG CRUD] Failed to duplicate deliberation: {e}")
+        raise
+
+def generate_duplicate_title(db: Session, original_title: str, creator_id: int) -> str:
+    """
+    Generate a new title for a duplicated deliberation by appending a number suffix.
+    Checks existing titles to ensure uniqueness.
+    """
+    # Get all existing titles for this creator
+    existing_titles = db.query(Deliberation.title).filter(
+        Deliberation.creator_id == creator_id
+    ).all()
+    existing_titles = [title[0] for title in existing_titles]
+    
+    # Extract base title and current suffix
+    base_title = original_title
+    suffix = 1
+    
+    # Check if the original title already has a suffix
+    match = re.search(r'^(.+)\s*-\s*(\d+)$', original_title)
+    if match:
+        base_title = match.group(1).strip()
+        suffix = int(match.group(2))
+    
+    # Find the next available suffix
+    while True:
+        new_title = f"{base_title} - {suffix}"
+        if new_title not in existing_titles:
+            return new_title
+        suffix += 1 

@@ -49,6 +49,7 @@ import {
   CalendarTodayOutlined,
   KeyboardArrowDown,
   BarChart as BarChartIcon,
+  FileCopy as FileCopyIcon,
 } from '@mui/icons-material';
 import { useAuth } from '../hooks/useAuth';
 import axios from 'axios';
@@ -112,6 +113,7 @@ const Dashboard: React.FC = () => {
   const [responsesCount, setResponsesCount] = useState(0);
   const [statusLoading, setStatusLoading] = useState<string | null>(null);
   const [copySuccess, setCopySuccess] = useState<string | null>(null);
+  const [duplicateSuccess, setDuplicateSuccess] = useState<string | null>(null);
   const [viewType, setViewType] = useState<ViewPreference['type']>(() => {
     const saved = localStorage.getItem('dashboardView');
     return (saved as ViewPreference['type']) || 'grid';
@@ -308,13 +310,34 @@ const Dashboard: React.FC = () => {
   };
 
   const handleCopyLink = async (deliberationId: string) => {
-    const participationLink = `${window.location.origin}/participate/${deliberationId}`;
+    const participationUrl = `${window.location.origin}/participate/${deliberationId}`;
     try {
-      await navigator.clipboard.writeText(participationLink);
+      await navigator.clipboard.writeText(participationUrl);
       setCopySuccess(deliberationId);
-      setTimeout(() => setCopySuccess(null), 2000);
+      setTimeout(() => setCopySuccess(null), 3000);
     } catch (err) {
-      setError('Failed to copy link to clipboard');
+      console.error('Failed to copy: ', err);
+    }
+  };
+
+  const handleDuplicateDeliberation = async () => {
+    if (!selectedDeliberation) return;
+    
+    try {
+      const response = await apiService.duplicateDeliberation(selectedDeliberation.id);
+      console.log('Deliberation duplicated successfully:', response.data);
+      
+      // Refresh the deliberations list to show the new duplicate
+      await fetchDeliberations();
+      
+      handleMenuClose();
+      
+      // Show success message
+      setDuplicateSuccess(response.data.title);
+      setTimeout(() => setDuplicateSuccess(null), 3000);
+    } catch (error: any) {
+      console.error('Error duplicating deliberation:', error);
+      setError(error.response?.data?.detail || 'Failed to duplicate deliberation');
     }
   };
 
@@ -413,6 +436,12 @@ const Dashboard: React.FC = () => {
           handleMenuClose();
         }
       },
+      showWhen: () => true,
+    },
+    {
+      label: 'Duplicate',
+      icon: <FileCopyIcon fontSize="small" color="primary" />,
+      onClick: handleDuplicateDeliberation,
       showWhen: () => true,
     },
     {
@@ -912,6 +941,17 @@ const Dashboard: React.FC = () => {
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       >
         <Alert severity="success">{copySuccess}</Alert>
+      </Snackbar>
+
+      <Snackbar
+        open={duplicateSuccess !== null}
+        autoHideDuration={3000}
+        onClose={() => setDuplicateSuccess(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
+      >
+        <Alert severity="success">
+          Deliberation "{duplicateSuccess}" has been duplicated successfully!
+        </Alert>
       </Snackbar>
     </Container>
   );

@@ -352,4 +352,35 @@ def complete_deliberation(
         status=DeliberationStatus.COMPLETED
     )
     # print(f"[DEBUG] Successfully completed deliberation {deliberation_id}")
-    return result 
+    return result
+
+@router.post("/{deliberation_id}/duplicate", response_model=Deliberation)
+def duplicate_deliberation(
+    deliberation_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Duplicate a deliberation with all its settings."""
+    # print(f"[DEBUG] Duplicating deliberation {deliberation_id} for user {current_user.id}")
+    deliberation = deliberation_crud.get_deliberation(db=db, deliberation_id=deliberation_id)
+    if not deliberation:
+        # print(f"[DEBUG] Deliberation {deliberation_id} not found for duplication")
+        raise HTTPException(status_code=404, detail="Deliberation not found")
+    if deliberation.creator_id != current_user.id:
+        # print(f"[DEBUG] Permission denied for duplication - user {current_user.id} is not the creator of deliberation {deliberation_id}")
+        raise HTTPException(status_code=403, detail="Not enough permissions")
+    
+    try:
+        result = deliberation_crud.duplicate_deliberation(
+            db=db,
+            deliberation_id=deliberation_id,
+            creator_id=current_user.id
+        )
+        # print(f"[DEBUG] Successfully duplicated deliberation {deliberation_id} to {result.id}")
+        return result
+    except ValueError as e:
+        # print(f"[DEBUG] Error duplicating deliberation {deliberation_id}: {e}")
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        # print(f"[DEBUG] Unexpected error duplicating deliberation {deliberation_id}: {e}")
+        raise HTTPException(status_code=500, detail="Failed to duplicate deliberation") 

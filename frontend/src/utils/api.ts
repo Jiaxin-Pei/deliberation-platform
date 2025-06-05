@@ -130,6 +130,7 @@ export const apiService = {
   completeDeliberation: (id: string) => api.post(`/api/deliberations/${id}/complete`),
   pauseDeliberation: (id: string) => api.post(`/api/deliberations/${id}/pause`),
   resumeDeliberation: (id: string) => api.post(`/api/deliberations/${id}/resume`),
+  duplicateDeliberation: (id: string) => api.post(`/api/deliberations/${id}/duplicate`),
   
   // Participants
   getParticipants: (deliberationId: string) => api.get(`/api/participants/deliberation/${deliberationId}`),
