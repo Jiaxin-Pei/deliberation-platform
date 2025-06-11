@@ -51,7 +51,7 @@ import { useTheme } from '@mui/material/styles';
 import { v4 as uuidv4 } from 'uuid';
 import { apiService } from '../utils/api';
 
-const steps = ['Basic Information', 'Design Survey', 'Review'];
+const steps = ['Basic Information', 'Design Deliberation', 'Review'];
 
 interface Page {
   id: string;

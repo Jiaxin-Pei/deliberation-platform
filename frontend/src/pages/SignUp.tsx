@@ -45,7 +45,7 @@ const SignUp: React.FC = () => {
   };
 
   return (
-    <Container component="main" maxWidth="xs">
+    <Container component="main" maxWidth="sm">
       <Box
         sx={{
           minHeight: '100vh',
@@ -53,31 +53,59 @@ const SignUp: React.FC = () => {
           flexDirection: 'column',
           justifyContent: 'center',
           alignItems: 'center',
+          py: 4,
         }}
       >
+        <Typography
+          component="h1"
+          variant="h3"
+          sx={{
+            mb: 6,
+            fontWeight: 800,
+            background: 'linear-gradient(45deg, #2563eb 30%, #60a5fa 90%)',
+            backgroundClip: 'text',
+            textFillColor: 'transparent',
+            cursor: 'pointer',
+            textDecoration: 'none',
+            transition: 'all 0.3s ease',
+            '&:hover': {
+              transform: 'scale(1.02)',
+              filter: 'brightness(1.1)',
+            },
+          }}
+          onClick={() => window.open('https://deliberation.io', '_blank')}
+        >
+          Deliberation.io
+        </Typography>
+
         <Paper
           elevation={0}
           sx={{
-            p: 4,
+            p: 6,
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
             width: '100%',
-            borderRadius: 2,
-            background: 'rgba(255, 255, 255, 0.9)',
-            backdropFilter: 'blur(10px)',
-            boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)',
+            maxWidth: 480,
+            borderRadius: 4,
+            background: 'rgba(255, 255, 255, 0.95)',
+            backdropFilter: 'blur(20px)',
+            boxShadow: '0 20px 25px -5px rgb(0 0 0 / 0.1), 0 10px 10px -5px rgb(0 0 0 / 0.04), 0 0 0 1px rgb(0 0 0 / 0.05)',
+            border: '1px solid rgba(255, 255, 255, 0.2)',
+            transition: 'all 0.3s ease',
+            '&:hover': {
+              boxShadow: '0 25px 50px -12px rgb(0 0 0 / 0.15), 0 0 0 1px rgb(0 0 0 / 0.05)',
+              transform: 'translateY(-2px)',
+            },
           }}
         >
           <Typography
-            component="h1"
-            variant="h4"
-            sx={{
-              mb: 3,
-              fontWeight: 700,
-              background: 'linear-gradient(45deg, #2563eb 30%, #60a5fa 90%)',
-              backgroundClip: 'text',
-              textFillColor: 'transparent',
+            variant="h5"
+            color="text.primary"
+            sx={{ 
+              mb: 1, 
+              fontWeight: 600,
+              textAlign: 'center' 
             }}
           >
             Create Account
@@ -91,7 +119,17 @@ const SignUp: React.FC = () => {
           </Typography>
 
           {error && (
-            <Alert severity="error" sx={{ width: '100%', mb: 2 }}>
+            <Alert 
+              severity="error" 
+              sx={{ 
+                width: '100%', 
+                mb: 3,
+                borderRadius: 2,
+                '& .MuiAlert-message': {
+                  fontSize: '0.95rem',
+                },
+              }}
+            >
               {error}
             </Alert>
           )}
@@ -109,11 +147,22 @@ const SignUp: React.FC = () => {
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               sx={{
+                mb: 2,
                 '& .MuiOutlinedInput-root': {
-                  borderRadius: 2,
+                  borderRadius: 1.5,
+                  backgroundColor: 'rgba(248, 250, 252, 0.8)',
+                  transition: 'all 0.2s ease',
+                  '&:hover': {
+                    backgroundColor: 'rgba(248, 250, 252, 1)',
+                  },
+                  '&.Mui-focused': {
+                    backgroundColor: 'white',
+                    boxShadow: '0 0 0 3px rgba(37, 99, 235, 0.1)',
+                  },
                 },
                 '& .MuiInputLabel-root': {
-                  borderRadius: 2,
+                  fontSize: '1rem',
+                  fontWeight: 500,
                 },
               }}
             />
@@ -128,11 +177,22 @@ const SignUp: React.FC = () => {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               sx={{
+                mb: 2,
                 '& .MuiOutlinedInput-root': {
-                  borderRadius: 2,
+                  borderRadius: 1.5,
+                  backgroundColor: 'rgba(248, 250, 252, 0.8)',
+                  transition: 'all 0.2s ease',
+                  '&:hover': {
+                    backgroundColor: 'rgba(248, 250, 252, 1)',
+                  },
+                  '&.Mui-focused': {
+                    backgroundColor: 'white',
+                    boxShadow: '0 0 0 3px rgba(37, 99, 235, 0.1)',
+                  },
                 },
                 '& .MuiInputLabel-root': {
-                  borderRadius: 2,
+                  fontSize: '1rem',
+                  fontWeight: 500,
                 },
               }}
             />
@@ -148,11 +208,22 @@ const SignUp: React.FC = () => {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               sx={{
+                mb: 2,
                 '& .MuiOutlinedInput-root': {
-                  borderRadius: 2,
+                  borderRadius: 1.5,
+                  backgroundColor: 'rgba(248, 250, 252, 0.8)',
+                  transition: 'all 0.2s ease',
+                  '&:hover': {
+                    backgroundColor: 'rgba(248, 250, 252, 1)',
+                  },
+                  '&.Mui-focused': {
+                    backgroundColor: 'white',
+                    boxShadow: '0 0 0 3px rgba(37, 99, 235, 0.1)',
+                  },
                 },
                 '& .MuiInputLabel-root': {
-                  borderRadius: 2,
+                  fontSize: '1rem',
+                  fontWeight: 500,
                 },
               }}
             />
@@ -167,11 +238,22 @@ const SignUp: React.FC = () => {
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
               sx={{
+                mb: 3,
                 '& .MuiOutlinedInput-root': {
-                  borderRadius: 2,
+                  borderRadius: 1.5,
+                  backgroundColor: 'rgba(248, 250, 252, 0.8)',
+                  transition: 'all 0.2s ease',
+                  '&:hover': {
+                    backgroundColor: 'rgba(248, 250, 252, 1)',
+                  },
+                  '&.Mui-focused': {
+                    backgroundColor: 'white',
+                    boxShadow: '0 0 0 3px rgba(37, 99, 235, 0.1)',
+                  },
                 },
                 '& .MuiInputLabel-root': {
-                  borderRadius: 2,
+                  fontSize: '1rem',
+                  fontWeight: 500,
                 },
               }}
             />
@@ -180,16 +262,23 @@ const SignUp: React.FC = () => {
               fullWidth
               variant="contained"
               sx={{
-                mt: 3,
-                mb: 2,
-                py: 1.5,
-                borderRadius: 2,
+                mt: 2,
+                mb: 3,
+                py: 2,
+                borderRadius: 3,
                 textTransform: 'none',
-                fontSize: '1rem',
+                fontSize: '1.1rem',
                 fontWeight: 600,
                 background: 'linear-gradient(45deg, #2563eb 30%, #60a5fa 90%)',
+                boxShadow: '0 10px 15px -3px rgb(37 99 235 / 0.3), 0 4px 6px -2px rgb(37 99 235 / 0.05)',
+                transition: 'all 0.2s ease',
                 '&:hover': {
                   background: 'linear-gradient(45deg, #1d4ed8 30%, #3b82f6 90%)',
+                  boxShadow: '0 20px 25px -5px rgb(37 99 235 / 0.4), 0 10px 10px -5px rgb(37 99 235 / 0.1)',
+                  transform: 'translateY(-1px)',
+                },
+                '&:active': {
+                  transform: 'translateY(0)',
                 },
               }}
               disabled={loading}
@@ -208,8 +297,12 @@ const SignUp: React.FC = () => {
                 sx={{
                   color: 'primary.main',
                   textDecoration: 'none',
+                  fontWeight: 500,
+                  fontSize: '0.95rem',
+                  transition: 'all 0.2s ease',
                   '&:hover': {
                     textDecoration: 'underline',
+                    color: 'primary.dark',
                   },
                 }}
               >
