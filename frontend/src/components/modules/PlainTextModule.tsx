@@ -245,9 +245,10 @@ const PlainTextModule: React.FC<PlainTextModuleProps> = ({
         elevation={0}
         sx={{
           p: 3,
-          borderRadius: theme.shape.borderRadius,
+          borderRadius: 0,
           fontSize: '1rem',
           lineHeight: 1.6,
+          fontFamily: '"Roboto", "Helvetica", "Arial", sans-serif',
           ...(module.variant === 'info' && {
             backgroundColor: alpha(theme.palette.info.light, 0.1),
             borderLeft: `4px solid ${theme.palette.info.main}`,

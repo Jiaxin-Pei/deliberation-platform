@@ -762,7 +762,7 @@ const Participate: React.FC = () => {
                     fontWeight: 'normal' 
                   }}
                 >
-                  {currentPageModules.length} question{currentPageModules.length !== 1 ? 's' : ''}
+                  {currentPageModules.length} module{currentPageModules.length !== 1 ? 's' : ''}
                 </Typography>
               </Typography>
               
