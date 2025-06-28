@@ -44,6 +44,7 @@ interface AIChatbotModuleProps {
 interface Message {
   role: 'user' | 'assistant' | 'system';
   content: string;
+  timestamp?: string;
 }
 
 const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
@@ -131,7 +132,7 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
     
     // Start with just the system message
     const initialMessages: Message[] = [
-      { role: 'system', content: processedSystemPrompt }
+      { role: 'system', content: processedSystemPrompt, timestamp: new Date().toISOString() }
     ];
     
     setMessages(initialMessages);
@@ -139,6 +140,8 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
     // Generate initial AI greeting based on the system prompt
     const assistantMessage = await generateAIResponse(initialMessages);
     if (assistantMessage) {
+      // Add timestamp to assistant message
+      assistantMessage.timestamp = new Date().toISOString();
       const newMessages = [...initialMessages, assistantMessage];
       setMessages(newMessages);
       if (onChange) {
@@ -165,25 +168,6 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
   useEffect(() => {
     if (isEditing || initializedChat || !chatRef.current) return;
     
-    if (value?.messages && Array.isArray(value.messages) && value.messages.length > 0) {
-      // If we have existing messages, use those
-      setMessages(value.messages);
-      setRound(value.round || 1);
-      setInitializedChat(true);
-      
-      // If this module has a completion message already, make sure it stays marked as completed
-      if (value.completed || (value.round > module.maxRounds)) {
-        if (onChange && !value.completed) {
-          onChange({
-            ...value,
-            completed: true
-          });
-        }
-      }
-      
-      return;
-    }
-    
     // Create intersection observer
     const observer = new IntersectionObserver((entries) => {
       if (entries[0].isIntersecting && !initializedChat) {
@@ -200,7 +184,29 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
         observer.unobserve(chatRef.current);
       }
     };
-  }, [isEditing, initializedChat, value, onChange, module.maxRounds]);
+  }, [isEditing, initializedChat, module.maxRounds]);
+
+  // Handle existing messages separately to avoid dependency loop
+  useEffect(() => {
+    if (isEditing || initializedChat) return;
+    
+    if (value?.messages && Array.isArray(value.messages) && value.messages.length > 0) {
+      // If we have existing messages, use those
+      setMessages(value.messages);
+      setRound(value.round || 1);
+      setInitializedChat(true);
+      
+      // If this module has a completion message already, make sure it stays marked as completed
+      if (value.completed || (value.round > module.maxRounds)) {
+        if (onChange && !value.completed) {
+          onChange({
+            ...value,
+            completed: true
+          });
+        }
+      }
+    }
+  }, [value?.messages?.length, value?.completed, value?.round, isEditing, initializedChat, module.maxRounds, onChange]);
 
   // Initialize in editing mode
   useEffect(() => {
@@ -208,8 +214,8 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
       // In editing mode, just set a simple template response
       const processedSystemPrompt = processSystemPrompt(module.systemPrompt);
       const initialMessages: Message[] = [
-        { role: 'system', content: processedSystemPrompt },
-        { role: 'assistant', content: 'This is a preview of the AI assistant. In the actual deliberation, the first message will be generated based on your system prompt.' }
+        { role: 'system', content: processedSystemPrompt, timestamp: new Date().toISOString() },
+        { role: 'assistant', content: 'This is a preview of the AI assistant. In the actual deliberation, the first message will be generated based on your system prompt.', timestamp: new Date().toISOString() }
       ];
       setMessages(initialMessages);
       setInitializedChat(true);
@@ -232,7 +238,7 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
     // Don't allow more messages if max rounds exceeded
     if (round > module.maxRounds) return;
     
-    const userMessage: Message = { role: 'user', content: input };
+    const userMessage: Message = { role: 'user', content: input, timestamp: new Date().toISOString() };
     const updatedMessages = [...messages, userMessage];
     setMessages(updatedMessages);
     setInput('');
@@ -249,7 +255,8 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
         // Add completion message
         const completionMessage: Message = {
           role: 'assistant',
-          content: 'Your required conversation rounds are now complete. You may proceed to the next page.'
+          content: 'Your required conversation rounds are now complete. You may proceed to the next page.',
+          timestamp: new Date().toISOString()
         };
         
         const newMessages = [...updatedMessages, completionMessage];
@@ -280,7 +287,8 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
           
           const assistantMessage: Message = { 
             role: 'assistant', 
-            content: responseContent
+            content: responseContent,
+            timestamp: new Date().toISOString()
           };
           const newMessages = [...updatedMessages, assistantMessage];
           setMessages(newMessages);
@@ -301,7 +309,8 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
           setIsLoading(false);
           const errorMessage: Message = { 
             role: 'assistant', 
-            content: 'Error: No API key provided. Please ensure an API key is set for this module.' 
+            content: 'Error: No API key provided. Please ensure an API key is set for this module.',
+            timestamp: new Date().toISOString()
           };
           const newMessages = [...updatedMessages, errorMessage];
           setMessages(newMessages);
@@ -339,7 +348,10 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
         }
         
         const data = await response.json();
-        const assistantMessage: Message = data.choices[0].message;
+        const assistantMessage: Message = {
+          ...data.choices[0].message,
+          timestamp: new Date().toISOString()
+        };
         const newMessages = [...updatedMessages, assistantMessage];
         setMessages(newMessages);
         setRound(prev => prev + 1);
@@ -353,7 +365,8 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
       console.error('Error calling OpenAI API:', error);
       const errorMessage: Message = { 
         role: 'assistant', 
-        content: `Error: ${error instanceof Error ? error.message : 'Unknown error occurred'}` 
+        content: `Error: ${error instanceof Error ? error.message : 'Unknown error occurred'}`,
+        timestamp: new Date().toISOString()
       };
       const newMessages = [...updatedMessages, errorMessage];
       setMessages(newMessages);

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Paper, Typography, Box, IconButton, Stack, useTheme, alpha, Divider, Tooltip, TextField, Chip, Button } from '@mui/material';
 import { Delete as DeleteIcon, DragIndicator as DragIcon, Edit as EditIcon, Check as CheckIcon, Close as CloseIcon, ContentCopy as CopyIcon } from '@mui/icons-material';
 import { ModuleBase, Module } from '../../types/modules';
-import { processModuleReferences } from '../../utils/moduleReferences';
+import { processModuleReferencesPlainText } from '../../utils/moduleReferences';
 import ModuleConfigEditor from './ModuleConfigEditor';
 
 interface BaseModuleProps {
@@ -38,10 +38,10 @@ const BaseModule: React.FC<BaseModuleProps> = ({
   // Determine if the module is required
   const isRequired = module.required;
 
-  // Process module references in title and description
-  const processedTitle = isEditing ? module.title : processModuleReferences(module.title, moduleValues, module.id);
+  // Process module references in title and description (always resolve references)
+  const processedTitle = isEditing ? module.title : processModuleReferencesPlainText(module.title, moduleValues, module.id);
   const processedDescription = module.description && !isEditing 
-    ? processModuleReferences(module.description, moduleValues, module.id) 
+    ? processModuleReferencesPlainText(module.description, moduleValues, module.id) 
     : module.description;
 
   // Ensure we're not passing raw objects as React children

@@ -353,12 +353,7 @@ const ModuleReferenceInput: React.FC<ModuleReferenceInputProps> = ({
                 {textFieldProps.InputProps?.endAdornment}
                 <InputAdornment position="end">
                   <Tooltip title="Type { to reference another module. Use dot notation for properties (e.g. {module_id.property})">
-                    <Box sx={{ color: 'text.secondary', display: 'flex', alignItems: 'center' }}>
-                      <CodeIcon fontSize="small" sx={{ mr: 0.5 }} />
-                      <Typography variant="caption" sx={{ fontFamily: 'monospace' }}>
-                        {'{module_id.property}'}
-                      </Typography>
-                    </Box>
+                    <InfoIcon fontSize="small" sx={{ color: 'primary.main', cursor: 'help' }} />
                   </Tooltip>
                 </InputAdornment>
               </>

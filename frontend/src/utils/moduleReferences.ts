@@ -232,12 +232,136 @@ export const formatValue = (value: any): string => {
 
 /**
  * Processes text containing module references like {moduleId.property}
- * and replaces them with actual values
+ * and replaces them with actual values (plain text version)
  * 
  * @param text The text containing references
  * @param moduleValues The values of all modules
  * @param currentModuleId The ID of the current module (for self-references)
- * @returns Processed text with references replaced by actual values
+ * @returns Processed text with references replaced by actual values (no HTML)
+ */
+export const processModuleReferencesPlainText = (
+  text: string, 
+  moduleValues?: Record<string, any>, 
+  currentModuleId?: string
+): string => {
+  if (!text) return '';
+  
+  // If no module values provided, return the original text
+  if (!moduleValues || Object.keys(moduleValues).length === 0) {
+    return text;
+  }
+
+  // Function to process a single reference (plain text version)
+  const processReference = (reference: string): string => {
+    // Handle case where reference might be empty
+    if (!reference || reference.trim() === '') {
+      return '[Empty reference]';
+    }
+    
+    // Split the reference to get moduleId and property path
+    const firstDotIndex = reference.indexOf('.');
+    
+    // Require property path in references
+    if (firstDotIndex === -1) {
+      return `[Missing property path: {${reference}}]`;
+    }
+    
+    // Extract moduleId and property path
+    let moduleId: string;
+    let propertyPath: string;
+    
+    moduleId = reference.substring(0, firstDotIndex).trim();
+    propertyPath = reference.substring(firstDotIndex + 1).trim();
+    
+    // Handle self-reference
+    if (moduleId === "module_id" && currentModuleId) {
+      moduleId = currentModuleId;
+    }
+    
+    // Get the module value
+    const moduleValue = moduleValues[moduleId];
+    if (moduleValue === undefined) {
+      return `[Module '${moduleId}' not found]`;
+    }
+    
+    // Get the value using the property path
+    const value = getValueByPath(moduleValue, propertyPath);
+    
+    if (value === undefined) {
+      return `[Property '${propertyPath}' not found in module '${moduleId}']`;
+    }
+    
+    // Format the value for display
+    const formattedValue = formatValue(value);
+    
+    // Return only the value without any HTML markup for a valid reference
+    return formattedValue;
+  };
+
+  // Replace all {moduleId.property} placeholders with actual values
+  // Using a manual detection approach to handle nested curly braces properly
+  const result = [];
+  let textToProcess = text;
+  let startIndex = 0;
+  let searchStartIndex = 0;
+  
+  // Function to find matching closing brace
+  const findClosingBrace = (str: string, startIdx: number): number => {
+    let depth = 1;
+    for (let i = startIdx + 1; i < str.length; i++) {
+      if (str[i] === '{') depth++;
+      else if (str[i] === '}') {
+        depth--;
+        if (depth === 0) return i;
+      }
+    }
+    return -1; // No matching closing brace
+  };
+  
+  while (searchStartIndex < textToProcess.length) {
+    // Find the next opening brace
+    const openingBraceIndex = textToProcess.indexOf('{', searchStartIndex);
+    if (openingBraceIndex === -1) {
+      // No more opening braces, add the rest of the text
+      result.push(textToProcess.substring(startIndex));
+      break;
+    }
+    
+    // Add the text before the opening brace
+    result.push(textToProcess.substring(startIndex, openingBraceIndex));
+    
+    // Find the matching closing brace
+    const closingBraceIndex = findClosingBrace(textToProcess, openingBraceIndex);
+    if (closingBraceIndex === -1) {
+      // No matching closing brace, treat the opening brace as text
+      result.push('{');
+      startIndex = openingBraceIndex + 1;
+      searchStartIndex = startIndex;
+      continue;
+    }
+    
+    // Extract the reference without the braces
+    const reference = textToProcess.substring(openingBraceIndex + 1, closingBraceIndex);
+    
+    // Process the reference
+    result.push(processReference(reference));
+    
+    // Update indices
+    startIndex = closingBraceIndex + 1;
+    searchStartIndex = startIndex;
+  }
+  
+  return result.join('');
+};
+
+/**
+ * Processes text containing module references like {moduleId.property}
+ * and replaces them with actual values (HTML version with rich formatting)
+ * 
+ * @param text The text containing references
+ * @param moduleValues The values of all modules
+ * @param currentModuleId The ID of the current module (for self-references)
+ * @returns Processed text with references replaced by actual values (with HTML)
  */
 export const processModuleReferences = (
   text: string, 

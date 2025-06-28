@@ -8,7 +8,15 @@ class ResponseBase(BaseModel):
     session_id: str
     vote: str
     opinion_text: Optional[str] = None
-    response_metadata: Dict[str, Any] = Field(default_factory=dict)
+    response_metadata: Dict[str, Any] = Field(
+        default_factory=dict,
+        description="""
+        Contains module responses and tracking data:
+        - {module_id}: Module response values
+        - _page_visits: Dict[int, str] - Page visit timestamps (page_index -> ISO timestamp)
+        - AI chatbot messages include timestamp field for each message
+        """
+    )
 
 class ResponseCreate(ResponseBase):
     pass

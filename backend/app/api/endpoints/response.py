@@ -221,10 +221,14 @@ def export_responses_csv(
         modules.sort(key=lambda m: (m.get("pageIndex", 0), m.get("id", "")))
     
     # Write header row
-    headers = ["Response ID", "Session ID", "Submission Date"]
+    headers = ["Response ID", "Session ID", "Submission Date", "Page Visit Timestamps"]
     for module in modules:
         module_title = module.get("title") or module.get("id", "Unnamed Module")
         headers.append(module_title)
+        
+        # Add timestamp column for AI chatbot modules
+        if module.get("type") == "ai_chatbot":
+            headers.append(f"{module_title} - Message Timestamps")
     
     writer.writerow(headers)
     
@@ -235,6 +239,18 @@ def export_responses_csv(
             response.session_id,
             response.created_at.isoformat()
         ]
+        
+        # Add page visit timestamps
+        page_visits = response.response_metadata.get("_page_visits", {}) if response.response_metadata else {}
+        if page_visits:
+            try:
+                import json
+                page_visits_str = json.dumps(page_visits)
+            except:
+                page_visits_str = str(page_visits)
+        else:
+            page_visits_str = ""
+        row.append(page_visits_str)
         
         # Add module data
         for module in modules:
@@ -250,6 +266,20 @@ def export_responses_csv(
                     value = str(value)
             
             row.append(value)
+            
+            # Add message timestamps for AI chatbot modules
+            if module.get("type") == "ai_chatbot":
+                timestamps_str = ""
+                if isinstance(response.response_metadata.get(module_id), dict):
+                    messages = response.response_metadata[module_id].get("messages", [])
+                    if isinstance(messages, list):
+                        timestamps = []
+                        for msg in messages:
+                            if isinstance(msg, dict) and "timestamp" in msg and "role" in msg:
+                                role_emoji = "👤" if msg["role"] == "user" else "🤖" if msg["role"] == "assistant" else "⚙️"
+                                timestamps.append(f"{role_emoji} {msg['timestamp']}")
+                        timestamps_str = "; ".join(timestamps)
+                row.append(timestamps_str)
         
         writer.writerow(row)
     

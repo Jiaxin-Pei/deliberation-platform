@@ -133,7 +133,7 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
   // Add state variables for CommentVoting module
   const [sourceTextModule, setSourceTextModule] = useState<string>('');
   const [sourceLikertModuleForComments, setSourceLikertModuleForComments] = useState<string>('');
-  const [commentSortOrder, setCommentSortOrder] = useState<string>('time');
+  const [commentSortOrder, setCommentSortOrder] = useState<string>('random');
   const [minCommentsToVote, setMinCommentsToVote] = useState<number>(3);
   const [approveLabel, setApproveLabel] = useState<string>('Approve');
   const [disapproveLabel, setDisapproveLabel] = useState<string>('Disapprove');
@@ -186,7 +186,7 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
         case 'comment_voting':
           setSourceTextModule((module as CommentVotingModule).sourceTextModule || '');
           setSourceLikertModuleForComments((module as CommentVotingModule).sourceLikertModule || '');
-          setCommentSortOrder((module as CommentVotingModule).sortOrder || 'time');
+          setCommentSortOrder((module as CommentVotingModule).sortOrder || 'random');
           setMinCommentsToVote((module as CommentVotingModule).minCommentsToVote || 3);
           setApproveLabel((module as CommentVotingModule).approveLabel || 'Approve');
           setDisapproveLabel((module as CommentVotingModule).disapproveLabel || 'Disapprove');
@@ -868,6 +868,7 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
                 >
                   <MenuItem value="time">By Time (Most Recent First)</MenuItem>
                   <MenuItem value="opinion" disabled={!sourceLikertModuleForComments}>By Opinion</MenuItem>
+                  <MenuItem value="random">Random (Shuffled for each user)</MenuItem>
                 </Select>
                 <FormHelperText>
                   {!sourceLikertModuleForComments && commentSortOrder === 'opinion' 

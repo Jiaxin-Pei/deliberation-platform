@@ -552,18 +552,40 @@ const DeliberationDashboard: React.FC = () => {
         );
 
       case 'ai_chatbot':
-        // For AI chatbot, show conversation length
+        // For AI chatbot, show conversation length and message timestamps
         if (value.messages && Array.isArray(value.messages)) {
           const userMessageCount = value.messages.filter((m: any) => m.role === 'user').length;
+          const messagesWithTimestamps = value.messages.filter((m: any) => m.timestamp && m.role !== 'system');
+          
           return (
-            <Box>
-              <Typography variant="body2">
-                {userMessageCount} user message{userMessageCount !== 1 ? 's' : ''}
-              </Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ fontSize: '0.75rem' }}>
-                {value.messages.length} total messages
-              </Typography>
-            </Box>
+            <Tooltip title={
+              <Box>
+                <Typography variant="body2" sx={{ fontWeight: 'bold', mb: 1 }}>Message Timeline:</Typography>
+                {messagesWithTimestamps.length > 0 ? (
+                  messagesWithTimestamps.map((msg: any, idx: number) => (
+                    <Typography key={idx} variant="body2" sx={{ fontSize: '0.75rem' }}>
+                      {msg.role === 'user' ? '👤' : '🤖'} {new Date(msg.timestamp).toLocaleTimeString()}
+                    </Typography>
+                  ))
+                ) : (
+                  <Typography variant="body2" sx={{ fontSize: '0.75rem' }}>No timestamps available</Typography>
+                )}
+              </Box>
+            }>
+              <Box sx={{ cursor: 'pointer' }}>
+                <Typography variant="body2">
+                  {userMessageCount} user message{userMessageCount !== 1 ? 's' : ''}
+                </Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ fontSize: '0.75rem' }}>
+                  {value.messages.length} total messages
+                </Typography>
+                {messagesWithTimestamps.length > 0 && (
+                  <Typography variant="body2" color="primary" sx={{ fontSize: '0.75rem' }}>
+                    Click for timeline
+                  </Typography>
+                )}
+              </Box>
+            </Tooltip>
           );
         }
         return 'No conversation';
@@ -1489,6 +1511,7 @@ const DeliberationDashboard: React.FC = () => {
                         <TableRow>
                           <TableCell sx={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>Session ID</TableCell>
                           <TableCell sx={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>Submitted</TableCell>
+                          <TableCell sx={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>Page Visits</TableCell>
                           {/* Dynamic columns for each module */}
                           {deliberation?.config?.modules && 
                             deliberation.config.modules
@@ -1525,6 +1548,22 @@ const DeliberationDashboard: React.FC = () => {
                           <TableRow key={response.id} hover>
                             <TableCell sx={{ whiteSpace: 'nowrap' }}>{response.session_id.substring(0, 8)}...</TableCell>
                             <TableCell sx={{ whiteSpace: 'nowrap' }}>{new Date(response.created_at).toLocaleString()}</TableCell>
+                            <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                              {response.response_metadata?._page_visits ? (
+                                <Box>
+                                  {Object.entries(response.response_metadata._page_visits)
+                                    .sort(([a], [b]) => parseInt(a) - parseInt(b))
+                                    .map(([pageIndex, timestamp]) => (
+                                      <Typography key={pageIndex} variant="body2" sx={{ fontSize: '0.75rem' }}>
+                                        Page {parseInt(pageIndex) + 1}: {new Date(timestamp as string).toLocaleTimeString()}
+                                      </Typography>
+                                    ))
+                                  }
+                                </Box>
+                              ) : (
+                                <Typography variant="body2" color="text.secondary">No data</Typography>
+                              )}
+                            </TableCell>
                             
                             {/* Render each module value from response metadata */}
                             {deliberation?.config?.modules && 

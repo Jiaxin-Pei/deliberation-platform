@@ -91,7 +91,7 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
   // Add state variables for CommentVoting module
   const [sourceTextModule, setSourceTextModule] = useState<string>('');
   const [sourceLikertModuleForComments, setSourceLikertModuleForComments] = useState<string>('');
-  const [commentSortOrder, setCommentSortOrder] = useState<'time' | 'opinion'>('time');
+  const [commentSortOrder, setCommentSortOrder] = useState<'time' | 'opinion' | 'random'>('random');
   const [minCommentsToVote, setMinCommentsToVote] = useState<number>(3);
   const [approveLabel, setApproveLabel] = useState<string>('Approve');
   const [disapproveLabel, setDisapproveLabel] = useState<string>('Disapprove');
@@ -298,7 +298,8 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
           minCommentsToVote,
           approveLabel: approveLabel !== 'Approve' ? approveLabel : undefined,
           disapproveLabel: disapproveLabel !== 'Disapprove' ? disapproveLabel : undefined,
-          passLabel: passLabel !== 'Pass' ? passLabel : undefined
+          passLabel: passLabel !== 'Pass' ? passLabel : undefined,
+          seedComments: [] // Initialize with empty seed comments array
         };
         break;
 
@@ -344,7 +345,7 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
     setShowLegend(true);
     setSourceTextModule('');
     setSourceLikertModuleForComments('');
-    setCommentSortOrder('time');
+    setCommentSortOrder('random');
     setMinCommentsToVote(3);
     setApproveLabel('Approve');
     setDisapproveLabel('Disapprove');
@@ -782,11 +783,12 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
                 <InputLabel>Default Sort Order</InputLabel>
                 <Select
                   value={commentSortOrder}
-                  onChange={(e) => setCommentSortOrder(e.target.value as 'time' | 'opinion')}
+                  onChange={(e) => setCommentSortOrder(e.target.value as 'time' | 'opinion' | 'random')}
                   label="Default Sort Order"
                 >
                   <MenuItem value="time">By Time (Most Recent First)</MenuItem>
                   <MenuItem value="opinion" disabled={!sourceLikertModuleForComments}>By Opinion</MenuItem>
+                  <MenuItem value="random">Random (Shuffled for each user)</MenuItem>
                 </Select>
                 <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5 }}>
                   Choose how comments should be sorted by default

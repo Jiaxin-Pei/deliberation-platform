@@ -30,7 +30,7 @@ import {
   NavigateNext,
 } from '@mui/icons-material';
 import BaseModule from './BaseModule';
-import { CommentVotingModule as CommentVotingModuleType, ModuleBase, TextModule, LikertModule } from '../../types/modules';
+import { CommentVotingModule as CommentVotingModuleType, ModuleBase, TextModule, LikertModule, SeedComment } from '../../types/modules';
 import { processModuleReferences } from '../../utils/moduleReferences';
 import { apiService } from '../../utils/api';
 
@@ -95,7 +95,7 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [userVotes, setUserVotes] = useState<Record<string, Vote>>({});
-  const [sortOrder, setSortOrder] = useState<string>(module.sortOrder || 'time');
+  const [sortOrder, setSortOrder] = useState<string>(module.sortOrder || 'random');
   const [votesRequired, setVotesRequired] = useState<number>(module.minCommentsToVote || 3);
   const [votesCompleted, setVotesCompleted] = useState<number>(0);
   const [showValidationError, setShowValidationError] = useState<boolean>(false);
@@ -147,10 +147,10 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
     }
   }, [value]);
   
-  // Fetch comments from the API
+  // Fetch comments from the API and include seed comments
   useEffect(() => {
     const fetchComments = async () => {
-      if (!sourceTextModule || isEditing) {
+      if (!sourceTextModule) {
         setLoading(false);
         return;
       }
@@ -159,112 +159,107 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
         setLoading(true);
         setError(null);
         
-        // Get deliberation ID from URL
-        const urlParts = window.location.pathname.split('/');
-        const deliberationId = urlParts.find((part, idx) => 
-          urlParts[idx - 1] === 'deliberation' || urlParts[idx - 1] === 'participate'
-        );
+        let processedComments: CommentWithVotes[] = [];
         
-        if (!deliberationId) {
-          console.log('Could not extract deliberation ID from URL');
-          setLoading(false);
-          return;
-        }
-        
-        // Cache key for localStorage fallback
-        const commentsKey = `deliberation_${deliberationId}_comments_${sourceTextModule.id}`;
-        
-        try {
-          // Always fetch fresh comments from the API first
-          console.log(`Fetching fresh comments for module ${sourceTextModule.id}`);
-          const response = await apiService.getPublicModuleResponses(deliberationId, sourceTextModule.id);
+        if (!isEditing) {
+          // In participation mode, fetch real comments from API
+          // Get deliberation ID from URL
+          const urlParts = window.location.pathname.split('/');
+          const deliberationId = urlParts.find((part, idx) => 
+            urlParts[idx - 1] === 'deliberation' || urlParts[idx - 1] === 'participate'
+          );
           
-          if (Array.isArray(response.data)) {
-            // Process comments
-            let processedComments: CommentWithVotes[] = response.data.map((item: any) => {
-              let text = '';
-              if (typeof item === 'string') {
-                text = item;
-              } else if (typeof item === 'object' && item !== null) {
-                if ('value' in item) {
-                  text = String(item.value);
-                } else if ('text' in item) {
-                  text = String(item.text);
-                }
-              }
-              
-              // Create comment object with placeholder votes
-              return {
-                id: item.id || Math.random().toString(36).substring(2),
-                text: text,
-                userId: item.user_id || 'anonymous',
-                createdAt: item.created_at || new Date().toISOString(),
-                likertValue: item.likert_value || null,
-                metadata: item.metadata || {},
-                votes: {
-                  approve: 0,
-                  disapprove: 0,
-                  pass: 0
-                }
-              };
-            }).filter(comment => comment.text.trim() !== '');
+          if (deliberationId) {
+            // Cache key for localStorage fallback
+            const commentsKey = `deliberation_${deliberationId}_comments_${sourceTextModule.id}`;
             
-            // Update localStorage cache with fresh data
-            localStorage.setItem(commentsKey, JSON.stringify(processedComments));
-            console.log(`Cached ${processedComments.length} fresh comments for module ${sourceTextModule.id}`);
-            
-            // Store the number of available comments in moduleValues for validation
-            if (onChange) {
-              const countUpdate = { _commentCount: processedComments.length };
-              onChange({ ...userVotes, ...countUpdate });
-            }
-            
-            // Sort comments based on sortOrder
-            processedComments = sortComments(processedComments, sortOrder);
-            
-            setComments(processedComments);
-            setCurrentPage(0); // Reset to first page when new comments are loaded
-          } else {
-            setComments([]);
-            // Update the comment count to 0
-            if (onChange) {
-              onChange({ ...userVotes, _commentCount: 0 });
-            }
-          }
-        } catch (apiError) {
-          console.error(`Failed to fetch fresh comments, trying cache:`, apiError);
-          
-          // Fallback to cached comments if API fails
-          const cachedComments = localStorage.getItem(commentsKey);
-          if (cachedComments) {
             try {
-              const parsedComments = JSON.parse(cachedComments);
-              console.log(`Using ${parsedComments.length} cached comments as fallback for module ${sourceTextModule.id}`);
+              // Always fetch fresh comments from the API first
+              console.log(`Fetching fresh comments for module ${sourceTextModule.id}`);
+              const response = await apiService.getPublicModuleResponses(deliberationId, sourceTextModule.id);
               
-              // Store the number of available comments in moduleValues for validation
-              if (onChange) {
-                const countUpdate = { _commentCount: parsedComments.length };
-                onChange({ ...userVotes, ...countUpdate });
+              if (Array.isArray(response.data)) {
+                // Process API comments
+                processedComments = response.data.map((item: any) => {
+                  let text = '';
+                  if (typeof item === 'string') {
+                    text = item;
+                  } else if (typeof item === 'object' && item !== null) {
+                    if ('value' in item) {
+                      text = String(item.value);
+                    } else if ('text' in item) {
+                      text = String(item.text);
+                    }
+                  }
+                  
+                  // Create comment object with placeholder votes
+                  return {
+                    id: item.id || Math.random().toString(36).substring(2),
+                    text: text,
+                    userId: item.user_id || 'anonymous',
+                    createdAt: item.created_at || new Date().toISOString(),
+                    likertValue: item.likert_value || null,
+                    metadata: item.metadata || {},
+                    votes: {
+                      approve: 0,
+                      disapprove: 0,
+                      pass: 0
+                    }
+                  };
+                }).filter(comment => comment.text.trim() !== '');
+                
+                // Update localStorage cache with fresh data
+                localStorage.setItem(commentsKey, JSON.stringify(processedComments));
+                console.log(`Cached ${processedComments.length} fresh comments for module ${sourceTextModule.id}`);
               }
+            } catch (apiError) {
+              console.error(`Failed to fetch fresh comments, trying cache:`, apiError);
               
-              // Sort cached comments based on current sortOrder
-              const sortedComments = sortComments(parsedComments, sortOrder);
-              setComments(sortedComments);
-              setCurrentPage(0);
-            } catch (parseError) {
-              console.error('Error parsing cached comments:', parseError);
-              setError('Failed to load comments. Please try again later.');
-              if (onChange) {
-                onChange({ ...userVotes, _commentCount: 0 });
+              // Fallback to cached comments if API fails
+              const cachedComments = localStorage.getItem(commentsKey);
+              if (cachedComments) {
+                try {
+                  processedComments = JSON.parse(cachedComments);
+                  console.log(`Using ${processedComments.length} cached comments as fallback for module ${sourceTextModule.id}`);
+                } catch (parseError) {
+                  console.error('Error parsing cached comments:', parseError);
+                  setError('Failed to load comments. Please try again later.');
+                }
+              } else {
+                setError('Failed to load comments. Please try again later.');
               }
-            }
-          } else {
-            setError('Failed to load comments. Please try again later.');
-            if (onChange) {
-              onChange({ ...userVotes, _commentCount: 0 });
             }
           }
         }
+        
+        // Add seed comments to the list (both in editing and participation mode)
+        if (module.seedComments && module.seedComments.length > 0) {
+          const seedCommentsWithVotes: CommentWithVotes[] = module.seedComments.map((seedComment: SeedComment) => ({
+            ...seedComment,
+            votes: {
+              approve: 0,
+              disapprove: 0,
+              pass: 0
+            }
+          }));
+          
+          // Combine seed comments with API comments
+          processedComments = [...processedComments, ...seedCommentsWithVotes];
+          console.log(`Added ${module.seedComments.length} seed comments to the list`);
+        }
+        
+        // Store the total number of available comments in moduleValues for validation
+        if (onChange) {
+          const countUpdate = { _commentCount: processedComments.length };
+          onChange({ ...userVotes, ...countUpdate });
+        }
+        
+        // Sort comments based on sortOrder
+        processedComments = sortComments(processedComments, sortOrder);
+        
+        setComments(processedComments);
+        setCurrentPage(0); // Reset to first page when new comments are loaded
+        
       } catch (err) {
         console.error(`Unexpected error during comment fetch:`, err);
         setError('Failed to load comments. Please try again later.');
@@ -277,7 +272,9 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
     };
     
     fetchComments();
-  }, [sourceTextModule?.id, isEditing, sortOrder]);
+  }, [sourceTextModule?.id, isEditing, sortOrder, module.seedComments]);
+  
+
   
   // Update comments when sort order changes without re-fetching
   useEffect(() => {
@@ -287,6 +284,54 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
     }
   }, [sortOrder]);
   
+  // Generate a deterministic seed for random sorting based on user session and deliberation
+  const generateUserSeed = (): number => {
+    // Get deliberation ID from URL
+    const urlParts = window.location.pathname.split('/');
+    const deliberationId = urlParts.find((part, idx) => 
+      urlParts[idx - 1] === 'deliberation' || urlParts[idx - 1] === 'participate'
+    ) || 'default';
+    
+    // Get or create a user session ID
+    let userSessionId = localStorage.getItem('userSessionId');
+    if (!userSessionId) {
+      userSessionId = Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15);
+      localStorage.setItem('userSessionId', userSessionId);
+    }
+    
+    // Create a deterministic seed from deliberation ID, module ID, and user session
+    const seedString = `${deliberationId}-${module.id}-${userSessionId}`;
+    let hash = 0;
+    for (let i = 0; i < seedString.length; i++) {
+      const char = seedString.charCodeAt(i);
+      hash = ((hash << 5) - hash) + char;
+      hash = hash & hash; // Convert to 32-bit integer
+    }
+    return Math.abs(hash);
+  };
+
+  // Seeded random number generator (Linear Congruential Generator)
+  const seededRandom = (seed: number) => {
+    let currentSeed = seed;
+    return () => {
+      currentSeed = (currentSeed * 1664525 + 1013904223) % Math.pow(2, 32);
+      return currentSeed / Math.pow(2, 32);
+    };
+  };
+
+  // Fisher-Yates shuffle with seeded random
+  const shuffleWithSeed = (array: CommentWithVotes[], seed: number): CommentWithVotes[] => {
+    const shuffled = [...array];
+    const random = seededRandom(seed);
+    
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    
+    return shuffled;
+  };
+
   // Sort comments based on the selected order
   const sortComments = (commentsToSort: CommentWithVotes[], order: string): CommentWithVotes[] => {
     if (order === 'time') {
@@ -301,6 +346,10 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
         }
         return 0;
       });
+    } else if (order === 'random') {
+      // Use deterministic random shuffle based on user session
+      const seed = generateUserSeed();
+      return shuffleWithSeed(commentsToSort, seed);
     }
     return commentsToSort;
   };
@@ -368,29 +417,54 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
   
   // Render sample comments in preview mode
   const renderPreviewComments = () => {
-    const sampleComments: CommentWithVotes[] = [
+    let sampleComments: CommentWithVotes[] = [];
+    
+    // Add seed comments if they exist
+    if (module.seedComments && module.seedComments.length > 0) {
+      const seedCommentsWithVotes: CommentWithVotes[] = module.seedComments.map((seedComment: SeedComment) => ({
+        ...seedComment,
+        votes: {
+          approve: Math.floor(Math.random() * 10),
+          disapprove: Math.floor(Math.random() * 5),
+          pass: Math.floor(Math.random() * 3)
+        }
+      }));
+      sampleComments = [...sampleComments, ...seedCommentsWithVotes];
+    }
+    
+    // Add some example user-generated comments
+    const exampleComments: CommentWithVotes[] = [
       {
-        id: '1',
+        id: 'example_1',
         text: 'This is a sample comment that participants will vote on. The content will come from your selected text module.',
         userId: 'user1',
         createdAt: new Date().toISOString(),
         votes: { approve: 5, disapprove: 2, pass: 1 }
       },
       {
-        id: '2',
+        id: 'example_2',
         text: 'Participants will be asked to approve, disapprove, or pass on each comment.',
         userId: 'user2',
         createdAt: new Date(Date.now() - 3600000).toISOString(),
         votes: { approve: 3, disapprove: 4, pass: 2 }
       },
       {
-        id: '3',
+        id: 'example_3',
         text: 'You can customize the labels for the voting buttons in the module configuration.',
         userId: 'user3',
         createdAt: new Date(Date.now() - 7200000).toISOString(),
         votes: { approve: 7, disapprove: 1, pass: 0 }
       }
     ];
+    
+    sampleComments = [...sampleComments, ...exampleComments];
+    
+    // Apply sorting to preview comments (for random, just use a simple shuffle for preview)
+    if (sortOrder === 'random') {
+      sampleComments = [...sampleComments].sort(() => Math.random() - 0.5);
+    } else {
+      sampleComments = sortComments(sampleComments, sortOrder);
+    }
     
     return sampleComments.map(comment => renderCommentCard(comment, true));
   };
@@ -407,6 +481,15 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
               <PersonIcon sx={{ fontSize: 14, mr: 0.5 }} />
               {comment.userId}
             </Typography>
+            {comment.id.startsWith('seed_') && isPreview && (
+              <Chip 
+                label="Seed Comment" 
+                size="small" 
+                color="secondary" 
+                variant="outlined"
+                sx={{ fontSize: '0.7rem', height: 20 }}
+              />
+            )}
           </Box>
           
           <Typography variant="body1" sx={{ my: 1 }}>
@@ -650,7 +733,7 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
               Source Likert Module: {sourceLikertModule ? sourceLikertModule.title : 'Not selected'}
             </Typography>
             <Typography variant="body2">
-              Sort Order: {sortOrder === 'time' ? 'By Time' : 'By Opinion'}
+              Sort Order: {sortOrder === 'time' ? 'By Time' : sortOrder === 'opinion' ? 'By Opinion' : 'Random (Shuffled per user)'}
             </Typography>
             <Typography variant="body2">
               Required Votes: {votesRequired}

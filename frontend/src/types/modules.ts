@@ -61,16 +61,26 @@ export interface FaceOfCrowdModule extends ModuleBase {
   fallbackBehavior?: 'hide' | 'normal';
 }
 
+export interface SeedComment {
+  id: string;
+  text: string;
+  userId: string;
+  createdAt: string;
+  likertValue?: number;
+  metadata?: Record<string, any>;
+}
+
 export interface CommentVotingModule extends ModuleBase {
   type: 'comment_voting';
   sourceTextModule: string;
   sourceLikertModule?: string;
-  sortOrder?: 'time' | 'opinion';
+  sortOrder?: 'time' | 'opinion' | 'random';
   minCommentsToVote?: number;
   approveLabel?: string;
   disapproveLabel?: string;
   passLabel?: string;
   commentsPerPage?: number;
+  seedComments?: SeedComment[];
 }
 
 export type Module = 

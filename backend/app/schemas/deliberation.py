@@ -73,16 +73,25 @@ class FaceOfCrowdModule(ModuleBase):
     responseThreshold: Optional[int] = 5
     fallbackBehavior: Optional[str] = "hide"
 
+class SeedComment(BaseModel):
+    id: str
+    text: str
+    userId: str
+    createdAt: str
+    likertValue: Optional[int] = None
+    metadata: Optional[Dict[str, Any]] = None
+
 class CommentVotingModule(ModuleBase):
     type: Literal[ModuleType.COMMENT_VOTING] = ModuleType.COMMENT_VOTING
     sourceTextModule: str  # ID of the text module containing comments to vote on
     sourceLikertModule: Optional[str] = None  # Optional likert module for sorting by opinion
-    sortOrder: Optional[str] = "time"  # "time" or "opinion"
+    sortOrder: Optional[str] = "random"  # "time", "opinion", or "random"
     minCommentsToVote: Optional[int] = 3  # Minimum number of comments a user needs to vote on
     approveLabel: Optional[str] = "Approve"  # Label for approve votes
     disapproveLabel: Optional[str] = "Disapprove"  # Label for disapprove votes
     passLabel: Optional[str] = "Pass"  # Label for pass votes
     commentsPerPage: Optional[int] = 5  # Number of comments to show per page
+    seedComments: Optional[List[SeedComment]] = None  # Predefined comments for voting
 
 Module = Union[
     TextModule, 
@@ -98,6 +107,16 @@ Module = Union[
 class DeliberationConfig(BaseModel):
     modules: List[Dict[str, Any]] = Field(default_factory=list)
     totalPages: int = 1
+    landingPage: Optional[Dict[str, Any]] = Field(default_factory=lambda: {
+        "title": "Welcome to the Deliberation",
+        "content": "Thank you for participating in this deliberation. Please read the following information carefully before proceeding.",
+        "enabled": True
+    })
+    finishingPage: Optional[Dict[str, Any]] = Field(default_factory=lambda: {
+        "title": "Thank You for Your Participation",
+        "content": "Your responses have been recorded successfully. Thank you for taking part in this deliberation.",
+        "enabled": True
+    })
     
     @model_validator(mode='after')
     def validate_and_convert_modules(self):

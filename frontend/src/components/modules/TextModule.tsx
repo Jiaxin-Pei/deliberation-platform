@@ -12,7 +12,7 @@ import {
 import BaseModule from './BaseModule';
 import { TextModule as TextModuleType, ModuleBase } from '../../types/modules';
 import { Info as InfoIcon } from '@mui/icons-material';
-import { processModuleReferences } from '../../utils/moduleReferences';
+import { processModuleReferencesPlainText } from '../../utils/moduleReferences';
 
 interface TextModuleProps {
   module: TextModuleType;
@@ -64,9 +64,9 @@ const TextModule: React.FC<TextModuleProps> = ({
     (!module.minLength || textLength >= module.minLength) &&
     (!module.maxLength || textLength <= module.maxLength);
 
-  // Process module references in placeholder
+  // Process module references in placeholder (always resolve references)
   const processedPlaceholder = module.placeholder 
-    ? processModuleReferences(module.placeholder, moduleValues, module.id)
+    ? processModuleReferencesPlainText(module.placeholder, moduleValues, module.id)
     : "Enter your response...";
 
   // Auto-populate with the placeholder text when:

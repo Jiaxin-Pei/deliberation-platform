@@ -137,6 +137,30 @@ def get_deliberation(
                 processed_modules.append(filtered_module)
                 # print(f"[DEBUG] Processed text module: {filtered_module}")
             
+            elif module_type == 'comment_voting':
+                # For comment voting modules, ensure we preserve all specific fields including seedComments
+                filtered_module = {
+                    'id': module.get('id', ''),
+                    'type': module_type,
+                    'title': module.get('title', ''),
+                    'description': module.get('description'),
+                    'required': module.get('required', False),
+                    'pageIndex': module.get('pageIndex', 0),
+                    'sourceTextModule': module.get('sourceTextModule', ''),
+                    'sourceLikertModule': module.get('sourceLikertModule'),
+                    'sortOrder': module.get('sortOrder', 'time'),
+                    'minCommentsToVote': module.get('minCommentsToVote', 3),
+                    'approveLabel': module.get('approveLabel', 'Approve'),
+                    'disapproveLabel': module.get('disapproveLabel', 'Disapprove'),
+                    'passLabel': module.get('passLabel', 'Pass'),
+                    'commentsPerPage': module.get('commentsPerPage', 5),
+                    'seedComments': module.get('seedComments', [])
+                }
+                # Remove any None values
+                filtered_module = {k: v for k, v in filtered_module.items() if v is not None}
+                processed_modules.append(filtered_module)
+                # print(f"[DEBUG] Processed comment_voting module: {filtered_module}")
+            
             else:
                 # For other module types, keep as is
                 processed_modules.append(module)

@@ -66,6 +66,7 @@ const Participate: React.FC = () => {
   const [moduleResponses, setModuleResponses] = useState<Record<string, any[]>>({});
   const [firstIncompleteModuleId, setFirstIncompleteModuleId] = useState<string>('');
   const [moduleErrors, setModuleErrors] = useState<Record<string, string>>({});
+  const [pageVisitTimestamps, setPageVisitTimestamps] = useState<Record<number, string>>({});
   const theme = useTheme();
   
   // Define module highlight animation styles
@@ -113,6 +114,17 @@ const Participate: React.FC = () => {
   // Calculate progress percentage
   const totalPages = deliberation?.config.totalPages || 1;
   const progressPercentage = ((currentPage + 1) / (totalPages + 1)) * 100;
+
+  // Track page visits with timestamps
+  useEffect(() => {
+    if (deliberation && !pageVisitTimestamps[currentPage]) {
+      const timestamp = new Date().toISOString();
+      setPageVisitTimestamps(prev => ({
+        ...prev,
+        [currentPage]: timestamp
+      }));
+    }
+  }, [currentPage, deliberation, pageVisitTimestamps]);
   
   useEffect(() => {
     // Generate or retrieve session ID
@@ -429,11 +441,14 @@ const Participate: React.FC = () => {
         defaultOpinion = String(moduleValues[firstTextModule.id].value);
       }
 
-      // Create response metadata with just the values
+      // Create response metadata with module values and page visit timestamps
       const responseMetadata: Record<string, any> = {};
       Object.keys(moduleValues).forEach(moduleId => {
         responseMetadata[moduleId] = moduleValues[moduleId].value;
       });
+
+      // Add page visit timestamps to metadata
+      responseMetadata._page_visits = pageVisitTimestamps;
 
       // Use apiService to submit the response consistently
       await apiService.submitResponse(id, {
