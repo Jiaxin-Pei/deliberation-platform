@@ -65,8 +65,8 @@ api.interceptors.response.use(
         const currentTime = new Date().getTime();
         const token = localStorage.getItem('token');
         
-        // If token exists and timestamp exists and is less than 1 hour old, try to refresh the session
-        if (token && tokenTimestamp && (currentTime - parseInt(tokenTimestamp)) < 60 * 60 * 1000) {
+        // If token exists and timestamp exists and is less than 24 hours old, try to refresh the session
+        if (token && tokenTimestamp && (currentTime - parseInt(tokenTimestamp)) < 24 * 60 * 60 * 1000) {
           // Token is still within our extended session window
           // Update the timestamp to refresh the session
           localStorage.setItem('token_timestamp', currentTime.toString());

@@ -56,7 +56,7 @@ def login_access_token(
                 detail="Incorrect email or password",
             )
         
-        access_token_expires = timedelta(minutes=60)  # Token expires in 60 minutes
+        access_token_expires = timedelta(minutes=1440)  # Token expires in 24 hours
         return {
             "access_token": create_access_token(
                 subject=str(user.id), expires_delta=access_token_expires
@@ -95,7 +95,7 @@ def login_json(
                 detail="Incorrect email or password",
             )
         
-        access_token_expires = timedelta(minutes=60)  # Token expires in 60 minutes
+        access_token_expires = timedelta(minutes=1440)  # Token expires in 24 hours
         return {
             "access_token": create_access_token(
                 subject=str(user.id), expires_delta=access_token_expires

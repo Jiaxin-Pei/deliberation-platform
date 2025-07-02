@@ -120,9 +120,9 @@ export const AuthProvider: React.ComponentType<AuthProviderProps> = ({ children 
     const tokenTimestamp = localStorage.getItem('token_timestamp');
     if (tokenTimestamp) {
       const currentTime = new Date().getTime();
-      // If token is more than 50 minutes old (but less than 60 minutes), refresh it
-      if ((currentTime - parseInt(tokenTimestamp)) > 50 * 60 * 1000 &&
-          (currentTime - parseInt(tokenTimestamp)) < 60 * 60 * 1000) {
+      // If token is more than 23 hours old (but less than 24 hours), refresh it
+      if ((currentTime - parseInt(tokenTimestamp)) > 23 * 60 * 60 * 1000 &&
+          (currentTime - parseInt(tokenTimestamp)) < 24 * 60 * 60 * 1000) {
         // Update token timestamp to extend session
         localStorage.setItem('token_timestamp', currentTime.toString());
       }
@@ -131,8 +131,8 @@ export const AuthProvider: React.ComponentType<AuthProviderProps> = ({ children 
 
   // Add a periodic check for token validity
   useEffect(() => {
-    // Check token every 5 minutes
-    const intervalId = setInterval(checkAndRefreshToken, 5 * 60 * 1000);
+    // Check token every hour
+    const intervalId = setInterval(checkAndRefreshToken, 60 * 60 * 1000);
     
     return () => clearInterval(intervalId);
   }, []);

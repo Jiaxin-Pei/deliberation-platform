@@ -16,10 +16,10 @@ const PrivateRoute: React.FC<PrivateRouteProps> = ({ children }) => {
     const tokenTimestamp = localStorage.getItem('token_timestamp');
     
     if (token && tokenTimestamp) {
-      // If token exists and was created less than 1 hour ago, allow access
+      // If token exists and was created less than 24 hours ago, allow access
       const currentTime = new Date().getTime();
-      if ((currentTime - parseInt(tokenTimestamp)) < 60 * 60 * 1000) {
-        // Token is less than 1 hour old, render children
+      if ((currentTime - parseInt(tokenTimestamp)) < 24 * 60 * 60 * 1000) {
+        // Token is less than 24 hours old, render children
         return <>{children}</>;
       }
     }
