@@ -11,27 +11,48 @@ The frontend application uses the following files for environment configuration:
 
 ## Setting Up for Local Development
 
-1. Copy the example environment file:
+1. Create a `.env` file in the frontend directory:
 ```bash
-cp .env.example .env
+touch .env
 ```
 
-2. For local development, keep the default setting:
+2. Add the following configuration for local development:
 ```
+# API Configuration
 REACT_APP_API_BASE_URL=http://localhost:8000
+
+# Application Configuration
+REACT_APP_ENV=development
+
+# Beta Testing Message (appears below login/signup forms)
+# Set to empty string to hide the message
+REACT_APP_BETA_MESSAGE=Deliberation.io is under beta testing and active development. For tech support, please contact pedropei@stanford.edu
+
+# Build Configuration
+GENERATE_SOURCEMAP=true
 ```
 
-This points to your local backend server running on port 8000.
+The API base URL points to your local backend server running on port 8000.
 
 ## Setting Up for Production
 
-When deploying to a production environment, set the API base URL to your domain:
+When deploying to a production environment, configure the following variables:
 
 ```
+# API Configuration
 REACT_APP_API_BASE_URL=https://your-domain.com/api
+
+# Application Configuration
+REACT_APP_ENV=production
+
+# Beta Testing Message (customize or remove for production)
+REACT_APP_BETA_MESSAGE=Contact support@yourcompany.com for assistance
+
+# Build Configuration (disable source maps for production)
+GENERATE_SOURCEMAP=false
 ```
 
-This assumes your API is served under the `/api` path on your domain.
+This assumes your API is served under the `/api` path on your domain. The beta message can be customized for production or set to an empty string to hide it completely.
 
 ## Environment Variables Reference
 
@@ -40,6 +61,7 @@ This assumes your API is served under the `/api` path on your domain.
 | `REACT_APP_API_BASE_URL` | The base URL for API requests | `http://localhost:8000` or `https://your-domain.com/api` |
 | `REACT_APP_ENV` | The current environment | `development`, `production`, or `test` |
 | `REACT_APP_VERSION` | Application version | `1.0.0` |
+| `REACT_APP_BETA_MESSAGE` | Beta testing message shown below login/signup forms | Any text or empty string to hide |
 | `GENERATE_SOURCEMAP` | Whether to generate source maps | `true` or `false` |
 
 ## How Environment Variables Are Used

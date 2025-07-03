@@ -311,6 +311,30 @@ const SignUp: React.FC = () => {
             </Box>
           </Box>
         </Paper>
+
+        {process.env.REACT_APP_BETA_MESSAGE && (
+          <Alert 
+            severity="info" 
+            sx={{ 
+              width: '100%', 
+              maxWidth: 480,
+              mt: 3,
+              borderRadius: 2,
+              backgroundColor: 'rgba(37, 99, 235, 0.05)',
+              border: '1px solid rgba(37, 99, 235, 0.1)',
+              '& .MuiAlert-message': {
+                fontSize: '0.9rem',
+                textAlign: 'center',
+                width: '100%',
+              },
+              '& .MuiAlert-icon': {
+                color: 'primary.main',
+              },
+            }}
+          >
+            {process.env.REACT_APP_BETA_MESSAGE}
+          </Alert>
+        )}
       </Box>
     </Container>
   );
