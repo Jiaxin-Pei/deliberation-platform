@@ -569,7 +569,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
           sx={{
             width: 350,
             minWidth: 300,
-            height: 'calc(100vh - 80px)', // Fixed height based on viewport
+            height: 'calc(100vh - 60px)', // Increased height for better module selection
             display: 'flex',
             flexDirection: 'column',
             borderRadius: 0,
@@ -639,7 +639,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
           <Box sx={{ 
             borderBottom: `1px solid ${theme.palette.divider}`,
             flexShrink: 0,
-            maxHeight: '60vh',
+            maxHeight: '45vh',
             overflow: 'auto'
           }}>
             <Box sx={{ p: 2, pb: 1 }}>
