@@ -147,21 +147,17 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
     }
   }, [value]);
   
-  // Fetch comments from the API and include seed comments
+    // Fetch comments from the API and include seed comments
   useEffect(() => {
     const fetchComments = async () => {
-      if (!sourceTextModule) {
-        setLoading(false);
-        return;
-      }
-      
       try {
         setLoading(true);
         setError(null);
         
         let processedComments: CommentWithVotes[] = [];
         
-        if (!isEditing) {
+        // Only fetch API comments if there's a text module and we're not in editing mode
+        if (sourceTextModule && !isEditing) {
           // In participation mode, fetch real comments from API
           // Get deliberation ID from URL
           const urlParts = window.location.pathname.split('/');
@@ -232,7 +228,7 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
           }
         }
         
-        // Add seed comments to the list (both in editing and participation mode)
+        // Always add seed comments to the list if they exist (both in editing and participation mode)
         if (module.seedComments && module.seedComments.length > 0) {
           const seedCommentsWithVotes: CommentWithVotes[] = module.seedComments.map((seedComment: SeedComment) => ({
             ...seedComment,
@@ -242,7 +238,7 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
               pass: 0
             }
           }));
-          
+         
           // Combine seed comments with API comments
           processedComments = [...processedComments, ...seedCommentsWithVotes];
           console.log(`Added ${module.seedComments.length} seed comments to the list`);
@@ -681,9 +677,15 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
       {renderProgressBar()}
       
       {/* Source module warnings */}
-      {!sourceTextModule && (
+      {!sourceTextModule && (!module.seedComments || module.seedComments.length === 0) && (
         <Alert severity="warning" sx={{ mb: 2 }}>
-          This module requires a text module to be linked. Please edit the module settings to select a text module.
+          This module requires either a text module to be linked or seed comments to be configured. Please edit the module settings to select a text module or add seed comments.
+        </Alert>
+      )}
+      
+      {!sourceTextModule && module.seedComments && module.seedComments.length > 0 && isEditing && (
+        <Alert severity="info" sx={{ mb: 2 }}>
+          This module is showing seed comments only. Link a text module to include participant-generated comments.
         </Alert>
       )}
       
@@ -714,7 +716,11 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
             No comments available yet
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-            Once other participants have submitted their responses, comments will appear here for you to vote on.
+            {!sourceTextModule && (!module.seedComments || module.seedComments.length === 0) ? (
+              <>This module needs either a text module to be linked or seed comments to be configured. Please check the module settings.</>
+            ) : (
+              <>Once other participants have submitted their responses, comments will appear here for you to vote on.</>
+            )}
           </Typography>
         </Paper>
       )}
