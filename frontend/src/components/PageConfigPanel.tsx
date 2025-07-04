@@ -1,0 +1,204 @@
+import React, { useState } from 'react';
+import {
+  Box,
+  Typography,
+  TextField,
+  Button,
+  FormControl,
+  FormControlLabel,
+  Switch,
+  Select,
+  MenuItem,
+  InputLabel,
+  Stack,
+  Chip,
+  Divider,
+  IconButton,
+  Alert,
+  Tooltip,
+  Accordion,
+  AccordionSummary,
+  AccordionDetails,
+  List,
+  ListItem,
+  ListItemText,
+  ListItemSecondaryAction,
+  Paper,
+  useTheme,
+  alpha,
+} from '@mui/material';
+import {
+  Add as AddIcon,
+  Delete as DeleteIcon,
+  Info as InfoIcon,
+  ExpandMore as ExpandMoreIcon,
+  Save as SaveIcon,
+  Refresh as ResetIcon,
+} from '@mui/icons-material';
+
+interface Page {
+  id: string;
+  title: string;
+  order: number;
+}
+
+interface PageConfigPanelProps {
+  page: Page;
+  onUpdate: (updatedPage: Page) => void;
+  existingPages: Page[];
+  moduleCount: number;
+}
+
+const PageConfigPanel: React.FC<PageConfigPanelProps> = ({
+  page,
+  onUpdate,
+  existingPages,
+  moduleCount,
+}) => {
+  const theme = useTheme();
+  const [expandedSections, setExpandedSections] = useState<string[]>(['basic', 'info']);
+
+  const handleSectionToggle = (section: string) => {
+    setExpandedSections(prev => 
+      prev.includes(section) 
+        ? prev.filter(s => s !== section)
+        : [...prev, section]
+    );
+  };
+
+  const handleFieldChange = (field: string, value: any) => {
+    // Normalize string fields: convert empty strings to undefined if the original value was undefined
+    let normalizedValue = value;
+    if (typeof value === 'string' && value.trim() === '') {
+      const originalValue = (page as any)[field];
+      // If the original value was undefined, keep it as undefined when empty
+      if (originalValue === undefined) {
+        normalizedValue = undefined;
+      }
+    }
+    
+    const updatedPage = { ...page, [field]: normalizedValue } as Page;
+    onUpdate(updatedPage);
+  };
+
+  // Check if the current page ID is unique
+  const isPageIdDuplicate = (id: string) => {
+    // Don't flag as duplicate if it's the same as the current page's original ID
+    return existingPages.some(p => p.id === id && p !== page);
+  };
+
+  const renderBasicConfiguration = () => (
+    <Accordion 
+      expanded={expandedSections.includes('basic')}
+      onChange={() => handleSectionToggle('basic')}
+    >
+      <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+        <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
+          Basic Settings
+        </Typography>
+      </AccordionSummary>
+      <AccordionDetails>
+        <Stack spacing={2}>
+          <TextField
+            fullWidth
+            label="Page Title"
+            value={page.title}
+            onChange={(e) => handleFieldChange('title', e.target.value)}
+            size="small"
+            helperText="The title displayed for this page in the navigation"
+          />
+          
+          <TextField
+            fullWidth
+            label="Page ID"
+            value={page.id}
+            onChange={(e) => handleFieldChange('id', e.target.value.replace(/[^a-z0-9_-]/g, ''))}
+            size="small"
+            error={isPageIdDuplicate(page.id)}
+            helperText={
+              isPageIdDuplicate(page.id) 
+                ? "This ID is already in use. Please choose a unique identifier."
+                : "Unique identifier for this page. Used for system references and navigation."
+            }
+            InputProps={{
+              endAdornment: (
+                <Tooltip title="This ID is used to uniquely identify this page in the system">
+                  <InfoIcon color={isPageIdDuplicate(page.id) ? "error" : "info"} sx={{ cursor: 'help', ml: 1 }} />
+                </Tooltip>
+              )
+            }}
+          />
+          
+          <TextField
+            fullWidth
+            label="Page Order"
+            type="number"
+            value={page.order}
+            onChange={(e) => handleFieldChange('order', parseInt(e.target.value) || 0)}
+            size="small"
+            helperText="The order in which this page appears in the sequence"
+            inputProps={{ min: 0, max: 100 }}
+          />
+        </Stack>
+      </AccordionDetails>
+    </Accordion>
+  );
+
+  const renderPageInfo = () => (
+    <Accordion 
+      expanded={expandedSections.includes('info')}
+      onChange={() => handleSectionToggle('info')}
+    >
+      <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+        <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
+          Page Information
+        </Typography>
+      </AccordionSummary>
+      <AccordionDetails>
+        <Stack spacing={2}>
+          <Box sx={{ 
+            p: 2, 
+            bgcolor: alpha(theme.palette.primary.main, 0.04), 
+            borderRadius: 1,
+            border: `1px solid ${alpha(theme.palette.primary.main, 0.12)}`
+          }}>
+            <Typography variant="body2" color="text.secondary" gutterBottom>
+              Page Statistics
+            </Typography>
+            <Stack spacing={1}>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+                <Typography variant="body2">Page Number:</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                  {page.order + 1}
+                </Typography>
+              </Box>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+                <Typography variant="body2">Module Count:</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                  {moduleCount}
+                </Typography>
+              </Box>
+              <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+                <Typography variant="body2">Page ID:</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 600, fontFamily: 'monospace' }}>
+                  {page.id}
+                </Typography>
+              </Box>
+            </Stack>
+          </Box>
+        </Stack>
+      </AccordionDetails>
+    </Accordion>
+  );
+
+  return (
+    <Box sx={{ p: 2 }}>
+      <Stack spacing={2}>
+        {renderBasicConfiguration()}
+        {renderPageInfo()}
+      </Stack>
+    </Box>
+  );
+};
+
+export default PageConfigPanel; 
