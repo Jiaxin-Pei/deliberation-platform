@@ -19,12 +19,23 @@ interface Page {
   order: number;
 }
 
+interface LandingExitPage {
+  title: string;
+  content: string;
+  enabled: boolean;
+  buttonText?: string;
+  buttonUrl?: string;
+  buttonEnabled?: boolean;
+}
+
 interface DeliberationData {
   title: string;
   description: string;
   modules: Module[];
   pages: Page[];
   totalPages: number;
+  landingPage: LandingExitPage;
+  exitPage: LandingExitPage;
 }
 
 const CreateDeliberation: React.FC = () => {
@@ -55,7 +66,23 @@ const CreateDeliberation: React.FC = () => {
             deliberationData.config = { 
               modules: [], 
               pages: [{ id: uuidv4(), title: 'Page 1', order: 0 }], 
-              totalPages: 1 
+              totalPages: 1,
+              landingPage: {
+                title: 'Welcome to the Deliberation',
+                content: 'Thank you for participating in this deliberation. Please read the following information carefully before proceeding.',
+                enabled: true,
+                buttonText: '',
+                buttonUrl: '',
+                buttonEnabled: false,
+              },
+              finishingPage: {
+                title: 'Thank You for Your Participation',
+                content: 'Your responses have been recorded successfully. Thank you for taking part in this deliberation.',
+                enabled: true,
+                buttonText: '',
+                buttonUrl: '',
+                buttonEnabled: false,
+              },
             };
           }
           
@@ -103,7 +130,23 @@ const CreateDeliberation: React.FC = () => {
             description: deliberationData.description || '',
             modules: modules,
             pages: pages,
-            totalPages: totalPages
+            totalPages: totalPages,
+            landingPage: deliberationData.config.landingPage || {
+              title: 'Welcome to the Deliberation',
+              content: 'Thank you for participating in this deliberation. Please read the following information carefully before proceeding.',
+              enabled: true,
+              buttonText: '',
+              buttonUrl: '',
+              buttonEnabled: false,
+            },
+            exitPage: deliberationData.config.exitPage || deliberationData.config.finishingPage || {
+              title: 'Thank You for Your Participation',
+              content: 'Your responses have been recorded successfully. Thank you for taking part in this deliberation.',
+              enabled: true,
+              buttonText: '',
+              buttonUrl: '',
+              buttonEnabled: false,
+            },
           });
           
         } catch (err) {
@@ -169,17 +212,23 @@ const CreateDeliberation: React.FC = () => {
           config: {
             modules: serializedModules,
             pages: serializedPages,
-            totalPages: data.totalPages
+            totalPages: data.totalPages,
+            landingPage: data.landingPage,
+            finishingPage: data.exitPage, // Backend uses finishingPage instead of exitPage
           }
         };
       } else {
-        // For create: keep original structure
+        // For create: keep original structure with config
         requestData = {
           title: data.title,
           description: data.description || '',
-          modules: serializedModules,
-          pages: serializedPages,
-          totalPages: data.totalPages
+          config: {
+            modules: serializedModules,
+            pages: serializedPages,
+            totalPages: data.totalPages,
+            landingPage: data.landingPage,
+            finishingPage: data.exitPage, // Backend uses finishingPage instead of exitPage
+          }
         };
       }
 

@@ -38,6 +38,7 @@ import {
   Select,
   FormControl,
   InputLabel,
+  Container,
 } from '@mui/material';
 import {
   Add as AddIcon,
@@ -57,6 +58,8 @@ import {
   Pause as PauseIcon,
   Menu as MenuIcon,
   Close as CloseIcon,
+  Home as HomeIcon,
+  ExitToApp as ExitToAppIcon,
 } from '@mui/icons-material';
 import { DragDropContext, Droppable, Draggable, DropResult } from 'react-beautiful-dnd';
 import { Module, ModuleBase, ModuleType } from '../types/modules';
@@ -64,6 +67,7 @@ import ModuleFactory from './modules/ModuleFactory';
 import ModuleEditor from './modules/ModuleEditor';
 import ModuleConfigPanel from './ModuleConfigPanel';
 import PageConfigPanel from './PageConfigPanel';
+import LandingExitConfigPanel from './LandingExitConfigPanel';
 import { v4 as uuidv4 } from 'uuid';
 
 interface Page {
@@ -72,16 +76,27 @@ interface Page {
   order: number;
 }
 
+interface LandingExitPage {
+  title: string;
+  content: string;
+  enabled: boolean;
+  buttonText?: string;
+  buttonUrl?: string;
+  buttonEnabled?: boolean;
+}
+
 interface DeliberationData {
   title: string;
   description: string;
   modules: Module[];
   pages: Page[];
   totalPages: number;
+  landingPage: LandingExitPage;
+  exitPage: LandingExitPage;
 }
 
 interface DeliberationEditorProps {
-  initialData?: DeliberationData;
+  initialData?: Partial<DeliberationData>;
   onSave: (data: DeliberationData) => void;
   onCancel: () => void;
   isEditMode?: boolean;
@@ -98,12 +113,40 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
   const theme = useTheme();
   
   // State management
-  const initialDeliberationData = initialData || {
+  const defaultLandingPage = {
+    title: 'Welcome to the Deliberation',
+    content: 'Thank you for participating in this deliberation. Please read the following information carefully before proceeding.',
+    enabled: true,
+    buttonText: '',
+    buttonUrl: '',
+    buttonEnabled: false,
+  };
+
+  const defaultExitPage = {
+    title: 'Thank You for Your Participation',
+    content: 'Your responses have been recorded successfully. Thank you for taking part in this deliberation.',
+    enabled: true,
+    buttonText: '',
+    buttonUrl: '',
+    buttonEnabled: false,
+  };
+
+  const initialDeliberationData: DeliberationData = initialData ? {
+    title: initialData.title || '',
+    description: initialData.description || '',
+    modules: initialData.modules || [],
+    pages: initialData.pages || [{ id: uuidv4(), title: 'Page 1', order: 0 }],
+    totalPages: initialData.totalPages || 1,
+    landingPage: initialData.landingPage || defaultLandingPage,
+    exitPage: initialData.exitPage || defaultExitPage,
+  } : {
     title: '',
     description: '',
     modules: [],
     pages: [{ id: uuidv4(), title: 'Page 1', order: 0 }],
     totalPages: 1,
+    landingPage: defaultLandingPage,
+    exitPage: defaultExitPage,
   };
 
   const [deliberationData, setDeliberationData] = useState<DeliberationData>(initialDeliberationData);
@@ -129,7 +172,10 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
   // New state for page/module tree structure
   const [expandedPages, setExpandedPages] = useState<Set<number>>(new Set([0])); // Start with first page expanded
   const [selectedPageId, setSelectedPageId] = useState<string | null>(null); // Track selected page ID
-  const [selectedType, setSelectedType] = useState<'page' | 'module' | null>(null); // Track what type is selected
+  const [selectedType, setSelectedType] = useState<'page' | 'module' | 'landing' | 'exit' | null>(null); // Track what type is selected
+  
+  // New state for left panel tabs
+  const [leftPanelTab, setLeftPanelTab] = useState<'basic' | 'landing-exit' | 'pages-modules'>('basic');
 
   // Deep comparison function to check if deliberation data has changed
   const deepEqual = (obj1: any, obj2: any): boolean => {
@@ -240,6 +286,32 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
       }
       return newSet;
     });
+  };
+
+  const handleLandingPageSelect = () => {
+    setSelectedType('landing');
+    setSelectedPageId(null);
+    setSelectedModuleId(null);
+  };
+
+  const handleExitPageSelect = () => {
+    setSelectedType('exit');
+    setSelectedPageId(null);
+    setSelectedModuleId(null);
+  };
+
+  const handleUpdateLandingPage = (landingPage: LandingExitPage) => {
+    setDeliberationData(prev => ({
+      ...prev,
+      landingPage,
+    }));
+  };
+
+  const handleUpdateExitPage = (exitPage: LandingExitPage) => {
+    setDeliberationData(prev => ({
+      ...prev,
+      exitPage,
+    }));
   };
 
   // Page management
@@ -636,7 +708,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
 
       {/* Main Content */}
       <Box sx={{ flex: 1, display: 'flex' }}>
-        {/* Left Sidebar - Pages and Modules */}
+        {/* Left Sidebar - Configuration Tabs */}
         <Paper
           elevation={1}
           sx={{
@@ -650,37 +722,59 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
             overflow: 'hidden', // Prevent outer scrolling
           }}
         >
-          {/* Deliberation Info Section - Fixed Height */}
+          {/* Tab Header */}
           <Box sx={{ 
             borderBottom: `1px solid ${theme.palette.divider}`,
             flexShrink: 0 // Don't shrink this section
           }}>
-            <Accordion 
-              expanded={deliberationSettingsExpanded}
-              onChange={() => setDeliberationSettingsExpanded(!deliberationSettingsExpanded)}
+            <Tabs 
+              value={leftPanelTab} 
+              onChange={(event, newValue) => setLeftPanelTab(newValue)}
+              variant="fullWidth"
               sx={{ 
-                boxShadow: 'none',
-                '&:before': { display: 'none' },
-                '& .MuiAccordionSummary-root': {
-                  minHeight: 48,
-                  '&.Mui-expanded': {
-                    minHeight: 48,
-                  },
+                '& .MuiTabs-indicator': {
+                  height: 2,
                 },
+                '& .MuiTab-root': {
+                  minHeight: 48,
+                  fontSize: '0.875rem',
+                  fontWeight: 600,
+                }
               }}
             >
-              <AccordionSummary 
-                expandIcon={<ExpandMoreIcon />}
-                sx={{ 
-                  px: 2,
-                  borderBottom: deliberationSettingsExpanded ? `1px solid ${theme.palette.divider}` : 'none'
-                }}
-              >
-                <Typography variant="h6" sx={{ fontWeight: 600 }}>
-                  Deliberation Settings
-                </Typography>
-              </AccordionSummary>
-              <AccordionDetails sx={{ p: 2 }}>
+              <Tab 
+                label="Basic" 
+                value="basic" 
+                icon={<SettingsIcon />}
+                iconPosition="start"
+                sx={{ textTransform: 'none' }}
+              />
+              <Tab 
+                label="Landing & Exit" 
+                value="landing-exit" 
+                icon={<HomeIcon />}
+                iconPosition="start"
+                sx={{ textTransform: 'none' }}
+              />
+              <Tab 
+                label="Pages & Modules" 
+                value="pages-modules" 
+                icon={<PageIcon />}
+                iconPosition="start"
+                sx={{ textTransform: 'none' }}
+              />
+            </Tabs>
+          </Box>
+
+          {/* Tab Content Area - Flexible but constrained */}
+          <Box sx={{ 
+            flex: 1,
+            overflow: 'auto',
+            minHeight: 0
+          }}>
+            {/* Basic Settings Tab */}
+            {leftPanelTab === 'basic' && (
+              <Box sx={{ p: 2 }}>
                 <Stack spacing={2}>
                   <TextField
                     fullWidth
@@ -704,31 +798,98 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
                     size="small"
                   />
                 </Stack>
-              </AccordionDetails>
-            </Accordion>
-          </Box>
-
-          {/* Pages and Modules Tree Section - Flexible but constrained */}
-          <Box sx={{ 
-            flex: 1,
-            overflow: 'auto',
-            minHeight: 0
-          }}>
-            <Box sx={{ p: 2, pb: 1 }}>
-              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
-                <Typography variant="h6" sx={{ fontWeight: 600 }}>
-                  Pages & Modules
-                </Typography>
-                <Button
-                  size="small"
-                  startIcon={<AddIcon />}
-                  onClick={handleAddPage}
-                  variant="text"
-                >
-                  Add Page
-                </Button>
               </Box>
-            </Box>
+            )}
+
+            {/* Landing & Exit Settings Tab */}
+            {leftPanelTab === 'landing-exit' && (
+              <Box sx={{ p: 2 }}>
+                <Stack spacing={2}>
+                  <Paper
+                    variant="outlined"
+                    sx={{
+                      p: 2,
+                      cursor: 'pointer',
+                      border: selectedType === 'landing' ? `2px solid ${theme.palette.primary.main}` : '1px solid',
+                      borderColor: selectedType === 'landing' ? theme.palette.primary.main : theme.palette.divider,
+                      '&:hover': {
+                        borderColor: theme.palette.primary.main,
+                        bgcolor: alpha(theme.palette.primary.main, 0.04),
+                      },
+                    }}
+                    onClick={handleLandingPageSelect}
+                  >
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                      <HomeIcon color="primary" />
+                      <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
+                        Landing Page
+                      </Typography>
+                      <Chip 
+                        label={deliberationData.landingPage.enabled ? 'Enabled' : 'Disabled'}
+                        size="small"
+                        color={deliberationData.landingPage.enabled ? 'success' : 'default'}
+                        variant="outlined"
+                      />
+                    </Box>
+                    <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                      {deliberationData.landingPage.title}
+                    </Typography>
+                  </Paper>
+
+                  <Paper
+                    variant="outlined"
+                    sx={{
+                      p: 2,
+                      cursor: 'pointer',
+                      border: selectedType === 'exit' ? `2px solid ${theme.palette.secondary.main}` : '1px solid',
+                      borderColor: selectedType === 'exit' ? theme.palette.secondary.main : theme.palette.divider,
+                      '&:hover': {
+                        borderColor: theme.palette.secondary.main,
+                        bgcolor: alpha(theme.palette.secondary.main, 0.04),
+                      },
+                    }}
+                    onClick={handleExitPageSelect}
+                  >
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                      <ExitToAppIcon color="secondary" />
+                      <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
+                        Exit Page
+                      </Typography>
+                      <Chip 
+                        label={deliberationData.exitPage.enabled ? 'Enabled' : 'Disabled'}
+                        size="small"
+                        color={deliberationData.exitPage.enabled ? 'success' : 'default'}
+                        variant="outlined"
+                      />
+                    </Box>
+                    <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                      {deliberationData.exitPage.title}
+                    </Typography>
+                  </Paper>
+                </Stack>
+              </Box>
+            )}
+
+            {/* Pages & Modules Tab */}
+            {leftPanelTab === 'pages-modules' && (
+              <Box>
+                <Box sx={{ p: 2, pb: 1 }}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
+                    <Typography variant="h6" sx={{ fontWeight: 600 }}>
+                      Pages & Modules
+                    </Typography>
+                    <Button
+                      size="small"
+                      startIcon={<AddIcon />}
+                      onClick={handleAddPage}
+                      variant="text"
+                    >
+                      Add Page
+                    </Button>
+                  </Box>
+                </Box>
+
+                {/* Pages and Modules Tree */}
 
             <DragDropContext onDragEnd={handlePageDragEnd}>
               <Droppable droppableId="pages">
@@ -942,6 +1103,8 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
                 )}
               </Droppable>
             </DragDropContext>
+              </Box>
+            )}
           </Box>
         </Paper>
 
@@ -949,58 +1112,139 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
         <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', borderRight: `1px solid ${theme.palette.divider}` }}>
             <Box sx={{ p: 2, borderBottom: `1px solid ${theme.palette.divider}` }}>
               <Typography variant="h6" sx={{ fontWeight: 600 }}>
-                Preview - Page {selectedPageIndex + 1}
+                {selectedType === 'landing' ? 'Landing Page Preview' : 
+                 selectedType === 'exit' ? 'Exit Page Preview' : 
+                 `Preview - Page ${selectedPageIndex + 1}`}
               </Typography>
               <Typography variant="body2" color="text.secondary">
-                {deliberationData.pages.find(p => p.order === selectedPageIndex)?.title}
+                {selectedType === 'landing' ? 'What participants see before starting' :
+                 selectedType === 'exit' ? 'What participants see after completing' :
+                 deliberationData.pages.find(p => p.order === selectedPageIndex)?.title}
               </Typography>
             </Box>
 
             <Box sx={{ flex: 1, overflow: 'auto', p: 2 }}>
-              {getCurrentPageModules().length === 0 ? (
-                <Box sx={{ 
-                  display: 'flex', 
-                  flexDirection: 'column', 
-                  alignItems: 'center', 
-                  justifyContent: 'center',
-                  height: '100%',
-                  color: 'text.secondary',
-                }}>
-                  <PreviewIcon sx={{ fontSize: 64, mb: 2, opacity: 0.5 }} />
-                  <Typography variant="h6" sx={{ mb: 1 }}>
-                    No Modules to Preview
-                  </Typography>
-                  <Typography variant="body2" textAlign="center">
-                    Add modules to this page to see them previewed here.
-                  </Typography>
-                </Box>
-              ) : (
-                <Stack spacing={3}>
-                  {getCurrentPageModules().map((module) => (
-                    <Box 
-                      key={module.id}
-                      sx={{
-                        border: selectedModuleId === module.id 
-                          ? `2px solid ${theme.palette.secondary.main}` 
-                          : `1px solid ${theme.palette.divider}`,
-                        borderRadius: 2,
-                        transition: 'border-color 0.2s ease',
-                      }}
-                    >
-                      <ModuleFactory
-                        module={module}
-                        onDelete={() => {}}
-                        isEditing={false}
-                        value={previewModuleValues[module.id]?.value || getDefaultValueForModule(module)}
-                        onChange={(value) => handlePreviewValueChange(module.id, value)}
-                        moduleValues={getCompleteModuleValues()}
-                        moduleReferences={getCompleteModuleValues()}
-                        existingModules={deliberationData.modules}
-                        showDebug={false}
-                      />
+              {/* Landing Page Preview */}
+              {selectedType === 'landing' && (
+                <Container maxWidth="md" sx={{ py: 8 }}>
+                  <Card elevation={3} sx={{ borderRadius: 3 }}>
+                    <CardContent sx={{ p: 4, textAlign: 'center' }}>
+                      {deliberationData.landingPage.enabled ? (
+                        <>
+                          <Typography variant="h4" gutterBottom color="primary">
+                            {deliberationData.landingPage.title}
+                          </Typography>
+                          <Typography 
+                            variant="body1" 
+                            sx={{ 
+                              mb: 4, 
+                              maxWidth: 800, 
+                              mx: 'auto',
+                              whiteSpace: 'pre-wrap',
+                              '& *': { maxWidth: '100%' }
+                            }}
+                            dangerouslySetInnerHTML={{ __html: deliberationData.landingPage.content }}
+                          />
+                          <Button variant="contained" size="large" disabled sx={{ mt: 2 }}>
+                            Start Deliberation
+                          </Button>
+                        </>
+                      ) : (
+                        <Alert severity="info">
+                          Landing page is disabled. Participants will go directly to the first page.
+                        </Alert>
+                      )}
+                    </CardContent>
+                  </Card>
+                </Container>
+              )}
+
+              {/* Exit Page Preview */}
+              {selectedType === 'exit' && (
+                <Container maxWidth="md" sx={{ py: 8 }}>
+                  <Card elevation={3} sx={{ borderRadius: 3 }}>
+                    <CardContent sx={{ p: 4, textAlign: 'center' }}>
+                      {deliberationData.exitPage.enabled ? (
+                        <>
+                          <Typography variant="h4" gutterBottom color="success.main">
+                            {deliberationData.exitPage.title}
+                          </Typography>
+                          <Typography 
+                            variant="body1" 
+                            sx={{ 
+                              mb: 4, 
+                              maxWidth: 800, 
+                              mx: 'auto',
+                              whiteSpace: 'pre-wrap',
+                              '& *': { maxWidth: '100%' }
+                            }}
+                            dangerouslySetInnerHTML={{ __html: deliberationData.exitPage.content }}
+                          />
+                          {deliberationData.exitPage.buttonEnabled && deliberationData.exitPage.buttonText && (
+                            <Button variant="contained" size="large" disabled sx={{ mt: 2 }}>
+                              {deliberationData.exitPage.buttonText}
+                            </Button>
+                          )}
+                        </>
+                      ) : (
+                        <Alert severity="info">
+                          Exit page is disabled. Participants will see a default thank you message.
+                        </Alert>
+                      )}
+                    </CardContent>
+                  </Card>
+                </Container>
+              )}
+
+              {/* Regular Page Preview */}
+              {(selectedType === 'page' || selectedType === 'module' || selectedType === null) && (
+                <>
+                  {getCurrentPageModules().length === 0 ? (
+                    <Box sx={{ 
+                      display: 'flex', 
+                      flexDirection: 'column', 
+                      alignItems: 'center', 
+                      justifyContent: 'center',
+                      height: '100%',
+                      color: 'text.secondary',
+                    }}>
+                      <PreviewIcon sx={{ fontSize: 64, mb: 2, opacity: 0.5 }} />
+                      <Typography variant="h6" sx={{ mb: 1 }}>
+                        No Modules to Preview
+                      </Typography>
+                      <Typography variant="body2" textAlign="center">
+                        Add modules to this page to see them previewed here.
+                      </Typography>
                     </Box>
-                  ))}
-                </Stack>
+                  ) : (
+                    <Stack spacing={3}>
+                      {getCurrentPageModules().map((module) => (
+                        <Box 
+                          key={module.id}
+                          sx={{
+                            border: selectedModuleId === module.id 
+                              ? `2px solid ${theme.palette.secondary.main}` 
+                              : `1px solid ${theme.palette.divider}`,
+                            borderRadius: 2,
+                            transition: 'border-color 0.2s ease',
+                          }}
+                        >
+                          <ModuleFactory
+                            module={module}
+                            onDelete={() => {}}
+                            isEditing={false}
+                            value={previewModuleValues[module.id]?.value || getDefaultValueForModule(module)}
+                            onChange={(value) => handlePreviewValueChange(module.id, value)}
+                            moduleValues={getCompleteModuleValues()}
+                            moduleReferences={getCompleteModuleValues()}
+                            existingModules={deliberationData.modules}
+                            showDebug={false}
+                          />
+                        </Box>
+                      ))}
+                    </Stack>
+                  )}
+                </>
               )}
             </Box>
           </Box>
@@ -1024,13 +1268,21 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
             flexShrink: 0
           }}>
             <Typography variant="h6" sx={{ fontWeight: 600 }}>
-              {selectedType === 'page' ? 'Configure Page' : 'Configure Module'}
+              {selectedType === 'page' ? 'Configure Page' : 
+               selectedType === 'module' ? 'Configure Module' :
+               selectedType === 'landing' ? 'Configure Landing Page' :
+               selectedType === 'exit' ? 'Configure Exit Page' :
+               'Configuration'}
             </Typography>
             <Typography variant="body2" color="text.secondary">
               {selectedType === 'page' && getSelectedPage()
                 ? getSelectedPage()?.title
                 : selectedType === 'module' && getSelectedModule()
                 ? getSelectedModule()?.title
+                : selectedType === 'landing' 
+                ? 'Page shown before deliberation starts'
+                : selectedType === 'exit'
+                ? 'Page shown after deliberation completes'
                 : 'No item selected'
               }
             </Typography>
@@ -1053,6 +1305,14 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
                 onUpdate={handleUpdateModule}
                 existingModules={deliberationData.modules}
                 pageIndex={selectedPageIndex}
+              />
+            ) : (selectedType === 'landing' || selectedType === 'exit') ? (
+              <LandingExitConfigPanel
+                landingPage={deliberationData.landingPage}
+                exitPage={deliberationData.exitPage}
+                onUpdateLanding={handleUpdateLandingPage}
+                onUpdateExit={handleUpdateExitPage}
+                selectedPageType={selectedType}
               />
             ) : (
               <Box sx={{ 

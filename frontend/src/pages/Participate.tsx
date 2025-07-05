@@ -40,6 +40,22 @@ const generateSessionId = (): string => {
 interface DeliberationConfig {
   modules: Module[];
   totalPages: number;
+  landingPage?: {
+    title: string;
+    content: string;
+    enabled: boolean;
+    buttonText?: string;
+    buttonUrl?: string;
+    buttonEnabled?: boolean;
+  };
+  finishingPage?: {
+    title: string;
+    content: string;
+    enabled: boolean;
+    buttonText?: string;
+    buttonUrl?: string;
+    buttonEnabled?: boolean;
+  };
 }
 
 interface Deliberation {
@@ -67,6 +83,10 @@ const Participate: React.FC = () => {
   const [firstIncompleteModuleId, setFirstIncompleteModuleId] = useState<string>('');
   const [moduleErrors, setModuleErrors] = useState<Record<string, string>>({});
   const [pageVisitTimestamps, setPageVisitTimestamps] = useState<Record<number, string>>({});
+  
+  // Add state for participation flow phases
+  const [participationPhase, setParticipationPhase] = useState<'landing' | 'deliberation' | 'exit'>('landing');
+  
   const theme = useTheme();
   
   // Define module highlight animation styles
@@ -143,6 +163,10 @@ const Participate: React.FC = () => {
         // Use the apiService helper method for public access
         const response = await apiService.getPublicDeliberation(id || '');
         setDeliberation(response.data);
+        
+        // Set initial participation phase based on landing page configuration
+        const hasLandingPage = response.data.config.landingPage?.enabled === true;
+        setParticipationPhase(hasLandingPage ? 'landing' : 'deliberation');
         
         // Initialize the module values with empty data
         const initialValues: Record<string, any> = {};
@@ -460,6 +484,8 @@ const Participate: React.FC = () => {
       });
       
       setSubmitted(true);
+      // Show exit page or set phase to exit
+      handleShowExitPage();
       window.scrollTo(0, 0);
     } catch (err: any) {
       console.error('Error submitting response:', err);
@@ -477,6 +503,18 @@ const Participate: React.FC = () => {
     } else {
       navigate('/login');
     }
+  };
+
+  // Handlers for phase transitions
+  const handleStartDeliberation = () => {
+    setParticipationPhase('deliberation');
+    window.scrollTo(0, 0);
+  };
+
+  const handleShowExitPage = () => {
+    // Always set phase to 'exit' after submission, regardless of exit page configuration
+    setParticipationPhase('exit');
+    window.scrollTo(0, 0);
   };
 
   if (loading) {
@@ -534,35 +572,104 @@ const Participate: React.FC = () => {
     );
   }
 
-  if (submitted) {
+  // Render landing page
+  if (participationPhase === 'landing' && deliberation?.config.landingPage?.enabled) {
     return (
-      <Container maxWidth="sm" sx={{ py: 8 }}>
+      <Container maxWidth="md" sx={{ py: 8 }}>
         <Card elevation={3} sx={{ borderRadius: 3 }}>
           <CardContent sx={{ p: 4, textAlign: 'center' }}>
-            <Typography variant="h4" gutterBottom color="success.main">
-              Thank You!
+            <Typography variant="h4" gutterBottom color="primary">
+              {deliberation.config.landingPage.title}
             </Typography>
-            <Typography variant="h6" color="text.secondary" paragraph>
-              Your response has been recorded successfully.
-            </Typography>
-            <Typography variant="body1" sx={{ mb: 4, maxWidth: 600, mx: 'auto' }}>
-              Thank you for participating in this deliberation. Your input is valuable 
-              and will contribute to the discussion.
-            </Typography>
-            {/* 
+            <Typography 
+              variant="body1" 
+              sx={{ 
+                mb: 4, 
+                maxWidth: 800, 
+                mx: 'auto',
+                whiteSpace: 'pre-wrap',
+                '& *': { maxWidth: '100%' }
+              }}
+              dangerouslySetInnerHTML={{ __html: deliberation.config.landingPage.content }}
+            />
             <Button 
-              variant="outlined" 
-              color="primary"
-              onClick={handleReturnHome}
-              sx={{ mr: 2 }}
+              variant="contained" 
+              size="large"
+              onClick={handleStartDeliberation}
+              sx={{ mt: 2 }}
             >
-              Return Home
+              Start Deliberation
             </Button>
-            */}
           </CardContent>
         </Card>
       </Container>
     );
+  }
+
+  // Render exit page
+  if (participationPhase === 'exit' && submitted) {
+    const exitPageConfig = deliberation?.config.finishingPage;
+    
+    if (exitPageConfig?.enabled) {
+      return (
+        <Container maxWidth="md" sx={{ py: 8 }}>
+          <Card elevation={3} sx={{ borderRadius: 3 }}>
+            <CardContent sx={{ p: 4, textAlign: 'center' }}>
+              <Typography variant="h4" gutterBottom color="success.main">
+                {exitPageConfig.title}
+              </Typography>
+              <Typography 
+                variant="body1" 
+                sx={{ 
+                  mb: 4, 
+                  maxWidth: 800, 
+                  mx: 'auto',
+                  whiteSpace: 'pre-wrap',
+                  '& *': { maxWidth: '100%' }
+                }}
+                dangerouslySetInnerHTML={{ __html: exitPageConfig.content }}
+              />
+              {exitPageConfig.buttonEnabled && exitPageConfig.buttonText && exitPageConfig.buttonUrl && (
+                <Button 
+                  variant="contained" 
+                  color="primary"
+                  size="large"
+                  onClick={() => window.open(exitPageConfig.buttonUrl, '_blank')}
+                  sx={{ mt: 2 }}
+                >
+                  {exitPageConfig.buttonText}
+                </Button>
+              )}
+            </CardContent>
+          </Card>
+        </Container>
+      );
+    } else {
+      // Fallback to default thank you message if exit page is disabled
+      return (
+        <Container maxWidth="sm" sx={{ py: 8 }}>
+          <Card elevation={3} sx={{ borderRadius: 3 }}>
+            <CardContent sx={{ p: 4, textAlign: 'center' }}>
+              <Typography variant="h4" gutterBottom color="success.main">
+                Thank You!
+              </Typography>
+              <Typography variant="h6" color="text.secondary" paragraph>
+                Your response has been recorded successfully.
+              </Typography>
+              <Typography variant="body1" sx={{ mb: 4, maxWidth: 600, mx: 'auto' }}>
+                Thank you for participating in this deliberation. Your input is valuable 
+                and will contribute to the discussion.
+              </Typography>
+            </CardContent>
+          </Card>
+        </Container>
+      );
+    }
+  }
+
+  // Only render deliberation content if we're in the deliberation phase
+  if (participationPhase !== 'deliberation') {
+    return null; // This shouldn't happen with the above logic, but just in case
   }
 
   // Get modules for the current page
@@ -1039,7 +1146,7 @@ const renderResponseValue = (
                     p: 1.5, 
                     borderRadius: 2,
                     border: '1px solid',
-                    borderColor: theme ? theme.palette.divider : '#e0e0e0',
+                    borderColor: theme ? alpha(theme.palette.divider, 0.1) : '#e0e0e0',
                     bgcolor: 'background.paper'
                   }}
                 >
