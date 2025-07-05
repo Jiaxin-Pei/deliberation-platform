@@ -1,5 +1,5 @@
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Header
 from sqlalchemy.orm import Session
 from uuid import UUID
 from ...core.deps import get_db, get_current_user, get_optional_user
@@ -192,9 +192,10 @@ def get_deliberation(
 @router.get("/{deliberation_id}/public", response_model=DeliberationPublic)
 def get_public_deliberation(
     deliberation_id: UUID,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    x_access_code: Optional[str] = Header(None, alias="X-Access-Code")
 ):
-    """Get a public deliberation by ID."""
+    """Get a public deliberation by ID with conditional access control."""
     # print(f"[DEBUG] Fetching public deliberation with ID: {deliberation_id}")
     deliberation = deliberation_crud.get_deliberation(db=db, deliberation_id=deliberation_id)
     if not deliberation:
@@ -203,6 +204,79 @@ def get_public_deliberation(
     if deliberation.status not in [DeliberationStatus.ACTIVE, DeliberationStatus.PAUSED]:
         # print(f"[DEBUG] Public deliberation {deliberation_id} is not active (status: {deliberation.status})")
         raise HTTPException(status_code=400, detail="Deliberation is not active")
+    
+    # For group code deliberations, we need to conditionally filter content
+    access_granted = True
+    if deliberation.access_type == 'group_code':
+        if not x_access_code:
+            access_granted = False
+        else:
+            # Check if the provided access code is valid
+            valid_codes = [group.get('code', '') for group in deliberation.access_groups if group.get('code')]
+            if x_access_code not in valid_codes:
+                access_granted = False
+    
+    # If access is not granted, filter out sensitive content but keep landing page info
+    if not access_granted and deliberation.access_type == 'group_code':
+        # Create a copy of the deliberation with filtered config
+        filtered_config = deliberation.config.copy() if hasattr(deliberation.config, 'copy') else dict(deliberation.config)
+        
+        # Remove access codes from the config before sending to frontend
+        if 'accessControl' in filtered_config and filtered_config['accessControl']:
+            # Keep the access control structure but remove the actual codes
+            filtered_config['accessControl'] = {
+                'type': filtered_config['accessControl'].get('type', 'public'),
+                'groups': [
+                    {
+                        'id': group.get('id', ''),
+                        'name': group.get('name', ''),
+                        'code': ''  # Remove the actual code
+                    } for group in filtered_config['accessControl'].get('groups', [])
+                ]
+            }
+        
+        # Remove module details, but keep basic structure for UI
+        filtered_config['modules'] = []
+        filtered_config['totalPages'] = 1
+        
+        # Create a filtered deliberation object
+        filtered_deliberation = DeliberationPublic(
+            id=deliberation.id,
+            title=deliberation.title,
+            description=deliberation.description,
+            config=filtered_config,
+            status=deliberation.status
+        )
+        
+        return filtered_deliberation
+    
+    # For granted access, still remove access codes from the response
+    if deliberation.access_type == 'group_code':
+        # Create a copy and remove codes
+        safe_config = deliberation.config.copy() if hasattr(deliberation.config, 'copy') else dict(deliberation.config)
+        if 'accessControl' in safe_config and safe_config['accessControl']:
+            safe_config['accessControl'] = {
+                'type': safe_config['accessControl'].get('type', 'public'),
+                'groups': [
+                    {
+                        'id': group.get('id', ''),
+                        'name': group.get('name', ''),
+                        'code': ''  # Remove the actual code
+                    } for group in safe_config['accessControl'].get('groups', [])
+                ]
+            }
+        
+        # Create a safe deliberation object
+        safe_deliberation = DeliberationPublic(
+            id=deliberation.id,
+            title=deliberation.title,
+            description=deliberation.description,
+            config=safe_config,
+            status=deliberation.status
+        )
+        
+        return safe_deliberation
+    
     # print(f"[DEBUG] Successfully retrieved public deliberation {deliberation_id}")
     return deliberation
 

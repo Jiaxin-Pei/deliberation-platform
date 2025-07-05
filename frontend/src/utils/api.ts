@@ -119,7 +119,13 @@ export const apiService = {
   // Deliberations
   getDeliberations: (params: Record<string, any> = {}) => api.get('/api/deliberations', { params }),
   getDeliberation: (id: string) => api.get(`/api/deliberations/${id}`),
-  getPublicDeliberation: (id: string) => api.get(`/api/deliberations/${id}/public`),
+  getPublicDeliberation: (id: string, accessCode?: string) => {
+    const headers: Record<string, string> = {};
+    if (accessCode) {
+      headers['X-Access-Code'] = accessCode;
+    }
+    return api.get(`/api/deliberations/${id}/public`, { headers });
+  },
   createDeliberation: (data: any) => api.post('/api/deliberations', data),
   updateDeliberation: (id: string, data: any) => api.put(`/api/deliberations/${id}`, data),
   deleteDeliberation: (id: string, force = false) => api.delete(`/api/deliberations/${id}`, { params: { force } }),
@@ -140,12 +146,25 @@ export const apiService = {
   // Responses
   getResponses: (deliberationId: string) => api.get(`/api/responses/deliberation/${deliberationId}`),
   getModuleResponses: (deliberationId: string, moduleId: string) => api.get(`/api/responses/deliberation/${deliberationId}/module/${moduleId}`),
-  getPublicModuleResponses: (deliberationId: string, moduleId: string) => api.get(`/api/responses/deliberation/${deliberationId}/module/${moduleId}/public`),
-  submitResponse: (deliberationId: string, data: any) => {
+  getPublicModuleResponses: (deliberationId: string, moduleId: string, accessCode?: string) => {
+    const headers: Record<string, string> = {};
+    if (accessCode) {
+      headers['X-Access-Code'] = accessCode;
+    }
+    return api.get(`/api/responses/deliberation/${deliberationId}/module/${moduleId}/public`, { headers });
+  },
+  submitResponse: (deliberationId: string, data: any, accessCode?: string) => {
     // Ensure the session ID is included in the headers
     const sessionId = data.session_id || localStorage.getItem(`deliberation_session_${deliberationId}`);
+    const headers: Record<string, string> = { 'X-Session-ID': sessionId };
+    
+    // Add access code header if provided
+    if (accessCode) {
+      headers['X-Access-Code'] = accessCode;
+    }
+    
     return api.post(`/api/responses/deliberation/${deliberationId}`, data, {
-      headers: { 'X-Session-ID': sessionId }
+      headers
     });
   },
   getParticipantResponse: (deliberationId: string) => api.get(`/api/deliberations/${deliberationId}/response`),

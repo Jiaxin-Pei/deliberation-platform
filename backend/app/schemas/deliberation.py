@@ -10,6 +10,10 @@ class DeliberationStatus(str, Enum):
     PAUSED = "paused"
     COMPLETED = "completed"
 
+class AccessType(str, Enum):
+    PUBLIC = "public"
+    GROUP_CODE = "group_code"
+
 class ModuleType(str, Enum):
     TEXT = "text"
     LIKERT = "likert"
@@ -110,12 +114,22 @@ class DeliberationConfig(BaseModel):
     landingPage: Optional[Dict[str, Any]] = Field(default_factory=lambda: {
         "title": "Welcome to the Deliberation",
         "content": "Thank you for participating in this deliberation. Please read the following information carefully before proceeding.",
-        "enabled": True
+        "enabled": True,
+        "buttonText": "",
+        "buttonUrl": "",
+        "buttonEnabled": False
     })
     finishingPage: Optional[Dict[str, Any]] = Field(default_factory=lambda: {
         "title": "Thank You for Your Participation",
         "content": "Your responses have been recorded successfully. Thank you for taking part in this deliberation.",
-        "enabled": True
+        "enabled": True,
+        "buttonText": "",
+        "buttonUrl": "",
+        "buttonEnabled": False
+    })
+    accessControl: Optional[Dict[str, Any]] = Field(default_factory=lambda: {
+        "type": "public",
+        "groups": []
     })
     
     @model_validator(mode='after')
@@ -239,6 +253,8 @@ class DeliberationUpdate(BaseModel):
     description: Optional[str] = None
     config: Optional[DeliberationConfig] = None
     status: Optional[DeliberationStatus] = None
+    access_type: Optional[str] = None
+    access_groups: Optional[List[Dict[str, Any]]] = None
 
 class DeliberationInDBBase(DeliberationBase):
     id: UUID
@@ -248,9 +264,34 @@ class DeliberationInDBBase(DeliberationBase):
     status: DeliberationStatus = DeliberationStatus.DRAFT
     participant_count: int = 0
     response_count: int = 0
+    access_type: str = 'public'
+    access_groups: List[Dict[str, Any]] = Field(default_factory=list)
 
     class Config:
         from_attributes = True
+
+    @model_validator(mode='after')
+    def sync_access_control(self):
+        # Sync access control between config.accessControl and separate columns
+        # This ensures frontend compatibility while using separate columns in the database
+        
+        # If we have separate access control columns, update the config
+        if hasattr(self, 'access_type') and hasattr(self, 'access_groups'):
+            if not self.config.accessControl:
+                self.config.accessControl = {}
+            
+            self.config.accessControl['type'] = self.access_type
+            self.config.accessControl['groups'] = self.access_groups
+        
+        # If we have config.accessControl but no separate columns, sync the other way
+        elif self.config.accessControl:
+            access_control = self.config.accessControl
+            if 'type' in access_control:
+                self.access_type = access_control['type']
+            if 'groups' in access_control:
+                self.access_groups = access_control['groups']
+        
+        return self
 
 class Deliberation(DeliberationInDBBase):
     pass

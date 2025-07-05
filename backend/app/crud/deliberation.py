@@ -65,6 +65,23 @@ def create_deliberation(
             deliberation_data['config'] = {}
             # print(f"[DEBUG CRUD] No config in deliberation data, initializing empty config")
         
+        # Extract access control information from config and store in separate columns
+        config = deliberation_data.get('config', {})
+        access_control = config.get('accessControl', {})
+        
+        # Set access control in separate columns
+        deliberation_data['access_type'] = 'public'
+        deliberation_data['access_groups'] = []
+        
+        if access_control:
+            access_type = access_control.get('type', 'public')
+            if access_type in ['public', 'group_code']:
+                deliberation_data['access_type'] = access_type
+            
+            groups = access_control.get('groups', [])
+            if isinstance(groups, list):
+                deliberation_data['access_groups'] = groups
+        
         # Ensure config.modules is properly serialized by converting to dict
         if 'modules' in deliberation_data.get('config', {}):
             # Convert each module to a dictionary to ensure JSON serialization
@@ -117,6 +134,21 @@ def update_deliberation(
     
     update_data = deliberation.model_dump(exclude_unset=True)
     # print(f"[DEBUG CRUD] Update fields: {', '.join(update_data.keys())}")
+    
+    # Extract access control information from config if present
+    if 'config' in update_data:
+        config = update_data['config']
+        if isinstance(config, dict):
+            access_control = config.get('accessControl', {})
+            if access_control:
+                # Update access control in separate columns
+                access_type = access_control.get('type', 'public')
+                if access_type in ['public', 'group_code']:
+                    update_data['access_type'] = access_type
+                
+                groups = access_control.get('groups', [])
+                if isinstance(groups, list):
+                    update_data['access_groups'] = groups
     
     for field, value in update_data.items():
         setattr(db_deliberation, field, value)

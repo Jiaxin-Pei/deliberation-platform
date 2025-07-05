@@ -28,6 +28,15 @@ interface LandingExitPage {
   buttonEnabled?: boolean;
 }
 
+interface AccessControl {
+  type: 'public' | 'group_code';
+  groups: Array<{
+    id: string;
+    name: string;
+    code: string;
+  }>;
+}
+
 interface DeliberationData {
   title: string;
   description: string;
@@ -36,6 +45,7 @@ interface DeliberationData {
   totalPages: number;
   landingPage: LandingExitPage;
   exitPage: LandingExitPage;
+  accessControl: AccessControl;
 }
 
 const CreateDeliberation: React.FC = () => {
@@ -147,6 +157,10 @@ const CreateDeliberation: React.FC = () => {
               buttonUrl: '',
               buttonEnabled: false,
             },
+            accessControl: deliberationData.config.accessControl || {
+              type: 'public',
+              groups: [],
+            },
           });
           
         } catch (err) {
@@ -215,6 +229,7 @@ const CreateDeliberation: React.FC = () => {
             totalPages: data.totalPages,
             landingPage: data.landingPage,
             finishingPage: data.exitPage, // Backend uses finishingPage instead of exitPage
+            accessControl: data.accessControl,
           }
         };
       } else {
@@ -228,6 +243,7 @@ const CreateDeliberation: React.FC = () => {
             totalPages: data.totalPages,
             landingPage: data.landingPage,
             finishingPage: data.exitPage, // Backend uses finishingPage instead of exitPage
+            accessControl: data.accessControl,
           }
         };
       }

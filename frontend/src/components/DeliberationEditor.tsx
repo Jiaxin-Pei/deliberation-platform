@@ -60,6 +60,7 @@ import {
   Close as CloseIcon,
   Home as HomeIcon,
   ExitToApp as ExitToAppIcon,
+
 } from '@mui/icons-material';
 import { DragDropContext, Droppable, Draggable, DropResult } from 'react-beautiful-dnd';
 import { Module, ModuleBase, ModuleType } from '../types/modules';
@@ -85,6 +86,17 @@ interface LandingExitPage {
   buttonEnabled?: boolean;
 }
 
+interface AccessControlGroup {
+  id: string;
+  name: string;
+  code: string;
+}
+
+interface AccessControl {
+  type: 'public' | 'group_code';
+  groups: AccessControlGroup[];
+}
+
 interface DeliberationData {
   title: string;
   description: string;
@@ -93,6 +105,7 @@ interface DeliberationData {
   totalPages: number;
   landingPage: LandingExitPage;
   exitPage: LandingExitPage;
+  accessControl: AccessControl;
 }
 
 interface DeliberationEditorProps {
@@ -131,6 +144,11 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
     buttonEnabled: false,
   };
 
+  const defaultAccessControl = {
+    type: 'public' as const,
+    groups: [],
+  };
+
   const initialDeliberationData: DeliberationData = initialData ? {
     title: initialData.title || '',
     description: initialData.description || '',
@@ -139,6 +157,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
     totalPages: initialData.totalPages || 1,
     landingPage: initialData.landingPage || defaultLandingPage,
     exitPage: initialData.exitPage || defaultExitPage,
+    accessControl: initialData.accessControl || defaultAccessControl,
   } : {
     title: '',
     description: '',
@@ -147,6 +166,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
     totalPages: 1,
     landingPage: defaultLandingPage,
     exitPage: defaultExitPage,
+    accessControl: defaultAccessControl,
   };
 
   const [deliberationData, setDeliberationData] = useState<DeliberationData>(initialDeliberationData);
@@ -300,6 +320,8 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
     setSelectedModuleId(null);
   };
 
+
+
   const handleUpdateLandingPage = (landingPage: LandingExitPage) => {
     setDeliberationData(prev => ({
       ...prev,
@@ -311,6 +333,13 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
     setDeliberationData(prev => ({
       ...prev,
       exitPage,
+    }));
+  };
+
+  const handleUpdateAccessControl = (accessControl: AccessControl) => {
+    setDeliberationData(prev => ({
+      ...prev,
+      accessControl,
     }));
   };
 
@@ -1145,8 +1174,36 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
                             }}
                             dangerouslySetInnerHTML={{ __html: deliberationData.landingPage.content }}
                           />
+                          
+                          {/* Access Control Preview */}
+                          {deliberationData.accessControl.type === 'group_code' && deliberationData.accessControl.groups.length > 0 && (
+                            <Box sx={{ mb: 4, maxWidth: 400, mx: 'auto' }}>
+                              <Typography variant="h6" gutterBottom>
+                                Enter Participation Code
+                              </Typography>
+                              <Typography variant="body2" color="text.secondary" gutterBottom>
+                                Enter the code for your assigned group
+                              </Typography>
+                              <TextField
+                                fullWidth
+                                label="Participation Code"
+                                value=""
+                                placeholder="e.g., Alpha1234"
+                                disabled
+                                sx={{ mb: 2 }}
+                                InputProps={{
+                                  style: { fontFamily: 'monospace' }
+                                }}
+                                helperText="Enter the code provided by the organizer"
+                              />
+                            </Box>
+                          )}
+                          
                           <Button variant="contained" size="large" disabled sx={{ mt: 2 }}>
-                            Start Deliberation
+                            {deliberationData.accessControl.type === 'group_code' && deliberationData.accessControl.groups.length > 0 
+                              ? 'Verify Code & Start' 
+                              : 'Start Deliberation'
+                            }
                           </Button>
                         </>
                       ) : (
@@ -1310,8 +1367,10 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
               <LandingExitConfigPanel
                 landingPage={deliberationData.landingPage}
                 exitPage={deliberationData.exitPage}
+                accessControl={deliberationData.accessControl}
                 onUpdateLanding={handleUpdateLandingPage}
                 onUpdateExit={handleUpdateExitPage}
+                onUpdateAccessControl={handleUpdateAccessControl}
                 selectedPageType={selectedType}
               />
             ) : (

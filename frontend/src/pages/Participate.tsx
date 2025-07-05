@@ -16,6 +16,7 @@ import {
   Card,
   CardContent,
   LinearProgress,
+  TextField,
   useTheme,
   alpha,
 } from '@mui/material';
@@ -56,6 +57,14 @@ interface DeliberationConfig {
     buttonUrl?: string;
     buttonEnabled?: boolean;
   };
+  accessControl?: {
+    type: 'public' | 'group_code';
+    groups: Array<{
+      id: string;
+      name: string;
+      code: string;
+    }>;
+  };
 }
 
 interface Deliberation {
@@ -86,6 +95,12 @@ const Participate: React.FC = () => {
   
   // Add state for participation flow phases
   const [participationPhase, setParticipationPhase] = useState<'landing' | 'deliberation' | 'exit'>('landing');
+  
+  // Add state for access control
+  const [accessCodeEntry, setAccessCodeEntry] = useState('');
+  const [accessCodeError, setAccessCodeError] = useState('');
+  const [accessGranted, setAccessGranted] = useState(false);
+  const [enteredAccessCode, setEnteredAccessCode] = useState('');
   
   const theme = useTheme();
   
@@ -119,7 +134,9 @@ const Participate: React.FC = () => {
   const fetchModuleResponses = async (moduleId: string): Promise<any[]> => {
     try {
       // Use the public module responses endpoint
-      const response = await apiService.getPublicModuleResponses(id || '', moduleId);
+      // Pass access code only if we have one and access is granted
+      const accessCode = (accessGranted && enteredAccessCode) ? enteredAccessCode : undefined;
+      const response = await apiService.getPublicModuleResponses(id || '', moduleId, accessCode);
       if (Array.isArray(response.data)) {
         console.log(`Fetched ${response.data.length} responses for module ${moduleId}:`, response.data);
         return response.data;
@@ -161,12 +178,30 @@ const Participate: React.FC = () => {
       setLoading(true);
       try {
         // Use the apiService helper method for public access
+        // Don't pass access code initially so participants can see the landing page
         const response = await apiService.getPublicDeliberation(id || '');
         setDeliberation(response.data);
         
         // Set initial participation phase based on landing page configuration
         const hasLandingPage = response.data.config.landingPage?.enabled === true;
-        setParticipationPhase(hasLandingPage ? 'landing' : 'deliberation');
+        const hasGroupAccess = response.data.config.accessControl?.type === 'group_code' && 
+                               response.data.config.accessControl?.groups?.length > 0;
+        
+        // Check if deliberation content was filtered out (no modules means access not granted)
+        const contentFiltered = hasGroupAccess && (!response.data.config.modules || response.data.config.modules.length === 0);
+        
+        // If group access control is configured, check the access first
+        if (hasGroupAccess) {
+          setParticipationPhase('landing'); // Always show landing first for group access control
+          if (contentFiltered) {
+            setAccessGranted(false); // Content was filtered, access not granted
+          } else {
+            setAccessGranted(true); // Content is available, access already granted
+          }
+        } else {
+          setParticipationPhase(hasLandingPage ? 'landing' : 'deliberation');
+          setAccessGranted(true); // Grant access for public deliberations
+        }
         
         // Initialize the module values with empty data
         const initialValues: Record<string, any> = {};
@@ -185,7 +220,8 @@ const Participate: React.FC = () => {
         setModuleValues(initialValues);
 
         // After setting deliberation state, check for Face of Crowd modules that need data
-        if (response.data.config && response.data.config.modules) {
+        // Only fetch responses if access is granted (modules are present)
+        if (response.data.config && response.data.config.modules && response.data.config.modules.length > 0) {
           const faceOfCrowdModules = response.data.config.modules.filter(
             (module: Module) => module.type === 'face_of_crowd'
           );
@@ -473,6 +509,22 @@ const Participate: React.FC = () => {
 
       // Add page visit timestamps to metadata
       responseMetadata._page_visits = pageVisitTimestamps;
+      
+      // Add access control information to metadata
+      // Note: The backend will set the proper access control metadata, 
+      // including group name, since it has access to the real codes
+      if (deliberation.config.accessControl?.type === 'group_code' && enteredAccessCode) {
+        responseMetadata._access_control = {
+          type: 'group_code',
+          participation_code: enteredAccessCode,
+          access_granted_at: new Date().toISOString()
+        };
+      } else {
+        responseMetadata._access_control = {
+          type: 'public',
+          access_granted_at: new Date().toISOString()
+        };
+      }
 
       // Use apiService to submit the response consistently
       await apiService.submitResponse(id, {
@@ -481,7 +533,7 @@ const Participate: React.FC = () => {
         vote: defaultVote || "no-vote", // Vote is required
         opinion_text: defaultOpinion || "", // Opinion text is optional
         response_metadata: responseMetadata  // This matches what the backend model expects
-      });
+      }, enteredAccessCode || undefined);
       
       setSubmitted(true);
       // Show exit page or set phase to exit
@@ -505,8 +557,109 @@ const Participate: React.FC = () => {
     }
   };
 
+  // Access code validation - now done on backend
+  const validateAccessCode = async () => {
+    if (!deliberation?.config.accessControl || deliberation.config.accessControl.type === 'public') {
+      setAccessGranted(true);
+      return true;
+    }
+    
+    if (deliberation.config.accessControl.type === 'group_code') {
+      const groups = deliberation.config.accessControl.groups || [];
+      if (groups.length === 0) {
+        setAccessGranted(true);
+        return true;
+      }
+      
+      // Clear any previous error
+      setAccessCodeError('');
+      
+      // Validate the code by trying to fetch the deliberation with the access code
+      try {
+        const response = await apiService.getPublicDeliberation(id || '', accessCodeEntry.trim());
+        
+        // Check if we got the full deliberation content (modules present)
+        if (response.data.config.modules && response.data.config.modules.length > 0) {
+          setAccessGranted(true);
+          setEnteredAccessCode(accessCodeEntry.trim());
+          setAccessCodeError('');
+          
+          // Update the deliberation data with the full content
+          setDeliberation(response.data);
+          
+          // Re-initialize module values with the full module data
+          const initialValues: Record<string, any> = {};
+          if (response.data.config && response.data.config.modules) {
+            response.data.config.modules.forEach((module: Module) => {
+              initialValues[module.id] = {
+                ...module,
+                value: getDefaultValueForModule(module)
+              };
+            });
+          }
+          setModuleValues(initialValues);
+          
+          return true;
+        } else {
+          setAccessCodeError('Invalid participation code. Please try again.');
+          return false;
+        }
+      } catch (error) {
+        console.error('Error validating access code:', error);
+        setAccessCodeError('Invalid participation code. Please try again.');
+        return false;
+      }
+    }
+    
+    return false;
+  };
+
   // Handlers for phase transitions
-  const handleStartDeliberation = () => {
+  const handleStartDeliberation = async () => {
+    // Check access control first
+    if (!accessGranted && !(await validateAccessCode())) {
+      return;
+    }
+    
+    // If access code was just validated, the deliberation data is already updated in validateAccessCode
+    // We just need to fetch module responses if any Face of Crowd modules exist
+    if (deliberation?.config.accessControl?.type === 'group_code' && enteredAccessCode) {
+      try {
+        // Get the current deliberation data (it should be updated from validateAccessCode)
+        const currentDeliberation = deliberation;
+        
+                 // Also re-fetch module responses if any Face of Crowd modules exist
+        if (currentDeliberation.config && currentDeliberation.config.modules) {
+          const faceOfCrowdModules = currentDeliberation.config.modules.filter(
+            (module: any) => module.type === 'face_of_crowd'
+          );
+          
+          if (faceOfCrowdModules.length > 0) {
+            const responsePromises: Promise<void>[] = [];
+            const modulesWithResponses: Record<string, any[]> = {};
+            
+            for (const faceModule of faceOfCrowdModules) {
+              const sourceLikertId = (faceModule as any).sourceLikertModule;
+              if (sourceLikertId) {
+                const responsePromise = fetchModuleResponses(sourceLikertId).then(responses => {
+                  modulesWithResponses[sourceLikertId] = responses;
+                });
+                responsePromises.push(responsePromise);
+              }
+            }
+            
+            if (responsePromises.length > 0) {
+              await Promise.all(responsePromises);
+              setModuleResponses(modulesWithResponses);
+            }
+          }
+        }
+      } catch (err) {
+        console.error('Error loading module responses:', err);
+        // Don't block the user from continuing if module responses fail
+      }
+    }
+    
     setParticipationPhase('deliberation');
     window.scrollTo(0, 0);
   };
@@ -574,6 +727,9 @@ const Participate: React.FC = () => {
 
   // Render landing page
   if (participationPhase === 'landing' && deliberation?.config.landingPage?.enabled) {
+    const accessControl = deliberation.config.accessControl;
+    const needsAccessCode = accessControl?.type === 'group_code' && accessControl.groups.length > 0 && !accessGranted;
+    
     return (
       <Container maxWidth="md" sx={{ py: 8 }}>
         <Card elevation={3} sx={{ borderRadius: 3 }}>
@@ -592,13 +748,48 @@ const Participate: React.FC = () => {
               }}
               dangerouslySetInnerHTML={{ __html: deliberation.config.landingPage.content }}
             />
+            
+            {needsAccessCode && (
+              <Box sx={{ mb: 4, maxWidth: 400, mx: 'auto' }}>
+                <Typography variant="h6" gutterBottom>
+                  Enter Participation Code
+                </Typography>
+                {accessControl.groups.length > 0 && (
+                  <Typography variant="body2" color="text.secondary" gutterBottom>
+                    Enter the code for your assigned group
+                  </Typography>
+                )}
+                <TextField
+                  fullWidth
+                  label="Participation Code"
+                  value={accessCodeEntry}
+                  onChange={(e) => {
+                    setAccessCodeEntry(e.target.value);
+                    setAccessCodeError('');
+                  }}
+                  error={!!accessCodeError}
+                  helperText={accessCodeError || "Enter the code provided by the organizer"}
+                  sx={{ mb: 2 }}
+                  InputProps={{
+                    style: { fontFamily: 'monospace' }
+                  }}
+                  onKeyPress={(e) => {
+                    if (e.key === 'Enter') {
+                      handleStartDeliberation();
+                    }
+                  }}
+                />
+              </Box>
+            )}
+            
             <Button 
               variant="contained" 
               size="large"
               onClick={handleStartDeliberation}
               sx={{ mt: 2 }}
+              disabled={needsAccessCode && !accessCodeEntry.trim()}
             >
-              Start Deliberation
+              {needsAccessCode ? 'Verify Code & Start' : 'Start Deliberation'}
             </Button>
           </CardContent>
         </Card>

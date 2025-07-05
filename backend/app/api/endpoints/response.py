@@ -1,12 +1,14 @@
 from typing import List, Optional, Dict, Any
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Header
 from sqlalchemy.orm import Session
 from uuid import UUID
+from datetime import datetime
 from fastapi.responses import StreamingResponse
 from ...core.deps import get_db, get_current_user, get_session_id
 from ...crud import response as response_crud, deliberation as deliberation_crud, participant as participant_crud
 from ...schemas.response import Response, ResponseCreate, ResponseUpdate
 from ...schemas.deliberation import DeliberationStatus
+
 from ...models.user import User
 import csv
 import io
@@ -37,7 +39,8 @@ def create_response(
     deliberation_id: UUID,
     response: ResponseCreate,
     db: Session = Depends(get_db),
-    session_id: str = Depends(get_session_id)
+    session_id: str = Depends(get_session_id),
+    x_access_code: Optional[str] = Header(None, alias="X-Access-Code")
 ):
     """Create a new anonymous response for a deliberation."""
     deliberation = deliberation_crud.get_deliberation(db=db, deliberation_id=deliberation_id)
@@ -45,6 +48,16 @@ def create_response(
         raise HTTPException(status_code=404, detail="Deliberation not found")
     if deliberation.status != DeliberationStatus.ACTIVE:
         raise HTTPException(status_code=400, detail="Deliberation is not active")
+    
+    # Validate access control
+    if deliberation.access_type == 'group_code':
+        if not x_access_code:
+            raise HTTPException(status_code=401, detail="Access code required for this deliberation")
+        
+        # Check if the provided access code is valid
+        valid_codes = [group.get('code', '') for group in deliberation.access_groups if group.get('code')]
+        if x_access_code not in valid_codes:
+            raise HTTPException(status_code=403, detail="Invalid access code")
     
     # Check if session has already responded
     existing_response = response_crud.get_response_by_session(
@@ -55,13 +68,52 @@ def create_response(
     if existing_response:
         raise HTTPException(status_code=400, detail="You have already submitted a response")
     
+    # Add access control information to response metadata
+    response_metadata = response.metadata if hasattr(response, "metadata") else response.response_metadata
+    if not response_metadata:
+        response_metadata = {}
+    
+    # Add access control metadata
+    if deliberation.access_type == 'group_code' and x_access_code:
+        # Find the matching group
+        matching_group = None
+        for group in deliberation.access_groups:
+            if group.get('code') == x_access_code:
+                matching_group = group
+                break
+        
+        # Get the access_granted_at from frontend metadata or set current time
+        access_granted_at = (
+            response_metadata.get('_access_control', {}).get('access_granted_at') or 
+            datetime.utcnow().isoformat()
+        )
+        
+        response_metadata['_access_control'] = {
+            'type': 'group_code',
+            'group_name': matching_group.get('name', '') if matching_group else '',
+            'group_id': matching_group.get('id', '') if matching_group else '',
+            'participation_code': x_access_code,
+            'access_granted_at': access_granted_at
+        }
+    else:
+        # Get the access_granted_at from frontend metadata or set current time
+        access_granted_at = (
+            response_metadata.get('_access_control', {}).get('access_granted_at') or 
+            datetime.utcnow().isoformat()
+        )
+        
+        response_metadata['_access_control'] = {
+            'type': 'public',
+            'access_granted_at': access_granted_at
+        }
+    
     # Create response with all required fields
     response_data = ResponseCreate(
         deliberation_id=deliberation_id,
         session_id=session_id,
         vote=response.vote,
         opinion_text=response.opinion_text,
-        response_metadata=response.metadata if hasattr(response, "metadata") else response.response_metadata
+        response_metadata=response_metadata
     )
     
     return response_crud.create_response(
@@ -169,9 +221,10 @@ def get_module_responses(
 def get_public_module_responses(
     deliberation_id: UUID,
     module_id: str,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    x_access_code: Optional[str] = Header(None, alias="X-Access-Code")
 ):
-    """Get all responses for a specific module in a deliberation (public access)."""
+    """Get all responses for a specific module in a deliberation (public access) with access control validation."""
     deliberation = deliberation_crud.get_deliberation(db=db, deliberation_id=deliberation_id)
     if not deliberation:
         raise HTTPException(status_code=404, detail="Deliberation not found")
@@ -180,7 +233,17 @@ def get_public_module_responses(
     if deliberation.status not in [DeliberationStatus.ACTIVE, DeliberationStatus.PAUSED]:
         raise HTTPException(status_code=400, detail="Deliberation is not active")
     
-    # Get the module data - no authentication required
+    # Validate access control for group code deliberations
+    if deliberation.access_type == 'group_code':
+        if not x_access_code:
+            raise HTTPException(status_code=401, detail="Access code required for this deliberation")
+        
+        # Check if the provided access code is valid
+        valid_codes = [group.get('code', '') for group in deliberation.access_groups if group.get('code')]
+        if x_access_code not in valid_codes:
+            raise HTTPException(status_code=403, detail="Invalid access code")
+    
+    # Get the module data
     return response_crud.get_module_responses(
         db=db,
         deliberation_id=deliberation_id,
@@ -221,7 +284,8 @@ def export_responses_csv(
         modules.sort(key=lambda m: (m.get("pageIndex", 0), m.get("id", "")))
     
     # Write header row
-    headers = ["Response ID", "Session ID", "Submission Date", "Page Visit Timestamps"]
+    headers = ["Response ID", "Session ID", "Submission Date", "Page Visit Timestamps", 
+               "Access Type", "Group Name", "Group ID", "Participation Code", "Access Granted At"]
     for module in modules:
         module_title = module.get("title") or module.get("id", "Unnamed Module")
         headers.append(module_title)
@@ -251,6 +315,14 @@ def export_responses_csv(
         else:
             page_visits_str = ""
         row.append(page_visits_str)
+        
+        # Add access control information
+        access_control = response.response_metadata.get("_access_control", {}) if response.response_metadata else {}
+        row.append(access_control.get("type", ""))
+        row.append(access_control.get("group_name", ""))
+        row.append(access_control.get("group_id", ""))
+        row.append(access_control.get("participation_code", ""))
+        row.append(access_control.get("access_granted_at", ""))
         
         # Add module data
         for module in modules:

@@ -17,6 +17,20 @@ import {
   useTheme,
   alpha,
   Chip,
+  Select,
+  MenuItem,
+  InputLabel,
+  Radio,
+  RadioGroup,
+  IconButton,
+  List,
+  ListItem,
+  ListItemText,
+  ListItemSecondaryAction,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
 } from '@mui/material';
 import {
   ExpandMore as ExpandMoreIcon,
@@ -24,7 +38,15 @@ import {
   Visibility as PreviewIcon,
   Home as LandingIcon,
   ExitToApp as ExitIcon,
+  Security as SecurityIcon,
+  Public as PublicIcon,
+  Group as GroupIcon,
+  Add as AddIcon,
+  Delete as DeleteIcon,
+  Edit as EditIcon,
+  Refresh as GenerateIcon,
 } from '@mui/icons-material';
+import { v4 as uuidv4 } from 'uuid';
 
 interface LandingExitPage {
   title: string;
@@ -35,19 +57,34 @@ interface LandingExitPage {
   buttonEnabled?: boolean;
 }
 
+interface AccessControlGroup {
+  id: string;
+  name: string;
+  code: string;
+}
+
+interface AccessControl {
+  type: 'public' | 'group_code';
+  groups: AccessControlGroup[];
+}
+
 interface LandingExitConfigPanelProps {
   landingPage: LandingExitPage;
   exitPage: LandingExitPage;
+  accessControl: AccessControl;
   onUpdateLanding: (landingPage: LandingExitPage) => void;
   onUpdateExit: (exitPage: LandingExitPage) => void;
+  onUpdateAccessControl: (accessControl: AccessControl) => void;
   selectedPageType?: 'landing' | 'exit';
 }
 
 const LandingExitConfigPanel: React.FC<LandingExitConfigPanelProps> = ({
   landingPage,
   exitPage,
+  accessControl,
   onUpdateLanding,
   onUpdateExit,
+  onUpdateAccessControl,
   selectedPageType,
 }) => {
   const theme = useTheme();
@@ -60,6 +97,9 @@ const LandingExitConfigPanel: React.FC<LandingExitConfigPanelProps> = ({
   };
   
   const [expandedSections, setExpandedSections] = useState<string[]>(getInitialExpandedSections());
+  const [groupDialogOpen, setGroupDialogOpen] = useState(false);
+  const [editingGroup, setEditingGroup] = useState<AccessControlGroup | null>(null);
+  const [groupFormData, setGroupFormData] = useState({ name: '', code: '' });
 
   // Update expanded sections when selectedPageType changes
   useEffect(() => {
@@ -87,6 +127,174 @@ const LandingExitConfigPanel: React.FC<LandingExitConfigPanelProps> = ({
     const updatedExitPage = { ...exitPage, [field]: value };
     onUpdateExit(updatedExitPage);
   };
+
+  const handleAccessControlFieldChange = (field: string, value: any) => {
+    const updatedAccessControl = { ...accessControl, [field]: value };
+    onUpdateAccessControl(updatedAccessControl);
+  };
+
+  // Group management functions
+  const generateCode = () => {
+    const adjectives = ['Alpha', 'Beta', 'Gamma', 'Delta', 'Echo', 'Foxtrot', 'Golf', 'Hotel', 'India', 'Juliet'];
+    const numbers = Math.floor(Math.random() * 9000) + 1000;
+    const adjective = adjectives[Math.floor(Math.random() * adjectives.length)];
+    return `${adjective}${numbers}`;
+  };
+
+  const openGroupDialog = (group?: AccessControlGroup) => {
+    if (group) {
+      setEditingGroup(group);
+      setGroupFormData({ name: group.name, code: group.code });
+    } else {
+      setEditingGroup(null);
+      setGroupFormData({ name: '', code: generateCode() });
+    }
+    setGroupDialogOpen(true);
+  };
+
+  const closeGroupDialog = () => {
+    setGroupDialogOpen(false);
+    setEditingGroup(null);
+    setGroupFormData({ name: '', code: '' });
+  };
+
+  const saveGroup = () => {
+    if (!groupFormData.name.trim() || !groupFormData.code.trim()) return;
+
+    let updatedGroups = [...accessControl.groups];
+    
+    if (editingGroup) {
+      // Update existing group
+      const index = updatedGroups.findIndex(g => g.id === editingGroup.id);
+      if (index !== -1) {
+        updatedGroups[index] = {
+          ...editingGroup,
+          name: groupFormData.name.trim(),
+          code: groupFormData.code.trim(),
+        };
+      }
+    } else {
+      // Add new group
+      const newGroup: AccessControlGroup = {
+        id: uuidv4(),
+        name: groupFormData.name.trim(),
+        code: groupFormData.code.trim(),
+      };
+      updatedGroups.push(newGroup);
+    }
+
+    handleAccessControlFieldChange('groups', updatedGroups);
+    closeGroupDialog();
+  };
+
+  const deleteGroup = (groupId: string) => {
+    const updatedGroups = accessControl.groups.filter(g => g.id !== groupId);
+    handleAccessControlFieldChange('groups', updatedGroups);
+  };
+
+  const renderAccessControlSection = () => (
+    <Box>
+      <Typography variant="subtitle2" gutterBottom sx={{ fontWeight: 600 }}>
+        <SecurityIcon fontSize="small" sx={{ verticalAlign: 'middle', mr: 1 }} />
+        Access Control
+      </Typography>
+      
+      <FormControl sx={{ mb: 3 }}>
+        <RadioGroup
+          value={accessControl.type}
+          onChange={(e) => handleAccessControlFieldChange('type', e.target.value)}
+        >
+          <FormControlLabel
+            value="public"
+            control={<Radio />}
+            label={
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <PublicIcon fontSize="small" />
+                <Box>
+                  <Typography variant="body2">Public Access</Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    Anyone with the link can participate
+                  </Typography>
+                </Box>
+              </Box>
+            }
+          />
+          <FormControlLabel
+            value="group_code"
+            control={<Radio />}
+            label={
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <GroupIcon fontSize="small" />
+                <Box>
+                  <Typography variant="body2">Group Participation Codes</Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    Participants need to enter a group code to access
+                  </Typography>
+                </Box>
+              </Box>
+            }
+          />
+        </RadioGroup>
+      </FormControl>
+      
+      {accessControl.type === 'group_code' && (
+        <Box>
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
+              Participation Groups
+            </Typography>
+            <Button
+              size="small"
+              startIcon={<AddIcon />}
+              onClick={() => openGroupDialog()}
+              variant="outlined"
+            >
+              Add Group
+            </Button>
+          </Box>
+          
+          {accessControl.groups.length === 0 ? (
+            <Alert severity="info" sx={{ mb: 2 }}>
+              No groups configured. Add a group to enable code-based access control.
+            </Alert>
+          ) : (
+            <List sx={{ bgcolor: 'background.paper', borderRadius: 1, border: `1px solid ${theme.palette.divider}` }}>
+              {accessControl.groups.map((group, index) => (
+                <ListItem key={group.id} divider={index < accessControl.groups.length - 1}>
+                  <ListItemText
+                    primary={group.name}
+                    secondary={
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 0.5 }}>
+                        <Typography variant="caption" sx={{ fontFamily: 'monospace', bgcolor: 'grey.100', px: 1, py: 0.5, borderRadius: 0.5 }}>
+                          {group.code}
+                        </Typography>
+                      </Box>
+                    }
+                  />
+                  <ListItemSecondaryAction>
+                    <IconButton 
+                      size="small" 
+                      onClick={() => openGroupDialog(group)}
+                      sx={{ mr: 0.5 }}
+                    >
+                      <EditIcon fontSize="small" />
+                    </IconButton>
+                    <IconButton 
+                      size="small" 
+                      onClick={() => deleteGroup(group.id)}
+                      color="error"
+                    >
+                      <DeleteIcon fontSize="small" />
+                    </IconButton>
+                  </ListItemSecondaryAction>
+                </ListItem>
+              ))}
+            </List>
+          )}
+        </Box>
+      )}
+    </Box>
+  );
 
   const renderLandingPageConfiguration = () => {
     // If specifically selected, show as a simple panel without accordion
@@ -125,6 +333,10 @@ const LandingExitConfigPanel: React.FC<LandingExitConfigPanelProps> = ({
                   size="small"
                   helperText="The content displayed on the landing page. HTML tags are supported."
                 />
+                
+                <Divider sx={{ my: 2 }} />
+                
+                {renderAccessControlSection()}
               </>
             )}
             
@@ -161,6 +373,14 @@ const LandingExitConfigPanel: React.FC<LandingExitConfigPanelProps> = ({
               color={landingPage.enabled ? 'success' : 'default'}
               variant="outlined"
             />
+            {landingPage.enabled && accessControl.type === 'group_code' && (
+              <Chip 
+                label={`${accessControl.groups.length} Group${accessControl.groups.length !== 1 ? 's' : ''}`}
+                size="small"
+                color="warning"
+                variant="outlined"
+              />
+            )}
           </Box>
         </AccordionSummary>
         <AccordionDetails>
@@ -196,6 +416,10 @@ const LandingExitConfigPanel: React.FC<LandingExitConfigPanelProps> = ({
                   size="small"
                   helperText="The content displayed on the landing page. HTML tags are supported."
                 />
+                
+                <Divider sx={{ my: 2 }} />
+                
+                {renderAccessControlSection()}
               </>
             )}
             
@@ -296,7 +520,7 @@ const LandingExitConfigPanel: React.FC<LandingExitConfigPanelProps> = ({
       );
     }
 
-    // Otherwise, show as accordion (for when both are shown in Landing & Exit tab)
+    // Otherwise, show as accordion (for when multiple sections are shown)
     return (
       <Accordion 
         expanded={expandedSections.includes('exit')}
@@ -424,7 +648,7 @@ const LandingExitConfigPanel: React.FC<LandingExitConfigPanelProps> = ({
             </Typography>
             <Typography variant="body2" color="text.secondary">
               {selectedPageType === 'landing' 
-                ? 'Configure the page that participants see before starting the deliberation.'
+                ? 'Configure the page that participants see before starting the deliberation, including access control.'
                 : 'Configure the page that participants see after completing the deliberation.'
               }
             </Typography>
@@ -443,7 +667,7 @@ const LandingExitConfigPanel: React.FC<LandingExitConfigPanelProps> = ({
               Landing & Exit Page Configuration
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              Configure the pages that participants see before starting and after completing the deliberation.
+              Configure the pages that participants see, as well as access control for this deliberation.
             </Typography>
           </Box>
         )}
@@ -452,7 +676,7 @@ const LandingExitConfigPanel: React.FC<LandingExitConfigPanelProps> = ({
         {selectedPageType === 'landing' && renderLandingPageConfiguration()}
         {selectedPageType === 'exit' && renderExitPageConfiguration()}
         
-        {/* Show both when no specific page is selected (from Landing & Exit tab) */}
+        {/* Show all when no specific page is selected */}
         {!selectedPageType && (
           <>
             {renderLandingPageConfiguration()}
@@ -460,6 +684,57 @@ const LandingExitConfigPanel: React.FC<LandingExitConfigPanelProps> = ({
           </>
         )}
       </Stack>
+
+      {/* Group Management Dialog */}
+      <Dialog open={groupDialogOpen} onClose={closeGroupDialog} maxWidth="sm" fullWidth>
+        <DialogTitle>
+          {editingGroup ? 'Edit Group' : 'Add New Group'}
+        </DialogTitle>
+        <DialogContent>
+          <Stack spacing={3} sx={{ mt: 1 }}>
+            <TextField
+              fullWidth
+              label="Group Name"
+              value={groupFormData.name}
+              onChange={(e) => setGroupFormData(prev => ({ ...prev, name: e.target.value }))}
+              placeholder="e.g., Survey Panel A"
+              helperText="A descriptive name for this group"
+            />
+            
+            <Box>
+              <TextField
+                fullWidth
+                label="Participation Code"
+                value={groupFormData.code}
+                onChange={(e) => setGroupFormData(prev => ({ ...prev, code: e.target.value }))}
+                placeholder="ALPHA1234"
+                helperText="The code participants will enter to access this group"
+                InputProps={{
+                  style: { fontFamily: 'monospace' },
+                  endAdornment: (
+                    <IconButton 
+                      onClick={() => setGroupFormData(prev => ({ ...prev, code: generateCode() }))}
+                      title="Generate new code"
+                    >
+                      <GenerateIcon />
+                    </IconButton>
+                  ),
+                }}
+              />
+            </Box>
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={closeGroupDialog}>Cancel</Button>
+          <Button 
+            onClick={saveGroup} 
+            variant="contained"
+            disabled={!groupFormData.name.trim() || !groupFormData.code.trim()}
+          >
+            {editingGroup ? 'Save Changes' : 'Add Group'}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 };

@@ -1512,6 +1512,9 @@ const DeliberationDashboard: React.FC = () => {
                           <TableCell sx={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>Session ID</TableCell>
                           <TableCell sx={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>Submitted</TableCell>
                           <TableCell sx={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>Page Visits</TableCell>
+                          <TableCell sx={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>Access Type</TableCell>
+                          <TableCell sx={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>Group</TableCell>
+                          <TableCell sx={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>Code</TableCell>
                           {/* Dynamic columns for each module */}
                           {deliberation?.config?.modules && 
                             deliberation.config.modules
@@ -1562,6 +1565,38 @@ const DeliberationDashboard: React.FC = () => {
                                 </Box>
                               ) : (
                                 <Typography variant="body2" color="text.secondary">No data</Typography>
+                              )}
+                            </TableCell>
+                            
+                            {/* Access Control Information */}
+                            <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                              {response.response_metadata?._access_control ? (
+                                <Chip 
+                                  label={response.response_metadata._access_control.type === 'group_code' ? 'Group Code' : 'Public'}
+                                  color={response.response_metadata._access_control.type === 'group_code' ? 'primary' : 'default'}
+                                  size="small"
+                                  sx={{ fontWeight: 500 }}
+                                />
+                              ) : (
+                                <Typography variant="body2" color="text.secondary">-</Typography>
+                              )}
+                            </TableCell>
+                            <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                              {response.response_metadata?._access_control?.group_name ? (
+                                <Typography variant="body2" sx={{ fontWeight: 500 }}>
+                                  {response.response_metadata._access_control.group_name}
+                                </Typography>
+                              ) : (
+                                <Typography variant="body2" color="text.secondary">-</Typography>
+                              )}
+                            </TableCell>
+                            <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                              {response.response_metadata?._access_control?.participation_code ? (
+                                <Typography variant="body2" sx={{ fontFamily: 'monospace', fontSize: '0.875rem' }}>
+                                  {response.response_metadata._access_control.participation_code}
+                                </Typography>
+                              ) : (
+                                <Typography variant="body2" color="text.secondary">-</Typography>
                               )}
                             </TableCell>
                             

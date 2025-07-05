@@ -6,6 +6,7 @@ CREATE DATABASE deliberation_platform;
 
 -- Create custom types
 CREATE TYPE deliberationstatus AS ENUM ('DRAFT', 'ACTIVE', 'PAUSED', 'COMPLETED');
+CREATE TYPE accesstype AS ENUM ('public', 'group_code');
 
 -- Create users table
 CREATE TABLE users (
@@ -26,6 +27,8 @@ CREATE TABLE deliberations (
     description TEXT,
     status deliberationstatus DEFAULT 'DRAFT',
     config JSONB DEFAULT '{"modules": [], "totalPages": 1}'::jsonb,
+    access_type accesstype DEFAULT 'public',
+    access_groups JSONB DEFAULT '[]'::jsonb,
     creator_id INTEGER REFERENCES users(id),
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
