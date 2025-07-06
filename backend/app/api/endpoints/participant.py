@@ -131,6 +131,30 @@ def create_participants_batch(
     
     return participant_crud.create_participants_batch(db=db, batch_data=batch_data)
 
+@router.post("/deliberation/{deliberation_id}/batch/validate", response_model=ParticipantBatchResult)
+def validate_participants_batch(
+    deliberation_id: UUID,
+    batch_data: ParticipantBatchCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Validate participants for batch creation without actually creating them."""
+    # Check permissions
+    deliberation = deliberation_crud.get_deliberation(db=db, deliberation_id=deliberation_id)
+    if not deliberation:
+        raise HTTPException(status_code=404, detail="Deliberation not found")
+    if deliberation.creator_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Not enough permissions")
+    
+    # Set deliberation_id from URL path parameter
+    batch_data.deliberation_id = deliberation_id
+    
+    # Validate that deliberation_id is set
+    if not batch_data.deliberation_id:
+        raise HTTPException(status_code=400, detail="Deliberation ID is required")
+    
+    return participant_crud.validate_participants_batch(db=db, batch_data=batch_data)
+
 @router.get("/{participant_id}", response_model=Participant)
 def get_participant(
     participant_id: int,

@@ -123,6 +123,7 @@ const ParticipantManagement: React.FC<ParticipantManagementProps> = ({
   // Dialog states
   const [openAddDialog, setOpenAddDialog] = useState(false);
   const [openBatchAddDialog, setOpenBatchAddDialog] = useState(false);
+  const [openBatchConfirmDialog, setOpenBatchConfirmDialog] = useState(false);
   const [openCodeConfigDialog, setOpenCodeConfigDialog] = useState(false);
   const [openBulkActionsDialog, setOpenBulkActionsDialog] = useState(false);
   
@@ -135,8 +136,7 @@ const ParticipantManagement: React.FC<ParticipantManagementProps> = ({
   const [showFilters, setShowFilters] = useState(false);
   
   // Form states
-  const [batchEmails, setBatchEmails] = useState('');
-  const [batchNames, setBatchNames] = useState('');
+  const [batchParticipants, setBatchParticipants] = useState('');
   const [generateCodes, setGenerateCodes] = useState(true);
   const [codeConfig, setCodeConfig] = useState<CodeGenerationConfig>({
     length: 6,
@@ -148,9 +148,9 @@ const ParticipantManagement: React.FC<ParticipantManagementProps> = ({
     exclude_chars: ''
   });
   
-  // Email validation states
-  const [emailValidationErrors, setEmailValidationErrors] = useState<string[]>([]);
-  const [validEmails, setValidEmails] = useState<string[]>([]);
+  // Batch validation states
+  const [batchValidationErrors, setBatchValidationErrors] = useState<string[]>([]);
+  const [validParticipants, setValidParticipants] = useState<{email: string, full_name?: string}[]>([]);
   const [duplicateEmails, setDuplicateEmails] = useState<string[]>([]);
   
   // Menu states
@@ -160,6 +160,14 @@ const ParticipantManagement: React.FC<ParticipantManagementProps> = ({
   // Bulk actions states
   const [bulkAction, setBulkAction] = useState<'activate' | 'deactivate' | 'delete' | 'regenerate_codes'>('activate');
   const [bulkActionLoading, setBulkActionLoading] = useState(false);
+  
+  // Batch validation states
+  const [validationLoading, setValidationLoading] = useState(false);
+  const [validationResults, setValidationResults] = useState<{
+    success_count: number;
+    failed_count: number;
+    errors: string[];
+  } | null>(null);
   
   // Load participants
   const loadParticipants = useCallback(async (resetPage = false) => {
@@ -282,39 +290,65 @@ const ParticipantManagement: React.FC<ParticipantManagementProps> = ({
     return emailRegex.test(email);
   };
   
-  const validateBatchEmails = (emailText: string): { valid: string[], invalid: string[], duplicates: string[] } => {
-    const emails = emailText.split('\n').map(email => email.trim()).filter(email => email);
-    const valid: string[] = [];
+  const validateBatchParticipants = (participantText: string): { 
+    valid: {email: string, full_name?: string}[], 
+    invalid: string[], 
+    duplicates: string[] 
+  } => {
+    const lines = participantText.split('\n').map(line => line.trim()).filter(line => line);
+    const valid: {email: string, full_name?: string}[] = [];
     const invalid: string[] = [];
     const duplicates: string[] = [];
     const seen = new Set<string>();
     
-    emails.forEach(email => {
-      if (!validateEmail(email)) {
-        invalid.push(email);
-      } else if (seen.has(email.toLowerCase())) {
-        duplicates.push(email);
-      } else {
-        valid.push(email);
-        seen.add(email.toLowerCase());
+    lines.forEach((line, index) => {
+      const lineNumber = index + 1;
+      
+      // Handle CSV format: email,full_name or just email
+      const parts = line.split(',').map(part => part.trim());
+      const email = parts[0];
+      const fullName = parts.length > 1 ? parts[1] : undefined;
+      
+      // Validate email format
+      if (!email) {
+        invalid.push(`Line ${lineNumber}: Email is required`);
+        return;
       }
+      
+      if (!validateEmail(email)) {
+        invalid.push(`Line ${lineNumber}: Invalid email format "${email}"`);
+        return;
+      }
+      
+      // Check for duplicates
+      if (seen.has(email.toLowerCase())) {
+        duplicates.push(`Line ${lineNumber}: Duplicate email "${email}"`);
+        return;
+      }
+      
+      // Valid participant
+      seen.add(email.toLowerCase());
+      valid.push({
+        email,
+        full_name: fullName || undefined
+      });
     });
     
     return { valid, invalid, duplicates };
   };
   
-  // Real-time email validation
-  const handleEmailTextChange = (text: string) => {
-    setBatchEmails(text);
+  // Real-time participant validation
+  const handleParticipantTextChange = (text: string) => {
+    setBatchParticipants(text);
     
     if (text.trim()) {
-      const validation = validateBatchEmails(text);
-      setEmailValidationErrors(validation.invalid);
-      setValidEmails(validation.valid);
+      const validation = validateBatchParticipants(text);
+      setBatchValidationErrors(validation.invalid);
+      setValidParticipants(validation.valid);
       setDuplicateEmails(validation.duplicates);
     } else {
-      setEmailValidationErrors([]);
-      setValidEmails([]);
+      setBatchValidationErrors([]);
+      setValidParticipants([]);
       setDuplicateEmails([]);
     }
   };
@@ -322,51 +356,95 @@ const ParticipantManagement: React.FC<ParticipantManagementProps> = ({
   // Helper function to reset batch add dialog
   const resetBatchAddDialog = () => {
     setOpenBatchAddDialog(false);
-    setBatchEmails('');
-    setBatchNames('');
-    setEmailValidationErrors([]);
-    setValidEmails([]);
+    setOpenBatchConfirmDialog(false);
+    setBatchParticipants('');
+    setBatchValidationErrors([]);
+    setValidParticipants([]);
     setDuplicateEmails([]);
+    setValidationResults(null);
   };
 
-  // Handle batch add participants
+  // Handle batch add participants - first validate
   const handleBatchAdd = async () => {
-    setBulkActionLoading(true);
+    setValidationLoading(true);
     try {
-      const emails = batchEmails.split('\n').map(email => email.trim()).filter(email => email);
-      const names = batchNames.split('\n').map(name => name.trim()).filter(name => name);
-      
-      if (emails.length === 0) {
-        enqueueSnackbar('Please enter at least one email address', { variant: 'error' });
+      if (validParticipants.length === 0) {
+        enqueueSnackbar('Please enter at least one valid participant', { variant: 'error' });
         return;
       }
       
-      // Validate emails
-      const validation = validateBatchEmails(batchEmails);
-      
-      if (validation.invalid.length > 0) {
+      // Check for validation errors
+      if (batchValidationErrors.length > 0) {
         enqueueSnackbar(
-          `Invalid email addresses found: ${validation.invalid.join(', ')}`,
+          `Please fix validation errors before proceeding`,
           { variant: 'error' }
         );
         return;
       }
       
-      if (validation.duplicates.length > 0) {
+      if (duplicateEmails.length > 0) {
         enqueueSnackbar(
-          `Duplicate email addresses found: ${validation.duplicates.join(', ')}`,
+          `Please fix duplicate emails before proceeding`,
           { variant: 'error' }
         );
         return;
       }
       
       const data: any = {
-        emails: validation.valid,
+        emails: validParticipants.map(p => p.email),
         generate_codes: generateCodes
       };
       
-      if (names.length > 0) {
-        data.full_names = names;
+      // Add full names if provided
+      const fullNames = validParticipants.map(p => p.full_name).filter(name => name);
+      if (fullNames.length > 0) {
+        data.full_names = fullNames;
+      }
+      
+      if (generateCodes) {
+        data.code_config = codeConfig;
+      }
+      
+      // Validate with backend first
+      const validationResponse = await apiService.validateParticipantsBatch(deliberationId, data);
+      const validationResult = validationResponse.data;
+      
+      setValidationResults(validationResult);
+      
+      if (validationResult.success_count === 0) {
+        enqueueSnackbar(
+          validationResult.errors.length > 0 
+            ? validationResult.errors[0] 
+            : 'No participants can be added',
+          { variant: 'error' }
+        );
+        return;
+      }
+      
+      // Show confirmation dialog
+      setOpenBatchConfirmDialog(true);
+      
+    } catch (error) {
+      console.error('Error validating participants:', error);
+      enqueueSnackbar('Failed to validate participants', { variant: 'error' });
+    } finally {
+      setValidationLoading(false);
+    }
+  };
+
+  // Handle confirmed batch add after validation
+  const handleConfirmedBatchAdd = async () => {
+    setBulkActionLoading(true);
+    try {
+      const data: any = {
+        emails: validParticipants.map(p => p.email),
+        generate_codes: generateCodes
+      };
+      
+      // Add full names if provided
+      const fullNames = validParticipants.map(p => p.full_name).filter(name => name);
+      if (fullNames.length > 0) {
+        data.full_names = fullNames;
       }
       
       if (generateCodes) {
@@ -744,6 +822,7 @@ const ParticipantManagement: React.FC<ParticipantManagementProps> = ({
                     onChange={handleSelectAll}
                   />
                 </TableCell>
+                <TableCell>ID</TableCell>
                 <TableCell>Email</TableCell>
                 <TableCell>Name</TableCell>
                 <TableCell>Status</TableCell>
@@ -756,13 +835,13 @@ const ParticipantManagement: React.FC<ParticipantManagementProps> = ({
             <TableBody>
               {loading ? (
                 <TableRow>
-                  <TableCell colSpan={8} sx={{ textAlign: 'center', py: 4 }}>
+                  <TableCell colSpan={9} sx={{ textAlign: 'center', py: 4 }}>
                     <CircularProgress />
                   </TableCell>
                 </TableRow>
               ) : safeParticipants.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={8} sx={{ textAlign: 'center', py: 4 }}>
+                  <TableCell colSpan={9} sx={{ textAlign: 'center', py: 4 }}>
                     <Typography variant="body1" color="text.secondary">
                       No participants found
                     </Typography>
@@ -776,6 +855,11 @@ const ParticipantManagement: React.FC<ParticipantManagementProps> = ({
                         checked={selectedParticipants.includes(participant.id)}
                         onChange={() => handleSelectParticipant(participant.id)}
                       />
+                    </TableCell>
+                    <TableCell>
+                      <Typography variant="body2" sx={{ fontFamily: 'monospace', fontWeight: 'bold' }}>
+                        {participant.id}
+                      </Typography>
                     </TableCell>
                     <TableCell>
                       <Box sx={{ display: 'flex', alignItems: 'center' }}>
@@ -901,69 +985,65 @@ const ParticipantManagement: React.FC<ParticipantManagementProps> = ({
         <DialogTitle>Add Participants in Batch</DialogTitle>
         <DialogContent>
           <Grid container spacing={3}>
-            <Grid item xs={12} md={6}>
+            <Grid item xs={12}>
               <TextField
                 fullWidth
-                label="Email Addresses"
-                placeholder="Enter email addresses, one per line"
+                label="Participants (CSV Format)"
+                placeholder={`Enter participants in CSV format, one per line:
+email@example.com
+email@example.com,Full Name
+john.doe@company.com,John Doe
+jane.smith@company.com,Jane Smith`}
                 multiline
-                rows={8}
-                value={batchEmails}
-                onChange={(e) => handleEmailTextChange(e.target.value)}
+                rows={10}
+                value={batchParticipants}
+                onChange={(e) => handleParticipantTextChange(e.target.value)}
                 helperText={
-                  emailValidationErrors.length > 0 || duplicateEmails.length > 0
-                    ? `${validEmails.length} valid, ${emailValidationErrors.length} invalid, ${duplicateEmails.length} duplicate`
-                    : `${validEmails.length} valid email${validEmails.length === 1 ? '' : 's'} entered`
+                  batchValidationErrors.length > 0 || duplicateEmails.length > 0
+                    ? `${validParticipants.length} valid, ${batchValidationErrors.length} invalid, ${duplicateEmails.length} duplicate`
+                    : `${validParticipants.length} valid participant${validParticipants.length === 1 ? '' : 's'} entered`
                 }
-                error={emailValidationErrors.length > 0 || duplicateEmails.length > 0}
+                error={batchValidationErrors.length > 0 || duplicateEmails.length > 0}
                 InputProps={{
                   startAdornment: (
                     <InputAdornment position="start">
-                      <EmailIcon color={emailValidationErrors.length > 0 || duplicateEmails.length > 0 ? 'error' : 'action'} />
+                      <GroupAddIcon color={batchValidationErrors.length > 0 || duplicateEmails.length > 0 ? 'error' : 'action'} />
                     </InputAdornment>
                   ),
                 }}
               />
               
-              {/* Email validation feedback */}
-              {emailValidationErrors.length > 0 && (
+              {/* Format explanation */}
+              <Typography variant="caption" display="block" sx={{ mt: 1, color: 'text.secondary' }}>
+                <strong>Format:</strong> email@example.com,Full Name (name is optional)
+              </Typography>
+              
+              {/* Validation feedback */}
+              {batchValidationErrors.length > 0 && (
                 <Alert severity="error" sx={{ mt: 1 }}>
-                  <Typography variant="body2" fontWeight="bold">Invalid email addresses:</Typography>
+                  <Typography variant="body2" fontWeight="bold">Validation Errors:</Typography>
                   <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>
-                    {emailValidationErrors.join(', ')}
+                    {batchValidationErrors.join('\n')}
                   </Typography>
                 </Alert>
               )}
               
               {duplicateEmails.length > 0 && (
                 <Alert severity="warning" sx={{ mt: 1 }}>
-                  <Typography variant="body2" fontWeight="bold">Duplicate email addresses:</Typography>
+                  <Typography variant="body2" fontWeight="bold">Duplicate Emails:</Typography>
                   <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>
-                    {duplicateEmails.join(', ')}
+                    {duplicateEmails.join('\n')}
                   </Typography>
                 </Alert>
               )}
               
-              {validEmails.length > 0 && emailValidationErrors.length === 0 && duplicateEmails.length === 0 && (
+              {validParticipants.length > 0 && batchValidationErrors.length === 0 && duplicateEmails.length === 0 && (
                 <Alert severity="success" sx={{ mt: 1 }}>
                   <Typography variant="body2">
-                    {validEmails.length} valid email{validEmails.length === 1 ? '' : 's'} ready to add
+                    {validParticipants.length} valid participant{validParticipants.length === 1 ? '' : 's'} ready to add
                   </Typography>
                 </Alert>
               )}
-            </Grid>
-            
-            <Grid item xs={12} md={6}>
-              <TextField
-                fullWidth
-                label="Full Names (Optional)"
-                placeholder="Enter full names, one per line"
-                multiline
-                rows={8}
-                value={batchNames}
-                onChange={(e) => setBatchNames(e.target.value)}
-                helperText="Enter one name per line, matching the order of emails"
-              />
             </Grid>
             
             <Grid item xs={12}>
@@ -998,13 +1078,84 @@ const ParticipantManagement: React.FC<ParticipantManagementProps> = ({
             onClick={handleBatchAdd}
             variant="contained"
             disabled={
+              validationLoading || 
               bulkActionLoading || 
-              validEmails.length === 0 || 
-              emailValidationErrors.length > 0 || 
+              validParticipants.length === 0 || 
+              batchValidationErrors.length > 0 || 
               duplicateEmails.length > 0
             }
           >
-            {bulkActionLoading ? <CircularProgress size={24} /> : 'Add Participants'}
+            {validationLoading ? <CircularProgress size={24} /> : 'Validate & Add Participants'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+      
+      {/* Batch Confirmation Dialog */}
+      <Dialog 
+        open={openBatchConfirmDialog} 
+        onClose={() => setOpenBatchConfirmDialog(false)}
+        maxWidth="md"
+        fullWidth
+      >
+        <DialogTitle>Confirm Batch Addition</DialogTitle>
+        <DialogContent>
+          {validationResults && (
+            <Box>
+              <Typography variant="h6" gutterBottom>
+                Validation Results
+              </Typography>
+              
+              <Grid container spacing={2}>
+                <Grid item xs={12} md={6}>
+                  <Card sx={{ p: 2, backgroundColor: 'success.light', color: 'success.contrastText' }}>
+                    <Typography variant="h4" component="div">
+                      {validationResults.success_count}
+                    </Typography>
+                    <Typography variant="body2">
+                      Participant{validationResults.success_count !== 1 ? 's' : ''} will be added
+                    </Typography>
+                  </Card>
+                </Grid>
+                
+                {validationResults.failed_count > 0 && (
+                  <Grid item xs={12} md={6}>
+                    <Card sx={{ p: 2, backgroundColor: 'warning.light', color: 'warning.contrastText' }}>
+                      <Typography variant="h4" component="div">
+                        {validationResults.failed_count}
+                      </Typography>
+                      <Typography variant="body2">
+                        Participant{validationResults.failed_count !== 1 ? 's' : ''} already exist
+                      </Typography>
+                    </Card>
+                  </Grid>
+                )}
+              </Grid>
+              
+              {validationResults.errors.length > 0 && (
+                <Alert severity="warning" sx={{ mt: 2 }}>
+                  <Typography variant="body2" fontWeight="bold">Details:</Typography>
+                  <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>
+                    {validationResults.errors.join('\n')}
+                  </Typography>
+                </Alert>
+              )}
+              
+              <Typography variant="body1" sx={{ mt: 2 }}>
+                Do you want to proceed with adding {validationResults.success_count} participant{validationResults.success_count !== 1 ? 's' : ''}?
+              </Typography>
+            </Box>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setOpenBatchConfirmDialog(false)}>
+            Cancel
+          </Button>
+          <Button 
+            onClick={handleConfirmedBatchAdd}
+            variant="contained"
+            disabled={bulkActionLoading || !validationResults || validationResults.success_count === 0}
+          >
+            {bulkActionLoading ? <CircularProgress size={24} /> : 'Confirm & Add'}
           </Button>
         </DialogActions>
       </Dialog>

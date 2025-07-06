@@ -247,6 +247,96 @@ def create_participants_batch(
             errors=[f"Batch creation failed: {str(e)}"]
         )
 
+def validate_participants_batch(
+    db: Session,
+    batch_data: ParticipantBatchCreate
+) -> ParticipantBatchResult:
+    """Validate participants for batch creation without actually creating them."""
+    errors = []
+    
+    try:
+        # Validate deliberation_id
+        if not batch_data.deliberation_id:
+            return ParticipantBatchResult(
+                success_count=0,
+                failed_count=0,
+                created_participants=[],
+                errors=["Deliberation ID is required"]
+            )
+        
+        # Input validation
+        if not batch_data.emails:
+            return ParticipantBatchResult(
+                success_count=0,
+                failed_count=0,
+                created_participants=[],
+                errors=["No emails provided"]
+            )
+        
+        # Check for existing participants with same emails
+        existing_emails = set(
+            email[0] for email in db.query(Participant.email)
+            .filter(
+                Participant.deliberation_id == batch_data.deliberation_id,
+                Participant.email.in_(batch_data.emails)
+            )
+            .all()
+        )
+        
+        # Filter out existing emails
+        new_emails = [email for email in batch_data.emails if email not in existing_emails]
+        existing_count = len(batch_data.emails) - len(new_emails)
+        
+        if existing_count > 0:
+            errors.append(f"{existing_count} participant(s) already exist: {', '.join(existing_emails)}")
+        
+        if not new_emails:
+            return ParticipantBatchResult(
+                success_count=0,
+                failed_count=len(batch_data.emails),
+                created_participants=[],
+                errors=errors + ["All provided participants already exist"]
+            )
+        
+        # Validate code generation if needed
+        if batch_data.generate_codes:
+            try:
+                code_config = DEFAULT_CONFIG
+                if batch_data.code_config:
+                    code_config = CodeGenerationConfig(
+                        length=batch_data.code_config.length,
+                        use_letters=batch_data.code_config.use_letters,
+                        use_numbers=batch_data.code_config.use_numbers,
+                        use_lowercase=batch_data.code_config.use_lowercase,
+                        use_uppercase=batch_data.code_config.use_uppercase,
+                        custom_chars=batch_data.code_config.custom_chars,
+                        exclude_chars=batch_data.code_config.exclude_chars
+                    )
+                
+                # Test if we can generate the required number of codes
+                # We don't actually generate them, just validate the config
+                char_set = code_config.get_character_set()
+                if len(char_set) ** code_config.length < len(new_emails):
+                    errors.append("Code generation configuration cannot generate enough unique codes")
+                
+            except Exception as e:
+                errors.append(f"Invalid code generation configuration: {str(e)}")
+        
+        return ParticipantBatchResult(
+            success_count=len(new_emails),
+            failed_count=existing_count,
+            created_participants=[],  # We don't create participants in validation
+            errors=errors
+        )
+        
+    except Exception as e:
+        return ParticipantBatchResult(
+            success_count=0,
+            failed_count=len(batch_data.emails) if batch_data.emails else 0,
+            created_participants=[],
+            errors=[f"Batch validation failed: {str(e)}"]
+        )
+
 def update_participant(
     db: Session,
     participant_id: int,

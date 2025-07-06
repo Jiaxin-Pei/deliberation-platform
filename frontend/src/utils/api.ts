@@ -178,6 +178,21 @@ export const apiService = {
       exclude_chars?: string;
     };
   }) => api.post(`/api/participants/deliberation/${deliberationId}/batch`, data),
+
+  validateParticipantsBatch: (deliberationId: string, data: {
+    emails: string[];
+    full_names?: string[];
+    generate_codes?: boolean;
+    code_config?: {
+      length?: number;
+      use_letters?: boolean;
+      use_numbers?: boolean;
+      use_lowercase?: boolean;
+      use_uppercase?: boolean;
+      custom_chars?: string;
+      exclude_chars?: string;
+    };
+  }) => api.post(`/api/participants/deliberation/${deliberationId}/batch/validate`, data),
   
   updateParticipant: (participantId: string, data: {
     email?: string;
