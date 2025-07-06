@@ -94,6 +94,7 @@ import {
 import axios from 'axios';
 import { apiService } from '../utils/api';
 import { useSnackbar } from 'notistack';
+import ParticipantManagement from '../components/ParticipantManagement';
 
 interface Deliberation {
   id: string;
@@ -232,15 +233,17 @@ const DeliberationDashboard: React.FC = () => {
           console.log('====== DELIBERATION DASHBOARD DATA DIAGNOSIS ======');
           console.log('Deliberation:', deliberation);
           console.log('Response count from API:', responses.length);
-          console.log('Participant count from API:', participants.length);
-          console.log('Participants with "has_responded" flag:', participants.filter(p => p.has_responded).length);
+          console.log('Participants with responses:', (participants || []).filter(p => p.has_responded).length);
+          console.log('Total participants count:', (participants || []).length);
+          console.log('Participant count from API:', (participants || []).length);
+          console.log('Participants with "has_responded" flag:', (participants || []).filter(p => p.has_responded).length);
           
           // Check if each response has a corresponding participant
           const responseSessionIds = responses.map(r => r.session_id);
           console.log('Unique session IDs in responses:', new Set(responseSessionIds).size);
           
           // Check for inconsistencies
-          if (participants.filter(p => p.has_responded).length !== responses.length) {
+          if ((participants || []).filter(p => p.has_responded).length !== responses.length) {
             console.warn('⚠️ INCONSISTENCY DETECTED: Participant has_responded count does not match responses length');
           }
         }, 1000);
@@ -1643,73 +1646,31 @@ const DeliberationDashboard: React.FC = () => {
         {activeTab === TabOption.PARTICIPANTS && (
           <Paper sx={{ borderRadius: 2, boxShadow: '0 2px 10px rgba(0, 0, 0, 0.05)' }}>
             <Box p={3}>
-              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-                <Typography variant="h5" sx={{ fontWeight: 600, mb: 2 }}>
-                  Participants ({responses.length})
-                </Typography>
-                
-                <Button 
-                  variant="contained" 
-                  startIcon={<AddIcon />}
-                  onClick={() => setOpenInviteDialog(true)}
-                  sx={{ borderRadius: 1.5 }}
-                >
-                  Invite Participant
-                </Button>
-              </Box>
-              
-              {participants.length > 0 ? (
-                <TableContainer>
-                  <Table>
-                    <TableHead>
-                      <TableRow>
-                        <TableCell>Email</TableCell>
-                        <TableCell>Status</TableCell>
-                        <TableCell>Participation Code</TableCell>
-                        <TableCell>Actions</TableCell>
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {participants.map((participant) => (
-                        <TableRow key={participant.id} hover>
-                          <TableCell>{participant.email}</TableCell>
-                          <TableCell>
-                            <Chip 
-                              label={participant.has_responded ? "Responded" : "Pending"} 
-                              color={participant.has_responded ? "success" : "default"}
-                              size="small"
-                              sx={{ fontWeight: 500 }}
-                            />
-                          </TableCell>
-                          <TableCell>
-                            <Typography variant="body2" sx={{ fontFamily: 'monospace' }}>
-                              {participant.participation_code}
-                            </Typography>
-                          </TableCell>
-                          <TableCell>
-                            <Tooltip title="Resend invitation">
-                              <IconButton size="small">
-                                <InviteIcon fontSize="small" />
-                              </IconButton>
-                            </Tooltip>
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </TableContainer>
-              ) : (
-                <Box sx={{ display: 'flex', justifyContent: 'center', p: 4 }}>
-                  <Typography variant="body1" color="text.secondary">
-                    No participants have been invited yet
-                  </Typography>
-                </Box>
-              )}
+              <ParticipantManagement 
+                deliberationId={id!}
+                onRefresh={() => {
+                  // Refresh the overall deliberation data
+                  if (id) {
+                    const fetchData = async () => {
+                      try {
+                        const [deliberationResponse, responseResponse, participantResponse] = await Promise.all([
+                          apiService.getDeliberation(id),
+                          apiService.getResponses(id),
+                          apiService.getParticipants(id)
+                        ]);
+                        
+                        setDeliberation(deliberationResponse.data);
+                        setResponses(responseResponse.data);
+                        setParticipants(participantResponse.data.participants || []);
+                      } catch (error) {
+                        console.error('Error refreshing data:', error);
+                      }
+                    };
+                    fetchData();
+                  }
+                }}
+              />
             </Box>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 2, fontStyle: 'italic' }}>
-              Note: The participant count shown at the top represents active participants who have submitted responses.
-              This table shows all invited participants, including those who have not yet responded.
-            </Typography>
           </Paper>
         )}
         

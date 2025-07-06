@@ -104,21 +104,19 @@ api.interceptors.response.use(
 
 // Helper functions for common API calls
 export const apiService = {
-  // Auth related
-  login: (formData: Record<string, string>) => api.post('/api/auth/login', 
-    new URLSearchParams(formData).toString(),
-    {
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded'
-      }
-    }
-  ),
-  signup: (userData: Record<string, string>) => api.post('/api/auth/signup', userData),
-  validateToken: () => api.get('/api/auth/validate'),
-  
+  // Authentication
+  login: (credentials: { email: string; password: string }) => api.post('/auth/login', credentials),
+  register: (userData: { email: string; password: string; fullName: string }) => api.post('/auth/register', userData),
+  getCurrentUser: () => api.get('/auth/me'),
+
   // Deliberations
   getDeliberations: (params: Record<string, any> = {}) => api.get('/api/deliberations', { params }),
   getDeliberation: (id: string) => api.get(`/api/deliberations/${id}`),
+  createDeliberation: (data: any) => api.post('/api/deliberations', data),
+  updateDeliberation: (id: string, data: any) => api.put(`/api/deliberations/${id}`, data),
+  deleteDeliberation: (id: string, force = false) => api.delete(`/api/deliberations/${id}`, { params: { force } }),
+  duplicateDeliberation: (id: string) => api.post(`/api/deliberations/${id}/duplicate`),
+  updateDeliberationStatus: (id: string, status: string) => api.patch(`/api/deliberations/${id}/status`, { status }),
   getPublicDeliberation: (id: string, accessCode?: string) => {
     const headers: Record<string, string> = {};
     if (accessCode) {
@@ -126,21 +124,104 @@ export const apiService = {
     }
     return api.get(`/api/deliberations/${id}/public`, { headers });
   },
-  createDeliberation: (data: any) => api.post('/api/deliberations', data),
-  updateDeliberation: (id: string, data: any) => api.put(`/api/deliberations/${id}`, data),
-  deleteDeliberation: (id: string, force = false) => api.delete(`/api/deliberations/${id}`, { params: { force } }),
   
   // Deliberation actions
   startDeliberation: (id: string) => api.post(`/api/deliberations/${id}/start`),
   endDeliberation: (id: string) => api.post(`/api/deliberations/${id}/end`),
-  completeDeliberation: (id: string) => api.post(`/api/deliberations/${id}/complete`),
   pauseDeliberation: (id: string) => api.post(`/api/deliberations/${id}/pause`),
   resumeDeliberation: (id: string) => api.post(`/api/deliberations/${id}/resume`),
-  duplicateDeliberation: (id: string) => api.post(`/api/deliberations/${id}/duplicate`),
+  completeDeliberation: (id: string) => api.post(`/api/deliberations/${id}/complete`),
   
   // Participants
-  getParticipants: (deliberationId: string) => api.get(`/api/participants/deliberation/${deliberationId}`),
-  inviteParticipants: (deliberationId: string, emails: string[]) => api.post(`/api/deliberations/${deliberationId}/invite`, { emails }),
+  getParticipants: (
+    deliberationId: string, 
+    params?: {
+      page?: number;
+      page_size?: number;
+      email?: string;
+      full_name?: string;
+      has_responded?: boolean;
+      is_active?: boolean;
+      participation_code?: string;
+    }
+  ) => api.get(`/api/participants/deliberation/${deliberationId}`, { params }),
+  
+  getParticipant: (participantId: string) => api.get(`/api/participants/${participantId}`),
+  
+  createParticipant: (deliberationId: string, data: {
+    email: string;
+    full_name?: string;
+    generate_code?: boolean;
+    participation_code?: string;
+    code_config?: {
+      length?: number;
+      use_letters?: boolean;
+      use_numbers?: boolean;
+      use_lowercase?: boolean;
+      use_uppercase?: boolean;
+      custom_chars?: string;
+      exclude_chars?: string;
+    };
+  }) => api.post(`/api/participants/deliberation/${deliberationId}`, data),
+  
+  createParticipantsBatch: (deliberationId: string, data: {
+    emails: string[];
+    full_names?: string[];
+    generate_codes?: boolean;
+    code_config?: {
+      length?: number;
+      use_letters?: boolean;
+      use_numbers?: boolean;
+      use_lowercase?: boolean;
+      use_uppercase?: boolean;
+      custom_chars?: string;
+      exclude_chars?: string;
+    };
+  }) => api.post(`/api/participants/deliberation/${deliberationId}/batch`, data),
+  
+  updateParticipant: (participantId: string, data: {
+    email?: string;
+    full_name?: string;
+    is_active?: boolean;
+    participation_code?: string;
+  }) => api.put(`/api/participants/${participantId}`, data),
+  
+  updateParticipantsBatch: (data: {
+    participant_ids: number[];
+    updates: {
+      email?: string;
+      full_name?: string;
+      is_active?: boolean;
+      participation_code?: string;
+    };
+  }) => api.put('/api/participants/batch/update', data),
+  
+  deleteParticipant: (participantId: string) => api.delete(`/api/participants/${participantId}`),
+  
+  deleteParticipantsBatch: (participantIds: number[]) => 
+    api.delete('/api/participants/batch/delete', { data: { participant_ids: participantIds } }),
+  
+  regenerateParticipationCodes: (data: {
+    participant_ids: number[];
+    code_config?: {
+      length?: number;
+      use_letters?: boolean;
+      use_numbers?: boolean;
+      use_lowercase?: boolean;
+      use_uppercase?: boolean;
+      custom_chars?: string;
+      exclude_chars?: string;
+    };
+  }) => api.put('/api/participants/batch/regenerate-codes', data),
+  
+  getParticipantStats: (deliberationId: string) => api.get(`/api/participants/deliberation/${deliberationId}/stats`),
+  
+  getParticipantByToken: (token: string) => api.get(`/api/participants/token/${token}`),
+  
+  // Legacy method names for backward compatibility
+  inviteParticipants: (deliberationId: string, emails: string[]) => 
+    api.post(`/api/participants/deliberation/${deliberationId}/batch`, { emails }),
+  
   removeParticipant: (participantId: string) => api.delete(`/api/participants/${participantId}`),
   
   // Responses
@@ -174,6 +255,30 @@ export const apiService = {
   getDeliberationAnalytics: (deliberationId: string) => api.get(`/api/analytics/deliberation/${deliberationId}`),
   getModuleAnalytics: (deliberationId: string, moduleId: string) => api.get(`/api/analytics/deliberation/${deliberationId}/module/${moduleId}`),
   
+  // Public participation
+  getPublicParticipation: (deliberationId: string, accessCode?: string) => {
+    const headers: Record<string, string> = {};
+    if (accessCode) {
+      headers['X-Access-Code'] = accessCode;
+    }
+    return api.get(`/api/participate/${deliberationId}`, { headers });
+  },
+  
+  // File uploads
+  uploadFile: (file: File) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return api.post('/api/files/upload', formData, {
+      headers: {
+        'Content-Type': 'multipart/form-data'
+      }
+    });
+  },
+
+  // Auth related
+  signup: (userData: Record<string, string>) => api.post('/api/auth/signup', userData),
+  validateToken: () => api.get('/api/auth/validate'),
+
   // Export
   exportDeliberationData: (deliberationId: string, format: string = 'csv') => api.get(`/api/responses/deliberation/${deliberationId}/export`, { 
     responseType: 'blob',
