@@ -181,6 +181,9 @@ const DeliberationDashboard: React.FC = () => {
   // Menu state
   const [menuAnchorEl, setMenuAnchorEl] = useState<null | HTMLElement>(null);
   
+  // Time period state for temporal chart
+  const [timePeriod, setTimePeriod] = useState<'hours' | 'days' | 'weeks'>('days');
+  
   // Analytics state
   const [selectedModule, setSelectedModule] = useState<string>('');
   const [chartType, setChartType] = useState<ChartType>(ChartType.BAR);
@@ -427,35 +430,83 @@ const DeliberationDashboard: React.FC = () => {
     return Object.entries(voteCountMap).map(([name, value]) => ({ name, value }));
   };
   
-  const getResponseProgressByModules = () => {
-    if (!deliberation?.config?.modules || !responses.length) return [];
+  const prepareTemporalResponseData = () => {
+    if (!responses.length) return [];
     
-    const moduleResponses: Record<string, number> = {};
-    const moduleLabels: Record<string, string> = {};
+    const now = new Date();
+    let timeUnit: string;
+    let timeRange: number;
+    let groupingFn: (date: Date) => string;
     
-    // First, build a map of module IDs to their titles
-    deliberation.config.modules.forEach(module => {
-      if (module.id && module.title) {
-        moduleLabels[module.id] = module.title;
-        moduleResponses[module.id] = 0;
+    switch (timePeriod) {
+      case 'hours':
+        timeUnit = 'hour';
+        timeRange = 24; // Last 24 hours
+        groupingFn = (date: Date) => {
+          const hour = date.getHours();
+          return `${hour}:00`;
+        };
+        break;
+      case 'days':
+        timeUnit = 'day';
+        timeRange = 7; // Last 7 days
+        groupingFn = (date: Date) => {
+          return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+        };
+        break;
+      case 'weeks':
+        timeUnit = 'week';
+        timeRange = 12; // Last 12 weeks
+        groupingFn = (date: Date) => {
+          const weekStart = new Date(date);
+          weekStart.setDate(date.getDate() - date.getDay());
+          return `Week of ${weekStart.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+        };
+        break;
+      default:
+        timeUnit = 'day';
+        timeRange = 7;
+        groupingFn = (date: Date) => date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+    }
+    
+    // Create time buckets
+    const timeBuckets: Record<string, number> = {};
+    const timeLabels: string[] = [];
+    
+    for (let i = timeRange - 1; i >= 0; i--) {
+      const timePoint = new Date(now);
+      
+      switch (timePeriod) {
+        case 'hours':
+          timePoint.setHours(now.getHours() - i);
+          break;
+        case 'days':
+          timePoint.setDate(now.getDate() - i);
+          break;
+        case 'weeks':
+          timePoint.setDate(now.getDate() - (i * 7));
+          break;
       }
-    });
+      
+      const label = groupingFn(timePoint);
+      timeLabels.push(label);
+      timeBuckets[label] = 0;
+    }
     
-    // Count responses per module
+    // Count responses in each time bucket
     responses.forEach(response => {
-      if (response.response_metadata) {
-        Object.keys(response.response_metadata).forEach(key => {
-          if (moduleResponses[key] !== undefined) {
-            moduleResponses[key]++;
-          }
-        });
+      const responseDate = new Date(response.created_at);
+      const label = groupingFn(responseDate);
+      
+      if (timeBuckets[label] !== undefined) {
+        timeBuckets[label]++;
       }
     });
     
     // Convert to chart data format
-    return Object.entries(moduleResponses).map(([moduleId, count]) => ({
-      name: moduleLabels[moduleId] || moduleId,
-      value: count
+    return timeLabels.map(label => ({
+      name: label,
+      value: timeBuckets[label]
     }));
   };
   
@@ -1467,15 +1518,29 @@ const DeliberationDashboard: React.FC = () => {
             <Grid item xs={12} md={6}>
               <Card sx={{ borderRadius: 2, boxShadow: '0 2px 10px rgba(0, 0, 0, 0.05)' }}>
                 <CardContent>
-                  <Typography variant="h6" gutterBottom sx={{ fontWeight: 600 }}>
-                    Responses by Module
-                  </Typography>
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+                    <Typography variant="h6" sx={{ fontWeight: 600 }}>
+                      Responses Over Time
+                    </Typography>
+                    <FormControl size="small" sx={{ minWidth: 120 }}>
+                      <Select
+                        value={timePeriod}
+                        onChange={(e) => setTimePeriod(e.target.value as 'hours' | 'days' | 'weeks')}
+                        displayEmpty
+                        sx={{ fontSize: '0.875rem' }}
+                      >
+                        <MenuItem value="hours">Last 24 Hours</MenuItem>
+                        <MenuItem value="days">Last 7 Days</MenuItem>
+                        <MenuItem value="weeks">Last 12 Weeks</MenuItem>
+                      </Select>
+                    </FormControl>
+                  </Box>
                   
                   {responses.length > 0 ? (
                     <Box sx={{ height: 300 }}>
                       <ResponsiveContainer width="100%" height="100%">
-                        <BarChart
-                          data={getResponseProgressByModules()}
+                        <LineChart
+                          data={prepareTemporalResponseData()}
                           margin={{ top: 20, right: 30, left: 20, bottom: 60 }}
                         >
                           <CartesianGrid strokeDasharray="3 3" />
@@ -1487,8 +1552,15 @@ const DeliberationDashboard: React.FC = () => {
                           />
                           <YAxis />
                           <RechartsTooltip />
-                          <Bar dataKey="value" name="Responses" fill="#8884d8" />
-                        </BarChart>
+                          <Line 
+                            type="monotone" 
+                            dataKey="value" 
+                            stroke="#1967d2" 
+                            strokeWidth={2}
+                            dot={{ fill: '#1967d2', strokeWidth: 2, r: 4 }}
+                            activeDot={{ r: 6 }}
+                          />
+                        </LineChart>
                       </ResponsiveContainer>
                     </Box>
                   ) : (
