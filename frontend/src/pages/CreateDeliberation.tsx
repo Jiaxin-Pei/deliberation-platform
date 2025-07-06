@@ -29,7 +29,7 @@ interface LandingExitPage {
 }
 
 interface AccessControl {
-  type: 'public' | 'group_code';
+  type: 'public' | 'group_code' | 'individual_participation_code';
   groups: Array<{
     id: string;
     name: string;

@@ -22,7 +22,7 @@ class Deliberation(BaseModel):
     description = Column(String)
     status = Column(Enum(DeliberationStatus), default=DeliberationStatus.DRAFT)
     config = Column(JSON, default={"modules": [], "totalPages": 1})
-    access_type = Column(Enum('public', 'group_code', name='accesstype'), default='public')
+    access_type = Column(Enum('public', 'group_code', 'individual_participation_code', name='accesstype'), default='public')
     access_groups = Column(JSON, default=[])
     
     # Foreign keys

@@ -201,7 +201,7 @@ const DeliberationDashboard: React.FC = () => {
         // Fetch participants
         try {
           const participantsResponse = await apiService.getParticipants(id || '');
-          setParticipants(participantsResponse.data || []);
+          setParticipants(participantsResponse.data.participants || []);
         } catch (err) {
           console.error("Failed to fetch participants:", err);
           setParticipants([]);
@@ -370,7 +370,7 @@ const DeliberationDashboard: React.FC = () => {
       
       // Refresh participants list
       const response = await apiService.getParticipants(id);
-      setParticipants(response.data);
+      setParticipants(response.data.participants || []);
       
       setInviteEmail('');
       setOpenInviteDialog(false);
@@ -1304,12 +1304,32 @@ const DeliberationDashboard: React.FC = () => {
                   </Typography>
                   <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
                     <PersonIcon fontSize="large" sx={{ mr: 1, color: '#1967d2' }} />
-                    <Typography variant="h4" sx={{ fontWeight: 600 }}>{responses.length}</Typography>
+                    <Typography variant="h4" sx={{ fontWeight: 600 }}>{participants.length}</Typography>
                   </Box>
                   
                   <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                    {responses.length} active participants
+                    {participants.filter(p => p.has_responded).length} of {participants.length} have responded
                   </Typography>
+                  
+                  {participants.length > 0 && (
+                    <Box sx={{ mb: 2 }}>
+                      <LinearProgress 
+                        variant="determinate" 
+                        value={(participants.filter(p => p.has_responded).length / participants.length) * 100}
+                        sx={{ 
+                          height: 6, 
+                          borderRadius: 3,
+                          bgcolor: 'rgba(25, 103, 210, 0.1)',
+                          '& .MuiLinearProgress-bar': {
+                            bgcolor: '#1967d2'
+                          }
+                        }}
+                      />
+                      <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: 'block' }}>
+                        {participants.length > 0 ? Math.round((participants.filter(p => p.has_responded).length / participants.length) * 100) : 0}% response rate
+                      </Typography>
+                    </Box>
+                  )}
                   
                   <Button 
                     variant="outlined" 
@@ -1516,7 +1536,7 @@ const DeliberationDashboard: React.FC = () => {
                           <TableCell sx={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>Submitted</TableCell>
                           <TableCell sx={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>Page Visits</TableCell>
                           <TableCell sx={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>Access Type</TableCell>
-                          <TableCell sx={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>Group</TableCell>
+                          <TableCell sx={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>Group/Participant</TableCell>
                           <TableCell sx={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>Code</TableCell>
                           {/* Dynamic columns for each module */}
                           {deliberation?.config?.modules && 
@@ -1575,8 +1595,16 @@ const DeliberationDashboard: React.FC = () => {
                             <TableCell sx={{ whiteSpace: 'nowrap' }}>
                               {response.response_metadata?._access_control ? (
                                 <Chip 
-                                  label={response.response_metadata._access_control.type === 'group_code' ? 'Group Code' : 'Public'}
-                                  color={response.response_metadata._access_control.type === 'group_code' ? 'primary' : 'default'}
+                                  label={
+                                    response.response_metadata._access_control.type === 'group_code' ? 'Group Code' :
+                                    response.response_metadata._access_control.type === 'individual_participation_code' ? 'Individual Code' :
+                                    'Public'
+                                  }
+                                  color={
+                                    response.response_metadata._access_control.type === 'group_code' ? 'primary' :
+                                    response.response_metadata._access_control.type === 'individual_participation_code' ? 'secondary' :
+                                    'default'
+                                  }
                                   size="small"
                                   sx={{ fontWeight: 500 }}
                                 />
@@ -1588,6 +1616,10 @@ const DeliberationDashboard: React.FC = () => {
                               {response.response_metadata?._access_control?.group_name ? (
                                 <Typography variant="body2" sx={{ fontWeight: 500 }}>
                                   {response.response_metadata._access_control.group_name}
+                                </Typography>
+                              ) : response.response_metadata?._access_control?.participant_name ? (
+                                <Typography variant="body2" sx={{ fontWeight: 500 }}>
+                                  {response.response_metadata._access_control.participant_name}
                                 </Typography>
                               ) : (
                                 <Typography variant="body2" color="text.secondary">-</Typography>

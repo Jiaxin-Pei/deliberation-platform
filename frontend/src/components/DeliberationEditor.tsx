@@ -93,7 +93,7 @@ interface AccessControlGroup {
 }
 
 interface AccessControl {
-  type: 'public' | 'group_code';
+  type: 'public' | 'group_code' | 'individual_participation_code';
   groups: AccessControlGroup[];
 }
 
@@ -1176,19 +1176,23 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
                           />
                           
                           {/* Access Control Preview */}
-                          {deliberationData.accessControl.type === 'group_code' && deliberationData.accessControl.groups.length > 0 && (
+                          {((deliberationData.accessControl.type === 'group_code' && deliberationData.accessControl.groups.length > 0) || 
+                            deliberationData.accessControl.type === 'individual_participation_code') && (
                             <Box sx={{ mb: 4, maxWidth: 400, mx: 'auto' }}>
                               <Typography variant="h6" gutterBottom>
                                 Enter Participation Code
                               </Typography>
                               <Typography variant="body2" color="text.secondary" gutterBottom>
-                                Enter the code for your assigned group
+                                {deliberationData.accessControl.type === 'group_code' 
+                                  ? 'Enter the code for your assigned group'
+                                  : 'Enter your individual participation code'
+                                }
                               </Typography>
                               <TextField
                                 fullWidth
                                 label="Participation Code"
                                 value=""
-                                placeholder="e.g., Alpha1234"
+                                placeholder={deliberationData.accessControl.type === 'group_code' ? 'e.g., Alpha1234' : 'e.g., PART-1234-ABCD'}
                                 disabled
                                 sx={{ mb: 2 }}
                                 InputProps={{
@@ -1200,7 +1204,8 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
                           )}
                           
                           <Button variant="contained" size="large" disabled sx={{ mt: 2 }}>
-                            {deliberationData.accessControl.type === 'group_code' && deliberationData.accessControl.groups.length > 0 
+                            {((deliberationData.accessControl.type === 'group_code' && deliberationData.accessControl.groups.length > 0) || 
+                              deliberationData.accessControl.type === 'individual_participation_code')
                               ? 'Verify Code & Start' 
                               : 'Start Deliberation'
                             }

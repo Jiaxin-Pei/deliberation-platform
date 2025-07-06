@@ -13,6 +13,7 @@ class DeliberationStatus(str, Enum):
 class AccessType(str, Enum):
     PUBLIC = "public"
     GROUP_CODE = "group_code"
+    INDIVIDUAL_PARTICIPATION_CODE = "individual_participation_code"
 
 class ModuleType(str, Enum):
     TEXT = "text"

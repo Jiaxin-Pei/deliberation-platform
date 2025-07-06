@@ -216,8 +216,24 @@ def get_public_deliberation(
             if x_access_code not in valid_codes:
                 access_granted = False
     
+    elif deliberation.access_type == 'individual_participation_code':
+        if not x_access_code:
+            access_granted = False
+        else:
+            # Check if the provided participation code exists in the participants table
+            from ...crud.participant import get_participant_by_code
+            participant = get_participant_by_code(db, deliberation_id, x_access_code)
+            if not participant or not participant.is_active:
+                access_granted = False
+            elif participant.has_responded:
+                # Participant has already responded, deny access
+                raise HTTPException(
+                    status_code=403, 
+                    detail="You have already completed this deliberation and cannot participate again."
+                )
+    
     # If access is not granted, filter out sensitive content but keep landing page info
-    if not access_granted and deliberation.access_type == 'group_code':
+    if not access_granted and deliberation.access_type in ['group_code', 'individual_participation_code']:
         # Create a copy of the deliberation with filtered config
         filtered_config = deliberation.config.copy() if hasattr(deliberation.config, 'copy') else dict(deliberation.config)
         
@@ -251,7 +267,7 @@ def get_public_deliberation(
         return filtered_deliberation
     
     # For granted access, still remove access codes from the response
-    if deliberation.access_type == 'group_code':
+    if deliberation.access_type in ['group_code', 'individual_participation_code']:
         # Create a copy and remove codes
         safe_config = deliberation.config.copy() if hasattr(deliberation.config, 'copy') else dict(deliberation.config)
         if 'accessControl' in safe_config and safe_config['accessControl']:

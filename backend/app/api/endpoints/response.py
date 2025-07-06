@@ -59,6 +59,25 @@ def create_response(
         if x_access_code not in valid_codes:
             raise HTTPException(status_code=403, detail="Invalid access code")
     
+    elif deliberation.access_type == 'individual_participation_code':
+        if not x_access_code:
+            raise HTTPException(status_code=401, detail="Participation code required for this deliberation")
+        
+        # Check if the provided participation code exists in the participants table
+        from ...crud.participant import get_participant_by_code
+        participant = get_participant_by_code(db, deliberation_id, x_access_code)
+        if not participant:
+            raise HTTPException(status_code=403, detail="Invalid participation code")
+        
+        if not participant.is_active:
+            raise HTTPException(status_code=403, detail="Participation code is not active")
+        
+        if participant.has_responded:
+            raise HTTPException(
+                status_code=403, 
+                detail="You have already completed this deliberation and cannot submit another response."
+            )
+    
     # Check if session has already responded
     existing_response = response_crud.get_response_by_session(
         db=db,
@@ -95,6 +114,26 @@ def create_response(
             'participation_code': x_access_code,
             'access_granted_at': access_granted_at
         }
+    
+    elif deliberation.access_type == 'individual_participation_code' and x_access_code:
+        # Find the matching participant
+        from ...crud.participant import get_participant_by_code
+        participant = get_participant_by_code(db, deliberation_id, x_access_code)
+        
+        # Get the access_granted_at from frontend metadata or set current time
+        access_granted_at = (
+            response_metadata.get('_access_control', {}).get('access_granted_at') or 
+            datetime.utcnow().isoformat()
+        )
+        
+        response_metadata['_access_control'] = {
+            'type': 'individual_participation_code',
+            'participant_id': participant.id if participant else None,
+            'participant_email': participant.email if participant else '',
+            'participant_name': participant.full_name if participant else '',
+            'participation_code': x_access_code,
+            'access_granted_at': access_granted_at
+        }
     else:
         # Get the access_granted_at from frontend metadata or set current time
         access_granted_at = (
@@ -116,10 +155,19 @@ def create_response(
         response_metadata=response_metadata
     )
     
-    return response_crud.create_response(
+    created_response = response_crud.create_response(
         db=db,
         response=response_data
     )
+    
+    # Mark participant as responded if using individual participation code
+    if deliberation.access_type == 'individual_participation_code' and x_access_code:
+        participant = get_participant_by_code(db, deliberation_id, x_access_code)
+        if participant:
+            from ...crud.participant import mark_participant_responded
+            mark_participant_responded(db, participant.id)
+    
+    return created_response
 
 @router.get("/{response_id}", response_model=Response)
 def get_response(
@@ -242,6 +290,19 @@ def get_public_module_responses(
         valid_codes = [group.get('code', '') for group in deliberation.access_groups if group.get('code')]
         if x_access_code not in valid_codes:
             raise HTTPException(status_code=403, detail="Invalid access code")
+    
+    elif deliberation.access_type == 'individual_participation_code':
+        if not x_access_code:
+            raise HTTPException(status_code=401, detail="Participation code required for this deliberation")
+        
+        # Check if the provided participation code exists in the participants table
+        from ...crud.participant import get_participant_by_code
+        participant = get_participant_by_code(db, deliberation_id, x_access_code)
+        if not participant:
+            raise HTTPException(status_code=403, detail="Invalid participation code")
+        
+        if not participant.is_active:
+            raise HTTPException(status_code=403, detail="Participation code is not active")
     
     # Get the module data
     return response_crud.get_module_responses(

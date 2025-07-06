@@ -41,6 +41,7 @@ import {
   Security as SecurityIcon,
   Public as PublicIcon,
   Group as GroupIcon,
+  Person as PersonIcon,
   Add as AddIcon,
   Delete as DeleteIcon,
   Edit as EditIcon,
@@ -64,7 +65,7 @@ interface AccessControlGroup {
 }
 
 interface AccessControl {
-  type: 'public' | 'group_code';
+  type: 'public' | 'group_code' | 'individual_participation_code';
   groups: AccessControlGroup[];
 }
 
@@ -234,6 +235,21 @@ const LandingExitConfigPanel: React.FC<LandingExitConfigPanelProps> = ({
               </Box>
             }
           />
+          <FormControlLabel
+            value="individual_participation_code"
+            control={<Radio />}
+            label={
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <PersonIcon fontSize="small" />
+                <Box>
+                  <Typography variant="body2">Individual Participation Codes</Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    Each participant has a unique code managed through participant management
+                  </Typography>
+                </Box>
+              </Box>
+            }
+          />
         </RadioGroup>
       </FormControl>
       
@@ -291,6 +307,23 @@ const LandingExitConfigPanel: React.FC<LandingExitConfigPanelProps> = ({
               ))}
             </List>
           )}
+        </Box>
+      )}
+      
+      {accessControl.type === 'individual_participation_code' && (
+        <Box>
+          <Alert severity="info" sx={{ mb: 2 }}>
+            <Typography variant="body2" sx={{ fontWeight: 600, mb: 1 }}>
+              Individual Participation Codes
+            </Typography>
+            <Typography variant="body2">
+              Each participant will have a unique participation code. You can manage participants and their codes through the 
+              <strong> Participant Management</strong> section after creating this deliberation.
+            </Typography>
+            <Typography variant="body2" sx={{ mt: 1 }}>
+              Participants will need to enter their individual code to access the deliberation.
+            </Typography>
+          </Alert>
         </Box>
       )}
     </Box>
@@ -378,6 +411,14 @@ const LandingExitConfigPanel: React.FC<LandingExitConfigPanelProps> = ({
                 label={`${accessControl.groups.length} Group${accessControl.groups.length !== 1 ? 's' : ''}`}
                 size="small"
                 color="warning"
+                variant="outlined"
+              />
+            )}
+            {landingPage.enabled && accessControl.type === 'individual_participation_code' && (
+              <Chip 
+                label="Individual Codes"
+                size="small"
+                color="info"
                 variant="outlined"
               />
             )}

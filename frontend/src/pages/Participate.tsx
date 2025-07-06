@@ -58,7 +58,7 @@ interface DeliberationConfig {
     buttonEnabled?: boolean;
   };
   accessControl?: {
-    type: 'public' | 'group_code';
+    type: 'public' | 'group_code' | 'individual_participation_code';
     groups: Array<{
       id: string;
       name: string;
@@ -186,13 +186,14 @@ const Participate: React.FC = () => {
         const hasLandingPage = response.data.config.landingPage?.enabled === true;
         const hasGroupAccess = response.data.config.accessControl?.type === 'group_code' && 
                                response.data.config.accessControl?.groups?.length > 0;
+        const hasIndividualAccess = response.data.config.accessControl?.type === 'individual_participation_code';
         
         // Check if deliberation content was filtered out (no modules means access not granted)
-        const contentFiltered = hasGroupAccess && (!response.data.config.modules || response.data.config.modules.length === 0);
+        const contentFiltered = (hasGroupAccess || hasIndividualAccess) && (!response.data.config.modules || response.data.config.modules.length === 0);
         
-        // If group access control is configured, check the access first
-        if (hasGroupAccess) {
-          setParticipationPhase('landing'); // Always show landing first for group access control
+        // If access control is configured, check the access first
+        if (hasGroupAccess || hasIndividualAccess) {
+          setParticipationPhase('landing'); // Always show landing first for access control
           if (contentFiltered) {
             setAccessGranted(false); // Content was filtered, access not granted
           } else {
@@ -519,6 +520,12 @@ const Participate: React.FC = () => {
           participation_code: enteredAccessCode,
           access_granted_at: new Date().toISOString()
         };
+      } else if (deliberation.config.accessControl?.type === 'individual_participation_code' && enteredAccessCode) {
+        responseMetadata._access_control = {
+          type: 'individual_participation_code',
+          participation_code: enteredAccessCode,
+          access_granted_at: new Date().toISOString()
+        };
       } else {
         responseMetadata._access_control = {
           type: 'public',
@@ -541,7 +548,12 @@ const Participate: React.FC = () => {
       window.scrollTo(0, 0);
     } catch (err: any) {
       console.error('Error submitting response:', err);
-      const errorMessage = err.response?.data?.detail || 'Failed to submit response';
+      let errorMessage = 'Failed to submit response';
+      if (err.response?.status === 403 && err.response?.data?.detail?.includes('already completed')) {
+        errorMessage = 'You have already completed this deliberation and cannot submit another response.';
+      } else {
+        errorMessage = err.response?.data?.detail || 'Failed to submit response';
+      }
       setError(errorMessage);
     } finally {
       setSubmitting(false);
@@ -604,9 +616,58 @@ const Participate: React.FC = () => {
           setAccessCodeError('Invalid participation code. Please try again.');
           return false;
         }
-      } catch (error) {
-        console.error('Error validating access code:', error);
-        setAccessCodeError('Invalid participation code. Please try again.');
+              } catch (error: any) {
+          console.error('Error validating access code:', error);
+          if (error.response?.status === 403 && error.response?.data?.detail?.includes('already completed')) {
+            setAccessCodeError('You have already completed this deliberation and cannot participate again.');
+          } else {
+            setAccessCodeError('Invalid participation code. Please try again.');
+          }
+          return false;
+        }
+    }
+    
+    if (deliberation.config.accessControl.type === 'individual_participation_code') {
+      // Clear any previous error
+      setAccessCodeError('');
+      
+      // Validate the code by trying to fetch the deliberation with the participation code
+      try {
+        const response = await apiService.getPublicDeliberation(id || '', accessCodeEntry.trim());
+        
+        // Check if we got the full deliberation content (modules present)
+        if (response.data.config.modules && response.data.config.modules.length > 0) {
+          setAccessGranted(true);
+          setEnteredAccessCode(accessCodeEntry.trim());
+          setAccessCodeError('');
+          
+          // Update the deliberation data with the full content
+          setDeliberation(response.data);
+          
+          // Re-initialize module values with the full module data
+          const initialValues: Record<string, any> = {};
+          if (response.data.config && response.data.config.modules) {
+            response.data.config.modules.forEach((module: Module) => {
+              initialValues[module.id] = {
+                ...module,
+                value: getDefaultValueForModule(module)
+              };
+            });
+          }
+          setModuleValues(initialValues);
+          
+          return true;
+        } else {
+          setAccessCodeError('Invalid participation code. Please try again.');
+          return false;
+        }
+      } catch (error: any) {
+        console.error('Error validating participation code:', error);
+        if (error.response?.status === 403 && error.response?.data?.detail?.includes('already completed')) {
+          setAccessCodeError('You have already completed this deliberation and cannot participate again.');
+        } else {
+          setAccessCodeError('Invalid participation code. Please try again.');
+        }
         return false;
       }
     }
@@ -623,7 +684,7 @@ const Participate: React.FC = () => {
     
     // If access code was just validated, the deliberation data is already updated in validateAccessCode
     // We just need to fetch module responses if any Face of Crowd modules exist
-    if (deliberation?.config.accessControl?.type === 'group_code' && enteredAccessCode) {
+    if ((deliberation?.config.accessControl?.type === 'group_code' || deliberation?.config.accessControl?.type === 'individual_participation_code') && enteredAccessCode) {
       try {
         // Get the current deliberation data (it should be updated from validateAccessCode)
         const currentDeliberation = deliberation;
@@ -728,7 +789,9 @@ const Participate: React.FC = () => {
   // Render landing page
   if (participationPhase === 'landing' && deliberation?.config.landingPage?.enabled) {
     const accessControl = deliberation.config.accessControl;
-    const needsAccessCode = accessControl?.type === 'group_code' && accessControl.groups.length > 0 && !accessGranted;
+    const needsGroupCode = accessControl?.type === 'group_code' && accessControl.groups.length > 0 && !accessGranted;
+    const needsIndividualCode = accessControl?.type === 'individual_participation_code' && !accessGranted;
+    const needsAccessCode = needsGroupCode || needsIndividualCode;
     
     return (
       <Container maxWidth="md" sx={{ py: 8 }}>
@@ -754,9 +817,14 @@ const Participate: React.FC = () => {
                 <Typography variant="h6" gutterBottom>
                   Enter Participation Code
                 </Typography>
-                {accessControl.groups.length > 0 && (
+                {needsGroupCode && (
                   <Typography variant="body2" color="text.secondary" gutterBottom>
                     Enter the code for your assigned group
+                  </Typography>
+                )}
+                {needsIndividualCode && (
+                  <Typography variant="body2" color="text.secondary" gutterBottom>
+                    Enter your individual participation code
                   </Typography>
                 )}
                 <TextField
@@ -851,6 +919,77 @@ const Participate: React.FC = () => {
                 Thank you for participating in this deliberation. Your input is valuable 
                 and will contribute to the discussion.
               </Typography>
+            </CardContent>
+          </Card>
+        </Container>
+      );
+    }
+  }
+
+  // Handle case where access control is required but landing page is disabled
+  if (participationPhase === 'landing' && !deliberation?.config.landingPage?.enabled) {
+    const accessControl = deliberation.config.accessControl;
+    const needsGroupCode = accessControl?.type === 'group_code' && accessControl.groups.length > 0 && !accessGranted;
+    const needsIndividualCode = accessControl?.type === 'individual_participation_code' && !accessGranted;
+    const needsAccessCode = needsGroupCode || needsIndividualCode;
+    
+    if (needsAccessCode) {
+      return (
+        <Container maxWidth="md" sx={{ py: 8 }}>
+          <Card elevation={3} sx={{ borderRadius: 3 }}>
+            <CardContent sx={{ p: 4, textAlign: 'center' }}>
+              <Typography variant="h4" gutterBottom color="primary">
+                {deliberation.title}
+              </Typography>
+              <Typography variant="body1" sx={{ mb: 4 }}>
+                Please enter your participation code to access this deliberation.
+              </Typography>
+              
+              <Box sx={{ mb: 4, maxWidth: 400, mx: 'auto' }}>
+                <Typography variant="h6" gutterBottom>
+                  Enter Participation Code
+                </Typography>
+                {needsGroupCode && (
+                  <Typography variant="body2" color="text.secondary" gutterBottom>
+                    Enter the code for your assigned group
+                  </Typography>
+                )}
+                {needsIndividualCode && (
+                  <Typography variant="body2" color="text.secondary" gutterBottom>
+                    Enter your individual participation code
+                  </Typography>
+                )}
+                <TextField
+                  fullWidth
+                  label="Participation Code"
+                  value={accessCodeEntry}
+                  onChange={(e) => {
+                    setAccessCodeEntry(e.target.value);
+                    setAccessCodeError('');
+                  }}
+                  error={!!accessCodeError}
+                  helperText={accessCodeError || "Enter the code provided by the organizer"}
+                  sx={{ mb: 2 }}
+                  InputProps={{
+                    style: { fontFamily: 'monospace' }
+                  }}
+                  onKeyPress={(e) => {
+                    if (e.key === 'Enter') {
+                      handleStartDeliberation();
+                    }
+                  }}
+                />
+              </Box>
+              
+              <Button 
+                variant="contained" 
+                size="large"
+                onClick={handleStartDeliberation}
+                sx={{ mt: 2 }}
+                disabled={!accessCodeEntry.trim()}
+              >
+                Verify Code & Start
+              </Button>
             </CardContent>
           </Card>
         </Container>

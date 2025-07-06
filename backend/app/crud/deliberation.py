@@ -75,7 +75,7 @@ def create_deliberation(
         
         if access_control:
             access_type = access_control.get('type', 'public')
-            if access_type in ['public', 'group_code']:
+            if access_type in ['public', 'group_code', 'individual_participation_code']:
                 deliberation_data['access_type'] = access_type
             
             groups = access_control.get('groups', [])
@@ -143,7 +143,7 @@ def update_deliberation(
             if access_control:
                 # Update access control in separate columns
                 access_type = access_control.get('type', 'public')
-                if access_type in ['public', 'group_code']:
+                if access_type in ['public', 'group_code', 'individual_participation_code']:
                     update_data['access_type'] = access_type
                 
                 groups = access_control.get('groups', [])

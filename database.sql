@@ -6,7 +6,7 @@ CREATE DATABASE deliberation_platform;
 
 -- Create custom types
 CREATE TYPE deliberationstatus AS ENUM ('DRAFT', 'ACTIVE', 'PAUSED', 'COMPLETED');
-CREATE TYPE accesstype AS ENUM ('public', 'group_code');
+CREATE TYPE accesstype AS ENUM ('public', 'group_code', 'individual_participation_code');
 
 -- Create users table
 CREATE TABLE users (

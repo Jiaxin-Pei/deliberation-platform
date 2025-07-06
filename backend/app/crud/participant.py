@@ -27,6 +27,13 @@ from ..utils.participation_code import (
 def get_participant(db: Session, participant_id: int) -> Optional[Participant]:
     return db.query(Participant).filter(Participant.id == participant_id).first()
 
+def get_participant_by_code(db: Session, deliberation_id: UUID, participation_code: str) -> Optional[Participant]:
+    """Get a participant by their participation code within a specific deliberation."""
+    return db.query(Participant).filter(
+        Participant.deliberation_id == deliberation_id,
+        Participant.participation_code == participation_code
+    ).first()
+
 def get_participant_by_token(db: Session, token: str) -> Optional[Participant]:
     return db.query(Participant).filter(Participant.participation_code == token).first()
 
