@@ -197,6 +197,123 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
   // New state for left panel tabs
   const [leftPanelTab, setLeftPanelTab] = useState<'basic' | 'landing-exit' | 'pages-modules'>('basic');
 
+  // Validation state
+  const [validationErrors, setValidationErrors] = useState<{
+    title?: string;
+    description?: string;
+    modules?: string;
+    pages?: string;
+    accessControl?: string;
+    landingPage?: {
+      title?: string;
+      content?: string;
+    };
+    exitPage?: {
+      title?: string;
+      content?: string;
+    };
+  }>({});
+
+  // Validation functions
+  const validateDeliberationData = (): boolean => {
+    const errors: typeof validationErrors = {};
+    let isValid = true;
+
+    // Title validation
+    if (!deliberationData.title || !deliberationData.title.trim()) {
+      errors.title = 'Title is required';
+      isValid = false;
+    } else if (deliberationData.title.trim().length < 3) {
+      errors.title = 'Title must be at least 3 characters long';
+      isValid = false;
+    } else if (deliberationData.title.trim().length > 200) {
+      errors.title = 'Title must not exceed 200 characters';
+      isValid = false;
+    }
+
+    // Description validation (optional but if provided, should have reasonable length)
+    if (deliberationData.description && deliberationData.description.trim().length > 1000) {
+      errors.description = 'Description must not exceed 1000 characters';
+      isValid = false;
+    }
+
+    // Pages validation - each page must have at least one module
+    const pageIndices = new Set(deliberationData.modules.map(module => module.pageIndex));
+    if (pageIndices.size < deliberationData.totalPages) {
+      errors.pages = 'Each page must have at least one module';
+      isValid = false;
+    }
+
+    // Modules validation
+    if (deliberationData.modules.length === 0) {
+      errors.modules = 'At least one module is required';
+      isValid = false;
+    }
+
+    // Validate individual modules
+    for (const module of deliberationData.modules) {
+      if (!module.title || !module.title.trim()) {
+        errors.modules = 'All modules must have a title';
+        isValid = false;
+        break;
+      }
+    }
+
+    // Landing page validation
+    if (deliberationData.landingPage.enabled) {
+      if (!deliberationData.landingPage.title || !deliberationData.landingPage.title.trim()) {
+        errors.landingPage = errors.landingPage || {};
+        errors.landingPage.title = 'Landing page title is required when enabled';
+        isValid = false;
+      }
+      if (!deliberationData.landingPage.content || !deliberationData.landingPage.content.trim()) {
+        errors.landingPage = errors.landingPage || {};
+        errors.landingPage.content = 'Landing page content is required when enabled';
+        isValid = false;
+      }
+    }
+
+    // Exit page validation
+    if (deliberationData.exitPage.enabled) {
+      if (!deliberationData.exitPage.title || !deliberationData.exitPage.title.trim()) {
+        errors.exitPage = errors.exitPage || {};
+        errors.exitPage.title = 'Exit page title is required when enabled';
+        isValid = false;
+      }
+      if (!deliberationData.exitPage.content || !deliberationData.exitPage.content.trim()) {
+        errors.exitPage = errors.exitPage || {};
+        errors.exitPage.content = 'Exit page content is required when enabled';
+        isValid = false;
+      }
+    }
+
+    // Access control validation
+    if (deliberationData.accessControl.type === 'group_code' && deliberationData.accessControl.groups.length === 0) {
+      errors.accessControl = 'At least one group must be configured for group code access';
+      isValid = false;
+    }
+
+    setValidationErrors(errors);
+    return isValid;
+  };
+
+  const clearValidationErrors = () => {
+    setValidationErrors({});
+  };
+
+  const getValidationErrorMessage = (): string => {
+    const errors = Object.values(validationErrors).flat();
+    if (errors.length === 0) return '';
+    
+    if (errors.length === 1) {
+      return typeof errors[0] === 'string' ? errors[0] : '';
+    }
+    
+    // For multiple errors, show the first few
+    const errorMessages = errors.filter(err => typeof err === 'string').slice(0, 3);
+    return errorMessages.join('; ');
+  };
+
   // Deep comparison function to check if deliberation data has changed
   const deepEqual = (obj1: any, obj2: any): boolean => {
     // Handle identical references
@@ -327,6 +444,14 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
       ...prev,
       landingPage,
     }));
+    
+    // Clear landing page validation errors when user makes changes
+    if (validationErrors.landingPage) {
+      setValidationErrors(prev => ({ 
+        ...prev, 
+        landingPage: undefined 
+      }));
+    }
   };
 
   const handleUpdateExitPage = (exitPage: LandingExitPage) => {
@@ -334,6 +459,14 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
       ...prev,
       exitPage,
     }));
+    
+    // Clear exit page validation errors when user makes changes
+    if (validationErrors.exitPage) {
+      setValidationErrors(prev => ({ 
+        ...prev, 
+        exitPage: undefined 
+      }));
+    }
   };
 
   const handleUpdateAccessControl = (accessControl: AccessControl) => {
@@ -341,6 +474,14 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
       ...prev,
       accessControl,
     }));
+    
+    // Clear access control validation errors when user makes changes
+    if (validationErrors.accessControl) {
+      setValidationErrors(prev => ({ 
+        ...prev, 
+        accessControl: undefined 
+      }));
+    }
   };
 
   // Page management
@@ -361,6 +502,14 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
     // Automatically focus on the newly created page
     setSelectedPageIndex(newPageOrder);
     setSelectedModuleId(null); // Clear module selection when switching pages
+    
+    // Clear validation errors related to pages
+    if (validationErrors.pages) {
+      setValidationErrors(prev => ({ 
+        ...prev, 
+        pages: undefined 
+      }));
+    }
   };
 
   const handleDeletePage = (pageIndex: number) => {
@@ -448,6 +597,15 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
     
     // Auto-expand the page containing this module
     setExpandedPages(prev => new Set([...Array.from(prev), selectedPageIndex]));
+    
+    // Clear validation errors related to modules
+    if (validationErrors.modules || validationErrors.pages) {
+      setValidationErrors(prev => ({ 
+        ...prev, 
+        modules: undefined,
+        pages: undefined 
+      }));
+    }
     
     setFeedback({
       open: true,
@@ -649,10 +807,15 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
 
   // Save handler
   const handleSave = () => {
-    if (!deliberationData.title.trim()) {
+    // Clear any existing validation errors
+    clearValidationErrors();
+    
+    // Run validation
+    if (!validateDeliberationData()) {
+      const errorMessage = getValidationErrorMessage();
       setFeedback({
         open: true,
-        message: 'Please enter a title for the deliberation',
+        message: errorMessage || 'Please fix the validation errors before saving.',
         type: 'error',
       });
       return;
@@ -772,21 +935,60 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
               }}
             >
               <Tab 
-                label="Basic" 
+                label={
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <span>Basic</span>
+                    {(validationErrors.title || validationErrors.description) && (
+                      <Box sx={{ 
+                        width: 8, 
+                        height: 8, 
+                        borderRadius: '50%', 
+                        bgcolor: theme.palette.error.main,
+                        flexShrink: 0
+                      }} />
+                    )}
+                  </Box>
+                }
                 value="basic" 
                 icon={<SettingsIcon />}
                 iconPosition="start"
                 sx={{ textTransform: 'none' }}
               />
               <Tab 
-                label="Landing & Exit" 
+                label={
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <span>Landing & Exit</span>
+                    {(validationErrors.landingPage || validationErrors.exitPage || validationErrors.accessControl) && (
+                      <Box sx={{ 
+                        width: 8, 
+                        height: 8, 
+                        borderRadius: '50%', 
+                        bgcolor: theme.palette.error.main,
+                        flexShrink: 0
+                      }} />
+                    )}
+                  </Box>
+                }
                 value="landing-exit" 
                 icon={<HomeIcon />}
                 iconPosition="start"
                 sx={{ textTransform: 'none' }}
               />
               <Tab 
-                label="Pages & Modules" 
+                label={
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <span>Pages & Modules</span>
+                    {(validationErrors.pages || validationErrors.modules) && (
+                      <Box sx={{ 
+                        width: 8, 
+                        height: 8, 
+                        borderRadius: '50%', 
+                        bgcolor: theme.palette.error.main,
+                        flexShrink: 0
+                      }} />
+                    )}
+                  </Box>
+                }
                 value="pages-modules" 
                 icon={<PageIcon />}
                 iconPosition="start"
@@ -811,8 +1013,15 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
                     value={deliberationData.title}
                     onChange={(e) => {
                       setDeliberationData(prev => ({ ...prev, title: e.target.value }));
+                      // Clear title validation error when user starts typing
+                      if (validationErrors.title) {
+                        setValidationErrors(prev => ({ ...prev, title: undefined }));
+                      }
                     }}
                     size="small"
+                    error={!!validationErrors.title}
+                    helperText={validationErrors.title}
+                    required
                   />
                   
                   <TextField
@@ -821,10 +1030,17 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
                     value={deliberationData.description}
                     onChange={(e) => {
                       setDeliberationData(prev => ({ ...prev, description: e.target.value }));
+                      // Clear description validation error when user starts typing
+                      if (validationErrors.description) {
+                        setValidationErrors(prev => ({ ...prev, description: undefined }));
+                      }
                     }}
                     multiline
                     rows={3}
                     size="small"
+                    error={!!validationErrors.description}
+                    helperText={validationErrors.description}
+                    placeholder="Optional description of the deliberation"
                   />
                 </Stack>
               </Box>
@@ -833,14 +1049,45 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
             {/* Landing & Exit Settings Tab */}
             {leftPanelTab === 'landing-exit' && (
               <Box sx={{ p: 2 }}>
+                {/* Validation Error Display */}
+                {(validationErrors.landingPage || validationErrors.exitPage || validationErrors.accessControl) && (
+                  <Box sx={{ 
+                    mb: 2, 
+                    p: 1.5, 
+                    bgcolor: alpha(theme.palette.error.main, 0.1),
+                    borderRadius: 1,
+                    border: `1px solid ${alpha(theme.palette.error.main, 0.3)}`
+                  }}>
+                    <Typography variant="body2" color="error" sx={{ fontWeight: 500 }}>
+                      Validation Issues:
+                    </Typography>
+                    {validationErrors.accessControl && (
+                      <Typography variant="body2" color="error" sx={{ mt: 0.5, fontSize: '0.75rem' }}>
+                        • {validationErrors.accessControl}
+                      </Typography>
+                    )}
+                    {validationErrors.landingPage && (
+                      <Typography variant="body2" color="error" sx={{ mt: 0.5, fontSize: '0.75rem' }}>
+                        • Landing page: {validationErrors.landingPage.title || validationErrors.landingPage.content}
+                      </Typography>
+                    )}
+                    {validationErrors.exitPage && (
+                      <Typography variant="body2" color="error" sx={{ mt: 0.5, fontSize: '0.75rem' }}>
+                        • Exit page: {validationErrors.exitPage.title || validationErrors.exitPage.content}
+                      </Typography>
+                    )}
+                  </Box>
+                )}
                 <Stack spacing={2}>
                   <Paper
                     variant="outlined"
                     sx={{
                       p: 2,
                       cursor: 'pointer',
-                      border: selectedType === 'landing' ? `2px solid ${theme.palette.primary.main}` : '1px solid',
-                      borderColor: selectedType === 'landing' ? theme.palette.primary.main : theme.palette.divider,
+                      border: selectedType === 'landing' ? `2px solid ${theme.palette.primary.main}` : 
+                             validationErrors.landingPage ? `2px solid ${theme.palette.error.main}` : '1px solid',
+                      borderColor: selectedType === 'landing' ? theme.palette.primary.main : 
+                                  validationErrors.landingPage ? theme.palette.error.main : theme.palette.divider,
                       '&:hover': {
                         borderColor: theme.palette.primary.main,
                         bgcolor: alpha(theme.palette.primary.main, 0.04),
@@ -859,10 +1106,24 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
                         color={deliberationData.landingPage.enabled ? 'success' : 'default'}
                         variant="outlined"
                       />
+                      {validationErrors.landingPage && (
+                        <Box sx={{ 
+                          width: 8, 
+                          height: 8, 
+                          borderRadius: '50%', 
+                          bgcolor: theme.palette.error.main,
+                          flexShrink: 0
+                        }} />
+                      )}
                     </Box>
                     <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
                       {deliberationData.landingPage.title}
                     </Typography>
+                    {validationErrors.landingPage && (
+                      <Typography variant="body2" color="error" sx={{ mt: 1, fontSize: '0.75rem' }}>
+                        {validationErrors.landingPage.title || validationErrors.landingPage.content}
+                      </Typography>
+                    )}
                   </Paper>
 
                   <Paper
@@ -870,8 +1131,10 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
                     sx={{
                       p: 2,
                       cursor: 'pointer',
-                      border: selectedType === 'exit' ? `2px solid ${theme.palette.secondary.main}` : '1px solid',
-                      borderColor: selectedType === 'exit' ? theme.palette.secondary.main : theme.palette.divider,
+                      border: selectedType === 'exit' ? `2px solid ${theme.palette.secondary.main}` : 
+                             validationErrors.exitPage ? `2px solid ${theme.palette.error.main}` : '1px solid',
+                      borderColor: selectedType === 'exit' ? theme.palette.secondary.main : 
+                                  validationErrors.exitPage ? theme.palette.error.main : theme.palette.divider,
                       '&:hover': {
                         borderColor: theme.palette.secondary.main,
                         bgcolor: alpha(theme.palette.secondary.main, 0.04),
@@ -890,10 +1153,24 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
                         color={deliberationData.exitPage.enabled ? 'success' : 'default'}
                         variant="outlined"
                       />
+                      {validationErrors.exitPage && (
+                        <Box sx={{ 
+                          width: 8, 
+                          height: 8, 
+                          borderRadius: '50%', 
+                          bgcolor: theme.palette.error.main,
+                          flexShrink: 0
+                        }} />
+                      )}
                     </Box>
                     <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
                       {deliberationData.exitPage.title}
                     </Typography>
+                    {validationErrors.exitPage && (
+                      <Typography variant="body2" color="error" sx={{ mt: 1, fontSize: '0.75rem' }}>
+                        {validationErrors.exitPage.title || validationErrors.exitPage.content}
+                      </Typography>
+                    )}
                   </Paper>
                 </Stack>
               </Box>
@@ -916,6 +1193,30 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
                       Add Page
                     </Button>
                   </Box>
+                  {/* Validation Error Display */}
+                  {(validationErrors.pages || validationErrors.modules) && (
+                    <Box sx={{ 
+                      mb: 2, 
+                      p: 1.5, 
+                      bgcolor: alpha(theme.palette.error.main, 0.1),
+                      borderRadius: 1,
+                      border: `1px solid ${alpha(theme.palette.error.main, 0.3)}`
+                    }}>
+                      <Typography variant="body2" color="error" sx={{ fontWeight: 500 }}>
+                        Validation Issues:
+                      </Typography>
+                      {validationErrors.pages && (
+                        <Typography variant="body2" color="error" sx={{ mt: 0.5, fontSize: '0.75rem' }}>
+                          • {validationErrors.pages}
+                        </Typography>
+                      )}
+                      {validationErrors.modules && (
+                        <Typography variant="body2" color="error" sx={{ mt: 0.5, fontSize: '0.75rem' }}>
+                          • {validationErrors.modules}
+                        </Typography>
+                      )}
+                    </Box>
+                  )}
                 </Box>
 
                 {/* Pages and Modules Tree */}

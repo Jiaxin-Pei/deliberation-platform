@@ -57,16 +57,23 @@ def create_deliberation(
     # print(f"[DEBUG CRUD] Creating new deliberation for creator {creator_id}")
     try:
         # Convert the Pydantic model to a dictionary
-        deliberation_data = deliberation.model_dump()
-        deliberation_data['creator_id'] = creator_id
+        raw_data = deliberation.model_dump()
+        
+        # Extract only the valid database fields
+        deliberation_data = {
+            'title': raw_data.get('title'),
+            'description': raw_data.get('description'),
+            'config': raw_data.get('config', {}),
+            'creator_id': creator_id
+        }
         
         # Ensure config exists
-        if 'config' not in deliberation_data:
+        if not deliberation_data['config']:
             deliberation_data['config'] = {}
             # print(f"[DEBUG CRUD] No config in deliberation data, initializing empty config")
         
         # Extract access control information from config and store in separate columns
-        config = deliberation_data.get('config', {})
+        config = deliberation_data['config']
         access_control = config.get('accessControl', {})
         
         # Set access control in separate columns
@@ -83,10 +90,10 @@ def create_deliberation(
                 deliberation_data['access_groups'] = groups
         
         # Ensure config.modules is properly serialized by converting to dict
-        if 'modules' in deliberation_data.get('config', {}):
+        if 'modules' in config:
             # Convert each module to a dictionary to ensure JSON serialization
             try:
-                modules = deliberation_data['config']['modules']
+                modules = config['modules']
                 # print(f"[DEBUG CRUD] Processing {len(modules)} modules in deliberation config")
                 serialized_modules = []
                 
@@ -110,6 +117,7 @@ def create_deliberation(
                 # Fallback to empty modules if serialization fails
                 deliberation_data['config']['modules'] = []
         
+        # Create the database record with only valid fields
         db_deliberation = Deliberation(**deliberation_data)
         db.add(db_deliberation)
         db.commit()
@@ -132,8 +140,12 @@ def update_deliberation(
         # print(f"[DEBUG CRUD] Deliberation {deliberation_id} not found for update")
         return None
     
-    update_data = deliberation.model_dump(exclude_unset=True)
-    # print(f"[DEBUG CRUD] Update fields: {', '.join(update_data.keys())}")
+    raw_update_data = deliberation.model_dump(exclude_unset=True)
+    # print(f"[DEBUG CRUD] Update fields: {', '.join(raw_update_data.keys())}")
+    
+    # Extract only valid database fields
+    valid_fields = ['title', 'description', 'config', 'status', 'access_type', 'access_groups']
+    update_data = {field: value for field, value in raw_update_data.items() if field in valid_fields}
     
     # Extract access control information from config if present
     if 'config' in update_data:
@@ -150,8 +162,10 @@ def update_deliberation(
                 if isinstance(groups, list):
                     update_data['access_groups'] = groups
     
+    # Only set fields that exist on the model
     for field, value in update_data.items():
-        setattr(db_deliberation, field, value)
+        if hasattr(db_deliberation, field):
+            setattr(db_deliberation, field, value)
     
     db.commit()
     db.refresh(db_deliberation)
