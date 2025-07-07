@@ -986,14 +986,26 @@ const ParticipantManagement: React.FC<ParticipantManagementProps> = ({
         <DialogContent>
           <Grid container spacing={3}>
             <Grid item xs={12}>
-              <TextField
-                fullWidth
-                label="Participants (CSV Format)"
-                placeholder={`Enter participants in CSV format, one per line:
-email@example.com
+              {/* Format explanation and examples */}
+              <Box sx={{ mb: 2, p: 2, backgroundColor: 'grey.50', borderRadius: 1 }}>
+                <Typography variant="body2" sx={{ fontWeight: 'bold', mb: 1 }}>
+                  Format: email@example.com,Full Name (name is optional)
+                </Typography>
+                <Typography variant="body2" sx={{ color: 'text.secondary', mb: 1 }}>
+                  Examples:
+                </Typography>
+                <Typography variant="body2" sx={{ fontFamily: 'monospace', color: 'text.secondary', whiteSpace: 'pre-line' }}>
+                  {`email@example.com
 email@example.com,Full Name
 john.doe@company.com,John Doe
 jane.smith@company.com,Jane Smith`}
+                </Typography>
+              </Box>
+              
+              <TextField
+                fullWidth
+                label="Participants (CSV Format)"
+                placeholder="Enter participants in CSV format, one per line..."
                 multiline
                 rows={10}
                 value={batchParticipants}
@@ -1012,11 +1024,6 @@ jane.smith@company.com,Jane Smith`}
                   ),
                 }}
               />
-              
-              {/* Format explanation */}
-              <Typography variant="caption" display="block" sx={{ mt: 1, color: 'text.secondary' }}>
-                <strong>Format:</strong> email@example.com,Full Name (name is optional)
-              </Typography>
               
               {/* Validation feedback */}
               {batchValidationErrors.length > 0 && (
