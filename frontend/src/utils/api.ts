@@ -301,6 +301,13 @@ export const apiService = {
       'Authorization': `Bearer ${localStorage.getItem('token')}`
     }
   }),
+  
+  exportParticipantsData: (deliberationId: string, format: string = 'csv') => api.get(`/api/participants/deliberation/${deliberationId}/export`, { 
+    responseType: 'blob',
+    headers: {
+      'Authorization': `Bearer ${localStorage.getItem('token')}`
+    }
+  }),
 };
 
 export default api; 

@@ -169,6 +169,9 @@ const ParticipantManagement: React.FC<ParticipantManagementProps> = ({
     errors: string[];
   } | null>(null);
   
+  // Export state
+  const [exportLoading, setExportLoading] = useState(false);
+  
   // Load participants - optimized to prevent unnecessary re-renders  
   const loadParticipantsRef = useRef(false);
   const loadParticipants = useCallback(async (resetPage = false, overrideParams?: any) => {
@@ -658,6 +661,40 @@ const ParticipantManagement: React.FC<ParticipantManagementProps> = ({
     setFilterActive(null);
   };
   
+  // Handle CSV export
+  const handleExportParticipants = async () => {
+    try {
+      setExportLoading(true);
+      
+      // Use the API service to download CSV
+      const response = await apiService.exportParticipantsData(deliberationId);
+      
+      // Create a download URL and trigger download
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      
+      // Create filename - backend will provide the filename in Content-Disposition header
+      // but we'll use a fallback
+      const fileName = `participants_${deliberationId}.csv`;
+      link.setAttribute('download', fileName);
+      
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      
+      // Clean up
+      window.URL.revokeObjectURL(url);
+      
+      enqueueSnackbar('Participants exported successfully!', { variant: 'success' });
+    } catch (error) {
+      console.error('Error exporting participants:', error);
+      enqueueSnackbar('Failed to export participants. Please try again.', { variant: 'error' });
+    } finally {
+      setExportLoading(false);
+    }
+  };
+  
   // Calculate pagination
   const totalPages = Math.ceil(totalParticipants / pageSize);
   const isAllSelected = selectedParticipants.length === (participants?.length || 0) && (participants?.length || 0) > 0;
@@ -682,6 +719,15 @@ const ParticipantManagement: React.FC<ParticipantManagementProps> = ({
             color={showFilters ? 'primary' : 'inherit'}
           >
             Filters
+          </Button>
+          
+          <Button
+            variant="outlined"
+            startIcon={exportLoading ? <CircularProgress size={20} color="inherit" /> : <DownloadIcon />}
+            onClick={handleExportParticipants}
+            disabled={exportLoading || totalParticipants === 0}
+          >
+            Export CSV
           </Button>
           
           <Button

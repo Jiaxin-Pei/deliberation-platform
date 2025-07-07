@@ -1,7 +1,10 @@
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Body
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 from uuid import UUID
+import csv
+import io
 from ...core.deps import get_db, get_current_user
 from ...crud import participant as participant_crud, deliberation as deliberation_crud
 from ...schemas.participant import (
@@ -333,4 +336,73 @@ def get_participant_stats(
     if deliberation.creator_id != current_user.id:
         raise HTTPException(status_code=403, detail="Not enough permissions")
     
-    return participant_crud.get_participant_stats(db=db, deliberation_id=deliberation_id) 
+    return participant_crud.get_participant_stats(db=db, deliberation_id=deliberation_id)
+
+@router.get("/deliberation/{deliberation_id}/export", response_class=StreamingResponse)
+def export_participants_csv(
+    deliberation_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Export all participants for a deliberation as CSV - requires admin/creator authentication."""
+    deliberation = deliberation_crud.get_deliberation(db=db, deliberation_id=deliberation_id)
+    if not deliberation:
+        raise HTTPException(status_code=404, detail="Deliberation not found")
+    
+    # Only allow access if user is creator
+    if not (deliberation.creator_id == current_user.id):
+        raise HTTPException(status_code=403, detail="Not enough permissions")
+    
+    # Get all participants without pagination
+    participants, _ = participant_crud.get_participants(
+        db=db,
+        deliberation_id=deliberation_id,
+        skip=0,
+        limit=10000  # Get all participants
+    )
+    
+    # Create a CSV output buffer
+    output = io.StringIO()
+    writer = csv.writer(output)
+    
+    # Write header row
+    headers = [
+        "ID", 
+        "Email", 
+        "Full Name", 
+        "Participation Code", 
+        "Active Status", 
+        "Has Responded", 
+        "Responded At", 
+        "Created At", 
+        "Updated At"
+    ]
+    writer.writerow(headers)
+    
+    # Write participant data
+    for participant in participants:
+        row = [
+            participant.id,
+            participant.email,
+            participant.full_name or "",
+            participant.participation_code or "",
+            "Active" if participant.is_active else "Inactive",
+            "Yes" if participant.has_responded else "No",
+            participant.responded_at.isoformat() if participant.responded_at else "",
+            participant.created_at.isoformat() if participant.created_at else "",
+            participant.updated_at.isoformat() if participant.updated_at else ""
+        ]
+        writer.writerow(row)
+    
+    # Prepare the response
+    output.seek(0)
+    
+    # Create a filename based on the deliberation title
+    sanitized_title = ''.join(c if c.isalnum() or c in (' ', '_', '-') else '_' for c in deliberation.title)
+    filename = f"{sanitized_title}_participants.csv"
+    
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": f"attachment; filename={filename}"}
+    ) 
