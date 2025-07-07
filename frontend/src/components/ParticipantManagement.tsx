@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Box,
   Button,
@@ -169,21 +169,29 @@ const ParticipantManagement: React.FC<ParticipantManagementProps> = ({
     errors: string[];
   } | null>(null);
   
-  // Load participants
-  const loadParticipants = useCallback(async (resetPage = false) => {
+  // Load participants - optimized to prevent unnecessary re-renders  
+  const loadParticipantsRef = useRef(false);
+  const loadParticipants = useCallback(async (resetPage = false, overrideParams?: any) => {
+    // Prevent multiple concurrent loads
+    if (loading || loadParticipantsRef.current) return;
+    
+    loadParticipantsRef.current = true;
     setLoading(true);
     try {
       const page = resetPage ? 1 : currentPage;
-      const params: any = {
+      const params: any = overrideParams || {
         page,
         page_size: pageSize
       };
       
-      if (searchEmail.trim()) params.email = searchEmail.trim();
-      if (searchName.trim()) params.full_name = searchName.trim();
-      if (searchCode.trim()) params.participation_code = searchCode.trim();
-      if (filterResponded !== null) params.has_responded = filterResponded;
-      if (filterActive !== null) params.is_active = filterActive;
+      // Only add params if using default params (not overrideParams)
+      if (!overrideParams) {
+        if (searchEmail.trim()) params.email = searchEmail.trim();
+        if (searchName.trim()) params.full_name = searchName.trim();
+        if (searchCode.trim()) params.participation_code = searchCode.trim();
+        if (filterResponded !== null) params.has_responded = filterResponded;
+        if (filterActive !== null) params.is_active = filterActive;
+      }
       
       const response = await apiService.getParticipants(deliberationId, params);
       
@@ -220,40 +228,41 @@ const ParticipantManagement: React.FC<ParticipantManagementProps> = ({
       setTotalParticipants(0);
     } finally {
       setLoading(false);
+      loadParticipantsRef.current = false;
     }
-  }, [
-    deliberationId,
-    currentPage,
-    pageSize,
-    searchEmail,
-    searchName,
-    searchCode,
-    filterResponded,
-    filterActive,
-    enqueueSnackbar
-  ]);
+  }, [deliberationId, enqueueSnackbar]); // Only essential dependencies
   
-  // Load participants on mount and when dependencies change
+  // Load participants on mount and when page/pageSize changes
   useEffect(() => {
-    loadParticipants();
-  }, [loadParticipants]);
+    const params: any = {
+      page: currentPage,
+      page_size: pageSize
+    };
+    
+    // Add search and filter params
+    if (searchEmail.trim()) params.email = searchEmail.trim();
+    if (searchName.trim()) params.full_name = searchName.trim();
+    if (searchCode.trim()) params.participation_code = searchCode.trim();
+    if (filterResponded !== null) params.has_responded = filterResponded;
+    if (filterActive !== null) params.is_active = filterActive;
+    
+    loadParticipants(false, params);
+  }, [loadParticipants, currentPage, pageSize, searchEmail, searchName, searchCode, filterResponded, filterActive]);
   
-  // Handle search with debounce
+  // Handle search with debounce - removed redundant calls
   useEffect(() => {
     const timeoutId = setTimeout(() => {
-      if (currentPage === 1) {
-        loadParticipants();
-      } else {
-        loadParticipants(true);
-      }
+      // Reset to page 1 when search changes
+      setCurrentPage(1);
     }, 500);
     
     return () => clearTimeout(timeoutId);
   }, [searchEmail, searchName, searchCode]);
   
-  // Handle filter changes
+  // Handle filter changes - removed redundant calls
   useEffect(() => {
-    loadParticipants(true);
+    // Reset to page 1 when filters change
+    setCurrentPage(1);
   }, [filterResponded, filterActive]);
   
   // Handle page changes

@@ -195,7 +195,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
   const [selectedType, setSelectedType] = useState<'page' | 'module' | 'landing' | 'exit' | null>(null); // Track what type is selected
   
   // New state for left panel tabs
-  const [leftPanelTab, setLeftPanelTab] = useState<'basic' | 'landing-exit' | 'pages-modules'>('basic');
+  const [leftPanelTab, setLeftPanelTab] = useState<'basic' | 'pages-modules'>('basic');
 
   // Validation state
   const [validationErrors, setValidationErrors] = useState<{
@@ -938,7 +938,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
                 label={
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                     <span>Basic</span>
-                    {(validationErrors.title || validationErrors.description) && (
+                    {(validationErrors.title || validationErrors.description || validationErrors.landingPage || validationErrors.exitPage || validationErrors.accessControl) && (
                       <Box sx={{ 
                         width: 8, 
                         height: 8, 
@@ -951,26 +951,6 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
                 }
                 value="basic" 
                 icon={<SettingsIcon />}
-                iconPosition="start"
-                sx={{ textTransform: 'none' }}
-              />
-              <Tab 
-                label={
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <span>Landing & Exit</span>
-                    {(validationErrors.landingPage || validationErrors.exitPage || validationErrors.accessControl) && (
-                      <Box sx={{ 
-                        width: 8, 
-                        height: 8, 
-                        borderRadius: '50%', 
-                        bgcolor: theme.palette.error.main,
-                        flexShrink: 0
-                      }} />
-                    )}
-                  </Box>
-                }
-                value="landing-exit" 
-                icon={<HomeIcon />}
                 iconPosition="start"
                 sx={{ textTransform: 'none' }}
               />
@@ -1006,7 +986,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
             {/* Basic Settings Tab */}
             {leftPanelTab === 'basic' && (
               <Box sx={{ p: 2 }}>
-                <Stack spacing={2}>
+                <Stack spacing={3}>
                   <TextField
                     fullWidth
                     label="Title"
@@ -1042,136 +1022,139 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
                     helperText={validationErrors.description}
                     placeholder="Optional description of the deliberation"
                   />
-                </Stack>
-              </Box>
-            )}
 
-            {/* Landing & Exit Settings Tab */}
-            {leftPanelTab === 'landing-exit' && (
-              <Box sx={{ p: 2 }}>
-                {/* Validation Error Display */}
-                {(validationErrors.landingPage || validationErrors.exitPage || validationErrors.accessControl) && (
-                  <Box sx={{ 
-                    mb: 2, 
-                    p: 1.5, 
-                    bgcolor: alpha(theme.palette.error.main, 0.1),
-                    borderRadius: 1,
-                    border: `1px solid ${alpha(theme.palette.error.main, 0.3)}`
-                  }}>
-                    <Typography variant="body2" color="error" sx={{ fontWeight: 500 }}>
-                      Validation Issues:
-                    </Typography>
-                    {validationErrors.accessControl && (
-                      <Typography variant="body2" color="error" sx={{ mt: 0.5, fontSize: '0.75rem' }}>
-                        • {validationErrors.accessControl}
+                  <Divider sx={{ my: 2 }} />
+
+                  {/* Landing & Exit Pages Section */}
+                  <Typography variant="h6" sx={{ fontWeight: 600, mb: 2 }}>
+                    Landing & Exit Pages
+                  </Typography>
+                  
+                  {/* Validation Error Display */}
+                  {(validationErrors.landingPage || validationErrors.exitPage || validationErrors.accessControl) && (
+                    <Box sx={{ 
+                      mb: 2, 
+                      p: 1.5, 
+                      bgcolor: alpha(theme.palette.error.main, 0.1),
+                      borderRadius: 1,
+                      border: `1px solid ${alpha(theme.palette.error.main, 0.3)}`
+                    }}>
+                      <Typography variant="body2" color="error" sx={{ fontWeight: 500 }}>
+                        Validation Issues:
                       </Typography>
-                    )}
-                    {validationErrors.landingPage && (
-                      <Typography variant="body2" color="error" sx={{ mt: 0.5, fontSize: '0.75rem' }}>
-                        • Landing page: {validationErrors.landingPage.title || validationErrors.landingPage.content}
-                      </Typography>
-                    )}
-                    {validationErrors.exitPage && (
-                      <Typography variant="body2" color="error" sx={{ mt: 0.5, fontSize: '0.75rem' }}>
-                        • Exit page: {validationErrors.exitPage.title || validationErrors.exitPage.content}
-                      </Typography>
-                    )}
-                  </Box>
-                )}
-                <Stack spacing={2}>
-                  <Paper
-                    variant="outlined"
-                    sx={{
-                      p: 2,
-                      cursor: 'pointer',
-                      border: selectedType === 'landing' ? `2px solid ${theme.palette.primary.main}` : 
-                             validationErrors.landingPage ? `2px solid ${theme.palette.error.main}` : '1px solid',
-                      borderColor: selectedType === 'landing' ? theme.palette.primary.main : 
-                                  validationErrors.landingPage ? theme.palette.error.main : theme.palette.divider,
-                      '&:hover': {
-                        borderColor: theme.palette.primary.main,
-                        bgcolor: alpha(theme.palette.primary.main, 0.04),
-                      },
-                    }}
-                    onClick={handleLandingPageSelect}
-                  >
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                      <HomeIcon color="primary" />
-                      <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
-                        Landing Page
-                      </Typography>
-                      <Chip 
-                        label={deliberationData.landingPage.enabled ? 'Enabled' : 'Disabled'}
-                        size="small"
-                        color={deliberationData.landingPage.enabled ? 'success' : 'default'}
-                        variant="outlined"
-                      />
+                      {validationErrors.accessControl && (
+                        <Typography variant="body2" color="error" sx={{ mt: 0.5, fontSize: '0.75rem' }}>
+                          • {validationErrors.accessControl}
+                        </Typography>
+                      )}
                       {validationErrors.landingPage && (
-                        <Box sx={{ 
-                          width: 8, 
-                          height: 8, 
-                          borderRadius: '50%', 
-                          bgcolor: theme.palette.error.main,
-                          flexShrink: 0
-                        }} />
+                        <Typography variant="body2" color="error" sx={{ mt: 0.5, fontSize: '0.75rem' }}>
+                          • Landing page: {validationErrors.landingPage.title || validationErrors.landingPage.content}
+                        </Typography>
                       )}
-                    </Box>
-                    <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                      {deliberationData.landingPage.title}
-                    </Typography>
-                    {validationErrors.landingPage && (
-                      <Typography variant="body2" color="error" sx={{ mt: 1, fontSize: '0.75rem' }}>
-                        {validationErrors.landingPage.title || validationErrors.landingPage.content}
-                      </Typography>
-                    )}
-                  </Paper>
-
-                  <Paper
-                    variant="outlined"
-                    sx={{
-                      p: 2,
-                      cursor: 'pointer',
-                      border: selectedType === 'exit' ? `2px solid ${theme.palette.secondary.main}` : 
-                             validationErrors.exitPage ? `2px solid ${theme.palette.error.main}` : '1px solid',
-                      borderColor: selectedType === 'exit' ? theme.palette.secondary.main : 
-                                  validationErrors.exitPage ? theme.palette.error.main : theme.palette.divider,
-                      '&:hover': {
-                        borderColor: theme.palette.secondary.main,
-                        bgcolor: alpha(theme.palette.secondary.main, 0.04),
-                      },
-                    }}
-                    onClick={handleExitPageSelect}
-                  >
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                      <ExitToAppIcon color="secondary" />
-                      <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
-                        Exit Page
-                      </Typography>
-                      <Chip 
-                        label={deliberationData.exitPage.enabled ? 'Enabled' : 'Disabled'}
-                        size="small"
-                        color={deliberationData.exitPage.enabled ? 'success' : 'default'}
-                        variant="outlined"
-                      />
                       {validationErrors.exitPage && (
-                        <Box sx={{ 
-                          width: 8, 
-                          height: 8, 
-                          borderRadius: '50%', 
-                          bgcolor: theme.palette.error.main,
-                          flexShrink: 0
-                        }} />
+                        <Typography variant="body2" color="error" sx={{ mt: 0.5, fontSize: '0.75rem' }}>
+                          • Exit page: {validationErrors.exitPage.title || validationErrors.exitPage.content}
+                        </Typography>
                       )}
                     </Box>
-                    <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                      {deliberationData.exitPage.title}
-                    </Typography>
-                    {validationErrors.exitPage && (
-                      <Typography variant="body2" color="error" sx={{ mt: 1, fontSize: '0.75rem' }}>
-                        {validationErrors.exitPage.title || validationErrors.exitPage.content}
+                  )}
+                  
+                  <Stack spacing={2}>
+                    <Paper
+                      variant="outlined"
+                      sx={{
+                        p: 2,
+                        cursor: 'pointer',
+                        border: selectedType === 'landing' ? `2px solid ${theme.palette.primary.main}` : 
+                               validationErrors.landingPage ? `2px solid ${theme.palette.error.main}` : '1px solid',
+                        borderColor: selectedType === 'landing' ? theme.palette.primary.main : 
+                                    validationErrors.landingPage ? theme.palette.error.main : theme.palette.divider,
+                        '&:hover': {
+                          borderColor: theme.palette.primary.main,
+                          bgcolor: alpha(theme.palette.primary.main, 0.04),
+                        },
+                      }}
+                      onClick={handleLandingPageSelect}
+                    >
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                        <HomeIcon color="primary" />
+                        <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
+                          Landing Page
+                        </Typography>
+                        <Chip 
+                          label={deliberationData.landingPage.enabled ? 'Enabled' : 'Disabled'}
+                          size="small"
+                          color={deliberationData.landingPage.enabled ? 'success' : 'default'}
+                          variant="outlined"
+                        />
+                        {validationErrors.landingPage && (
+                          <Box sx={{ 
+                            width: 8, 
+                            height: 8, 
+                            borderRadius: '50%', 
+                            bgcolor: theme.palette.error.main,
+                            flexShrink: 0
+                          }} />
+                        )}
+                      </Box>
+                      <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                        {deliberationData.landingPage.title}
                       </Typography>
-                    )}
-                  </Paper>
+                      {validationErrors.landingPage && (
+                        <Typography variant="body2" color="error" sx={{ mt: 1, fontSize: '0.75rem' }}>
+                          {validationErrors.landingPage.title || validationErrors.landingPage.content}
+                        </Typography>
+                      )}
+                    </Paper>
+
+                    <Paper
+                      variant="outlined"
+                      sx={{
+                        p: 2,
+                        cursor: 'pointer',
+                        border: selectedType === 'exit' ? `2px solid ${theme.palette.secondary.main}` : 
+                               validationErrors.exitPage ? `2px solid ${theme.palette.error.main}` : '1px solid',
+                        borderColor: selectedType === 'exit' ? theme.palette.secondary.main : 
+                                    validationErrors.exitPage ? theme.palette.error.main : theme.palette.divider,
+                        '&:hover': {
+                          borderColor: theme.palette.secondary.main,
+                          bgcolor: alpha(theme.palette.secondary.main, 0.04),
+                        },
+                      }}
+                      onClick={handleExitPageSelect}
+                    >
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                        <ExitToAppIcon color="secondary" />
+                        <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
+                          Exit Page
+                        </Typography>
+                        <Chip 
+                          label={deliberationData.exitPage.enabled ? 'Enabled' : 'Disabled'}
+                          size="small"
+                          color={deliberationData.exitPage.enabled ? 'success' : 'default'}
+                          variant="outlined"
+                        />
+                        {validationErrors.exitPage && (
+                          <Box sx={{ 
+                            width: 8, 
+                            height: 8, 
+                            borderRadius: '50%', 
+                            bgcolor: theme.palette.error.main,
+                            flexShrink: 0
+                          }} />
+                        )}
+                      </Box>
+                      <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                        {deliberationData.exitPage.title}
+                      </Typography>
+                      {validationErrors.exitPage && (
+                        <Typography variant="body2" color="error" sx={{ mt: 1, fontSize: '0.75rem' }}>
+                          {validationErrors.exitPage.title || validationErrors.exitPage.content}
+                        </Typography>
+                      )}
+                    </Paper>
+                  </Stack>
                 </Stack>
               </Box>
             )}
