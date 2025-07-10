@@ -17,20 +17,24 @@ api.interceptors.request.use(
     // Skip adding auth token for public endpoints
     const publicEndpoints = [
       '/api/deliberations/public',
-      '/api/responses/deliberation',
       '/api/auth/login',
       '/api/auth/signup'
     ];
     
-    // Check if the request URL contains any of the public endpoints, ends with /public, 
-    // or is for module responses when accessing as a participant
+    // Check if the request URL matches public endpoints exactly or ends with /public
     const isPublicEndpoint = 
       publicEndpoints.some(endpoint => config.url?.includes(endpoint)) || 
       config.url?.endsWith('/public') ||
-      config.url?.includes('/module/') && (
+      (config.url?.includes('/module/') && (
         config.url?.includes('/participate/') || 
         config.url?.includes('/public')
-      );
+      )) ||
+      // Allow public response submission
+      (config.url?.includes('/api/responses/deliberation/') && 
+       config.method === 'post' && 
+       !config.url?.includes('/flagged') && 
+       !config.url?.includes('/flag') && 
+       !config.url?.includes('/export'));
     
     // Only add the token if it's not a public endpoint
     if (!isPublicEndpoint) {
@@ -240,8 +244,8 @@ export const apiService = {
   removeParticipant: (participantId: string) => api.delete(`/api/participants/${participantId}`),
   
   // Responses
-  getResponses: (deliberationId: string) => api.get(`/api/responses/deliberation/${deliberationId}`),
-  getModuleResponses: (deliberationId: string, moduleId: string) => api.get(`/api/responses/deliberation/${deliberationId}/module/${moduleId}`),
+  getResponses: (deliberationId: string, includeFlagged: boolean = true) => api.get(`/api/responses/deliberation/${deliberationId}`, { params: { include_flagged: includeFlagged } }),
+  getModuleResponses: (deliberationId: string, moduleId: string, includeFlagged: boolean = false) => api.get(`/api/responses/deliberation/${deliberationId}/module/${moduleId}`, { params: { include_flagged: includeFlagged } }),
   getPublicModuleResponses: (deliberationId: string, moduleId: string, accessCode?: string) => {
     const headers: Record<string, string> = {};
     if (accessCode) {
@@ -265,6 +269,11 @@ export const apiService = {
   },
   getParticipantResponse: (deliberationId: string) => api.get(`/api/deliberations/${deliberationId}/response`),
   updateResponse: (deliberationId: string, data: any) => api.put(`/api/deliberations/${deliberationId}/response`, data),
+  
+  // Moderation
+  getFlaggedResponses: (deliberationId: string) => api.get(`/api/responses/deliberation/${deliberationId}/flagged`),
+  flagResponse: (responseId: number, reason?: string) => api.post(`/api/responses/${responseId}/flag`, { reason }),
+  unflagResponse: (responseId: number) => api.post(`/api/responses/${responseId}/unflag`),
   
   // Analytics
   getDeliberationAnalytics: (deliberationId: string) => api.get(`/api/analytics/deliberation/${deliberationId}`),

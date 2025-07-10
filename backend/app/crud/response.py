@@ -1,6 +1,7 @@
 from typing import List, Optional, Any
 from sqlalchemy.orm import Session
 from sqlalchemy import desc
+from datetime import datetime
 from ..models.response import Response
 from ..schemas.response import ResponseCreate, ResponseUpdate
 
@@ -11,24 +12,30 @@ def get_responses(
     db: Session,
     deliberation_id: int,
     skip: int = 0,
-    limit: int = 100
+    limit: int = 100,
+    include_flagged: bool = True
 ) -> List[Response]:
-    return db.query(Response)\
-        .filter(Response.deliberation_id == deliberation_id)\
-        .order_by(desc(Response.created_at))\
-        .offset(skip)\
-        .limit(limit)\
-        .all()
+    query = db.query(Response).filter(Response.deliberation_id == deliberation_id)
+    
+    # Filter out flagged responses unless explicitly requested
+    if not include_flagged:
+        query = query.filter(Response.is_flagged == False)
+    
+    return query.order_by(desc(Response.created_at)).offset(skip).limit(limit).all()
 
 def get_all_responses(
     db: Session,
-    deliberation_id: int
+    deliberation_id: int,
+    include_flagged: bool = True
 ) -> List[Response]:
     """Get all responses for a deliberation without pagination (for export)."""
-    return db.query(Response)\
-        .filter(Response.deliberation_id == deliberation_id)\
-        .order_by(desc(Response.created_at))\
-        .all()
+    query = db.query(Response).filter(Response.deliberation_id == deliberation_id)
+    
+    # Filter out flagged responses unless explicitly requested
+    if not include_flagged:
+        query = query.filter(Response.is_flagged == False)
+    
+    return query.order_by(desc(Response.created_at)).all()
 
 def create_response(
     db: Session,
@@ -67,6 +74,62 @@ def delete_response(db: Session, response_id: int) -> bool:
     db.commit()
     return True
 
+# Moderation functions
+def flag_response(
+    db: Session,
+    response_id: int,
+    user_id: int,
+    reason: Optional[str] = None
+) -> Optional[Response]:
+    """Flag a response as harmful"""
+    db_response = get_response(db, response_id)
+    if not db_response:
+        return None
+    
+    db_response.is_flagged = True
+    db_response.flagged_by = user_id
+    db_response.flagged_at = datetime.utcnow()
+    db_response.flag_reason = reason
+    
+    db.commit()
+    db.refresh(db_response)
+    return db_response
+
+def unflag_response(
+    db: Session,
+    response_id: int
+) -> Optional[Response]:
+    """Remove flag from a response"""
+    db_response = get_response(db, response_id)
+    if not db_response:
+        return None
+    
+    db_response.is_flagged = False
+    db_response.flagged_by = None
+    db_response.flagged_at = None
+    db_response.flag_reason = None
+    
+    db.commit()
+    db.refresh(db_response)
+    return db_response
+
+def get_flagged_responses(
+    db: Session,
+    deliberation_id: int,
+    skip: int = 0,
+    limit: int = 100
+) -> List[Response]:
+    """Get all flagged responses for a deliberation"""
+    return db.query(Response)\
+        .filter(
+            Response.deliberation_id == deliberation_id,
+            Response.is_flagged == True
+        )\
+        .order_by(desc(Response.flagged_at))\
+        .offset(skip)\
+        .limit(limit)\
+        .all()
+
 def get_deliberation_stats(db: Session, deliberation_id: int) -> dict:
     responses = get_responses(db, deliberation_id)
     total_responses = len(responses)
@@ -102,10 +165,11 @@ def get_response_by_session(
 def get_module_responses(
     db: Session,
     deliberation_id: int,
-    module_id: str
+    module_id: str,
+    include_flagged: bool = False
 ) -> List[Any]:
     """Get all responses for a specific module in a deliberation"""
-    responses = get_responses(db, deliberation_id)
+    responses = get_responses(db, deliberation_id, include_flagged=include_flagged)
     
     # Extract the module-specific data from each response
     module_responses = []

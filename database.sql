@@ -56,6 +56,10 @@ CREATE TABLE responses (
     vote VARCHAR NOT NULL,
     opinion_text TEXT,
     response_metadata JSONB DEFAULT '{}'::jsonb,
+    is_flagged BOOLEAN DEFAULT false,
+    flagged_by INTEGER REFERENCES users(id),
+    flagged_at TIMESTAMP WITH TIME ZONE,
+    flag_reason TEXT,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
@@ -67,6 +71,8 @@ CREATE INDEX idx_participants_deliberation_id ON participants(deliberation_id);
 CREATE INDEX idx_participants_invitation_token ON participants(invitation_token);
 CREATE INDEX idx_responses_deliberation_id ON responses(deliberation_id);
 CREATE INDEX idx_responses_session_id ON responses(session_id);
+CREATE INDEX idx_responses_is_flagged ON responses(is_flagged);
+CREATE INDEX idx_responses_flagged_by ON responses(flagged_by);
 
 -- Create function to update updated_at timestamp
 CREATE OR REPLACE FUNCTION update_updated_at_column()

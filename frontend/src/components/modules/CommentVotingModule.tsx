@@ -172,7 +172,7 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
             try {
               // Always fetch fresh comments from the API first
               console.log(`Fetching fresh comments for module ${sourceTextModule.id}`);
-              const response = await apiService.getPublicModuleResponses(deliberationId, sourceTextModule.id);
+              const response = await apiService.getModuleResponses(deliberationId, sourceTextModule.id);
               
               if (Array.isArray(response.data)) {
                 // Process API comments

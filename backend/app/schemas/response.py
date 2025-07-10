@@ -30,6 +30,10 @@ class ResponseInDBBase(ResponseBase):
     id: int
     created_at: datetime
     updated_at: datetime
+    is_flagged: bool = False
+    flagged_by: Optional[int] = None
+    flagged_at: Optional[datetime] = None
+    flag_reason: Optional[str] = None
 
     class Config:
         from_attributes = True
@@ -38,4 +42,12 @@ class Response(ResponseInDBBase):
     pass
 
 class ResponseInDB(ResponseInDBBase):
-    pass 
+    pass
+
+# Schema for flagging operations
+class ResponseFlagCreate(BaseModel):
+    reason: Optional[str] = None
+
+class ResponseFlagUpdate(BaseModel):
+    is_flagged: bool
+    reason: Optional[str] = None 

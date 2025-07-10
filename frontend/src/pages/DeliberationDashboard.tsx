@@ -44,6 +44,7 @@ import {
   RadioGroup,
   FormControlLabel,
   Radio,
+  Checkbox,
   Accordion,
   AccordionSummary,
   AccordionDetails
@@ -111,7 +112,7 @@ interface Deliberation {
 }
 
 interface Response {
-  id: string;
+  id: number;
   deliberation_id: string;
   session_id: string;
   vote: string;
@@ -119,6 +120,10 @@ interface Response {
   created_at: string;
   updated_at: string;
   response_metadata: Record<string, any>;
+  is_flagged?: boolean;
+  flagged_by?: number | null;
+  flagged_at?: string | null;
+  flag_reason?: string | null;
 }
 
 interface Participant {
@@ -137,7 +142,8 @@ enum TabOption {
   PARTICIPANTS = 2,
   MODULES = 3,
   SETTINGS = 4,
-  ANALYTICS = 5
+  ANALYTICS = 5,
+  MODERATION = 6
 }
 
 const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#9370DB', '#FF6B6B'];
@@ -190,6 +196,20 @@ const DeliberationDashboard: React.FC = () => {
   const [analyticsData, setAnalyticsData] = useState<any[]>([]);
   const [loadingAnalytics, setLoadingAnalytics] = useState(false);
   const [analyticsError, setAnalyticsError] = useState('');
+  
+  // Moderation state
+  const [flaggedResponses, setFlaggedResponses] = useState<Response[]>([]);
+  const [loadingFlaggedResponses, setLoadingFlaggedResponses] = useState(false);
+  const [moderationError, setModerationError] = useState('');
+  const [flaggingResponse, setFlaggingResponse] = useState<number | null>(null);
+  const [unflaggingResponse, setUnflaggingResponse] = useState<number | null>(null);
+  const [flagDialog, setFlagDialog] = useState({ open: false, responseId: null as number | null, responseText: '' });
+  const [flagReason, setFlagReason] = useState('');
+  const [reasonDialog, setReasonDialog] = useState({ open: false, responseId: null as number | null, currentReason: '' });
+  const [selectedModerationModule, setSelectedModerationModule] = useState<string>('');
+  const [moderationSheet, setModerationSheet] = useState({ open: false, response: null as Response | null });
+  const [moduleResponses, setModuleResponses] = useState<Array<{ response: Response; moduleContent: any }>>([]);
+  const [showFlaggedOnly, setShowFlaggedOnly] = useState(false);
   
   // Fetch data
   useEffect(() => {
@@ -1069,6 +1089,268 @@ const DeliberationDashboard: React.FC = () => {
     }
   };
   
+  // Moderation functions
+  const fetchFlaggedResponses = async () => {
+    if (!id) return;
+    
+    try {
+      setLoadingFlaggedResponses(true);
+      setModerationError('');
+      
+      const response = await apiService.getFlaggedResponses(id);
+      setFlaggedResponses(response.data || []);
+    } catch (err) {
+      console.error('Failed to fetch flagged responses:', err);
+      setModerationError('Failed to load flagged responses. Please try again.');
+    } finally {
+      setLoadingFlaggedResponses(false);
+    }
+  };
+  
+  const handleFlagResponse = async (responseId: number, reason?: string) => {
+    try {
+      setFlaggingResponse(responseId);
+      
+      await apiService.flagResponse(responseId, reason);
+      
+      // Update the specific response in moduleResponses
+      setModuleResponses(prevResponses => 
+        prevResponses.map(item => 
+          item.response.id === responseId 
+            ? { ...item, response: { ...item.response, is_flagged: true, flag_reason: reason } }
+            : item
+        )
+      );
+      
+      // Update the response in the main responses list
+      setResponses(prevResponses => 
+        prevResponses.map(r => 
+          r.id === responseId 
+            ? { ...r, is_flagged: true, flag_reason: reason }
+            : r
+        )
+      );
+      
+      // Refresh flagged responses
+      await fetchFlaggedResponses();
+      
+      // Update moderation sheet if it's open for this response
+      if (moderationSheet.open && moderationSheet.response?.id === responseId) {
+        setModerationSheet(prev => ({
+          ...prev,
+          response: prev.response ? {
+            ...prev.response,
+            is_flagged: true,
+            flag_reason: reason || null
+          } : null
+        }));
+      }
+      
+      enqueueSnackbar('Response flagged successfully', { variant: 'success' });
+    } catch (err) {
+      console.error('Failed to flag response:', err);
+      enqueueSnackbar('Failed to flag response. Please try again.', { variant: 'error' });
+    } finally {
+      setFlaggingResponse(null);
+    }
+  };
+  
+  const handleUnflagResponse = async (responseId: number) => {
+    try {
+      setUnflaggingResponse(responseId);
+      
+      await apiService.unflagResponse(responseId);
+      
+      // Update the specific response in moduleResponses
+      setModuleResponses(prevResponses => 
+        prevResponses.map(item => 
+          item.response.id === responseId 
+            ? { ...item, response: { ...item.response, is_flagged: false, flag_reason: null, flagged_at: null, flagged_by: null } }
+            : item
+        )
+      );
+      
+      // Update the response in the main responses list
+      setResponses(prevResponses => 
+        prevResponses.map(r => 
+          r.id === responseId 
+            ? { ...r, is_flagged: false, flag_reason: null, flagged_at: null, flagged_by: null }
+            : r
+        )
+      );
+      
+      // Remove from flagged responses
+      setFlaggedResponses(prevFlagged => 
+        prevFlagged.filter(r => r.id !== responseId)
+      );
+      
+      // Update moderation sheet if it's open for this response
+      if (moderationSheet.open && moderationSheet.response?.id === responseId) {
+        setModerationSheet(prev => ({
+          ...prev,
+          response: prev.response ? {
+            ...prev.response,
+            is_flagged: false,
+            flag_reason: null,
+            flagged_at: null,
+            flagged_by: null
+          } : null
+        }));
+      }
+      
+      enqueueSnackbar('Response unflagged successfully', { variant: 'success' });
+    } catch (err) {
+      console.error('Failed to unflag response:', err);
+      enqueueSnackbar('Failed to unflag response. Please try again.', { variant: 'error' });
+    } finally {
+      setUnflaggingResponse(null);
+    }
+  };
+  
+    const handleOpenFlagDialog = (responseId: number, responseText: string) => {
+    setFlagDialog({ open: true, responseId, responseText });
+    setFlagReason('');
+  };
+
+  const handleCloseFlagDialog = () => {
+    setFlagDialog({ open: false, responseId: null, responseText: '' });
+    setFlagReason('');
+  };
+
+  const handleConfirmFlag = async () => {
+    if (flagDialog.responseId) {
+      await handleFlagResponse(flagDialog.responseId, flagReason);
+      handleCloseFlagDialog();
+    }
+  };
+
+  // Immediate flag without dialog
+  const handleImmediateFlag = async (responseId: number) => {
+    await handleFlagResponse(responseId);
+  };
+
+  // Reason dialog handlers
+  const handleOpenReasonDialog = (responseId: number, currentReason: string = '') => {
+    setReasonDialog({ open: true, responseId, currentReason });
+    setFlagReason(currentReason);
+  };
+
+  const handleCloseReasonDialog = () => {
+    setReasonDialog({ open: false, responseId: null, currentReason: '' });
+    setFlagReason('');
+  };
+
+  const handleSaveReason = async () => {
+    if (reasonDialog.responseId) {
+      try {
+        const trimmedReason = flagReason.trim() || undefined;
+        await apiService.flagResponse(reasonDialog.responseId, trimmedReason);
+        
+        // Update the specific response in moduleResponses
+        setModuleResponses(prevResponses => 
+          prevResponses.map(item => 
+            item.response.id === reasonDialog.responseId 
+              ? { ...item, response: { ...item.response, flag_reason: trimmedReason || null } }
+              : item
+          )
+        );
+        
+        // Update the response in the main responses list
+        setResponses(prevResponses => 
+          prevResponses.map(r => 
+            r.id === reasonDialog.responseId 
+              ? { ...r, flag_reason: trimmedReason || null }
+              : r
+          )
+        );
+        
+        // Refresh flagged responses
+        await fetchFlaggedResponses();
+        
+        // Update moderation sheet if it's open for this response
+        if (moderationSheet.open && moderationSheet.response?.id === reasonDialog.responseId) {
+          setModerationSheet(prev => ({
+            ...prev,
+            response: prev.response ? {
+              ...prev.response,
+              flag_reason: trimmedReason || null
+            } : null
+          }));
+        }
+        
+        enqueueSnackbar('Reason updated successfully', { variant: 'success' });
+        handleCloseReasonDialog();
+      } catch (err) {
+        console.error('Failed to update reason:', err);
+        enqueueSnackbar('Failed to update reason. Please try again.', { variant: 'error' });
+      }
+    }
+  };
+
+  // Module selection for moderation
+  const handleModerationModuleSelect = (moduleId: string) => {
+    setSelectedModerationModule(moduleId);
+    
+    // Filter responses that have content for this module
+    const filteredResponses = responses
+      .filter(response => 
+        response.response_metadata && 
+        response.response_metadata[moduleId] !== undefined
+      )
+      .map(response => ({
+        response,
+        moduleContent: response.response_metadata[moduleId]
+      }));
+    
+    setModuleResponses(filteredResponses);
+  };
+
+  // Open moderation sheet
+  const handleOpenModerationSheet = (response: Response) => {
+    setModerationSheet({ open: true, response });
+  };
+
+  // Close moderation sheet
+  const handleCloseModerationSheet = () => {
+    setModerationSheet({ open: false, response: null });
+  };
+
+  // Get available text modules
+  const getTextModules = () => {
+    if (!deliberation?.config?.modules) return [];
+    
+    return deliberation.config.modules
+      .filter(module => 
+        module.type === 'text' || 
+        module.type === 'vote' || 
+        module.moduleType === 'text' ||
+        module.moduleType === 'vote'
+      )
+      .map(module => ({
+        id: module.id,
+        title: module.title || module.question || `Module ${module.id}`,
+        type: module.type || module.moduleType
+      }));
+  };
+
+  // Get module content display
+  const getModuleContentDisplay = (content: any, moduleType: string) => {
+    if (!content) return 'No content';
+    
+    if (typeof content === 'string') return content;
+    if (content.value) return content.value;
+    if (content.vote) return `Vote: ${content.vote}${content.comment ? ` - ${content.comment}` : ''}`;
+    
+    return JSON.stringify(content);
+  };
+  
+  // Fetch flagged responses when moderation tab is active
+  useEffect(() => {
+    if (activeTab === TabOption.MODERATION) {
+      fetchFlaggedResponses();
+    }
+  }, [activeTab, id]);
+  
   // Render loading state
   if (loading) {
     return (
@@ -1323,6 +1605,7 @@ const DeliberationDashboard: React.FC = () => {
             <Tab label="Modules" />
             <Tab label="Settings" />
             <Tab label="Analytics" />
+            <Tab label="Moderation" />
           </Tabs>
         </Box>
       </Box>
@@ -1610,6 +1893,8 @@ const DeliberationDashboard: React.FC = () => {
                           <TableCell sx={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>Access Type</TableCell>
                           <TableCell sx={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>Group/Participant</TableCell>
                           <TableCell sx={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>Code</TableCell>
+                          <TableCell sx={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>Status</TableCell>
+                          <TableCell sx={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>Flag Reason</TableCell>
                           {/* Dynamic columns for each module */}
                           {deliberation?.config?.modules && 
                             deliberation.config.modules
@@ -1702,6 +1987,53 @@ const DeliberationDashboard: React.FC = () => {
                                 <Typography variant="body2" sx={{ fontFamily: 'monospace', fontSize: '0.875rem' }}>
                                   {response.response_metadata._access_control.participation_code}
                                 </Typography>
+                              ) : (
+                                <Typography variant="body2" color="text.secondary">-</Typography>
+                              )}
+                            </TableCell>
+
+                            {/* Flag Status */}
+                            <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                              {response.is_flagged ? (
+                                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5 }}>
+                                  <Chip 
+                                    label="Flagged" 
+                                    color="error" 
+                                    size="small" 
+                                    sx={{ fontWeight: 500 }}
+                                  />
+                                  {response.flagged_at && (
+                                    <Typography variant="caption" color="text.secondary">
+                                      {new Date(response.flagged_at).toLocaleDateString()}
+                                    </Typography>
+                                  )}
+                                </Box>
+                              ) : (
+                                <Chip 
+                                  label="Normal" 
+                                  color="success" 
+                                  size="small" 
+                                  variant="outlined"
+                                  sx={{ fontWeight: 500 }}
+                                />
+                              )}
+                            </TableCell>
+
+                            {/* Flag Reason */}
+                            <TableCell sx={{ maxWidth: '200px' }}>
+                              {response.flag_reason ? (
+                                <Tooltip title={response.flag_reason} arrow>
+                                  <Typography 
+                                    variant="body2" 
+                                    sx={{ 
+                                      overflow: 'hidden',
+                                      textOverflow: 'ellipsis',
+                                      whiteSpace: 'nowrap'
+                                    }}
+                                  >
+                                    {response.flag_reason}
+                                  </Typography>
+                                </Tooltip>
                               ) : (
                                 <Typography variant="body2" color="text.secondary">-</Typography>
                               )}
@@ -2316,6 +2648,221 @@ const DeliberationDashboard: React.FC = () => {
             </Box>
           </Paper>
         )}
+        
+        {/* Moderation tab */}
+        {activeTab === TabOption.MODERATION && (
+          <Paper sx={{ borderRadius: 2, boxShadow: '0 2px 10px rgba(0, 0, 0, 0.05)' }}>
+            <Box p={3}>
+              <Typography variant="h6" gutterBottom sx={{ fontWeight: 600 }}>
+                Content Moderation
+              </Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+                Select a text module to moderate its content. Flagged responses will be hidden from participants.
+              </Typography>
+              
+              {/* Module selector */}
+              <Box sx={{ mb: 3 }}>
+                <FormControl fullWidth sx={{ maxWidth: 400 }}>
+                  <InputLabel id="moderation-module-select-label">Select Module to Moderate</InputLabel>
+                  <Select
+                    labelId="moderation-module-select-label"
+                    value={selectedModerationModule}
+                    label="Select Module to Moderate"
+                    onChange={(e) => handleModerationModuleSelect(e.target.value)}
+                    sx={{ borderRadius: 1.5 }}
+                  >
+                    {getTextModules().map((module) => (
+                      <MenuItem key={module.id} value={module.id}>
+                        {module.title} ({module.type})
+                      </MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
+              </Box>
+
+              {/* Module content moderation */}
+              {selectedModerationModule && (
+                <Box>
+                  <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
+                    <Box>
+                      <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
+                        {getTextModules().find(m => m.id === selectedModerationModule)?.title || selectedModerationModule}
+                      </Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        {showFlaggedOnly 
+                          ? `${moduleResponses.filter(item => item.response.is_flagged).length} flagged responses`
+                          : `${moduleResponses.length} total responses (${moduleResponses.filter(item => item.response.is_flagged).length} flagged)`
+                        }
+                      </Typography>
+                    </Box>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                      <FormControlLabel
+                        control={
+                          <Checkbox
+                            checked={showFlaggedOnly}
+                            onChange={(e) => setShowFlaggedOnly(e.target.checked)}
+                            size="small"
+                          />
+                        }
+                        label="Show flagged only"
+                        sx={{ margin: 0 }}
+                      />
+                    </Box>
+                  </Box>
+
+                  {moduleResponses.length === 0 ? (
+                    <Alert severity="info">
+                      No responses found for this module.
+                    </Alert>
+                  ) : (
+                    <Box sx={{ 
+                      display: 'grid', 
+                      gap: 2, 
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))',
+                      maxHeight: '70vh',
+                      overflowY: 'auto',
+                      pr: 1
+                    }}>
+                                             {moduleResponses
+                         .filter(({ response }) => showFlaggedOnly ? response.is_flagged : true)
+                         .map(({ response, moduleContent }) => (
+                        <Card 
+                          key={response.id} 
+                          variant="outlined" 
+                          sx={{ 
+                            cursor: 'pointer',
+                            transition: 'all 0.2s ease',
+                            border: response.is_flagged ? '2px solid #f44336' : '1px solid #e0e0e0',
+                            backgroundColor: response.is_flagged ? 'rgba(244, 67, 54, 0.04)' : 'white',
+                            '&:hover': {
+                              boxShadow: '0 4px 20px rgba(0, 0, 0, 0.1)',
+                              transform: 'translateY(-2px)'
+                            }
+                          }}
+                          onClick={() => handleOpenModerationSheet(response)}
+                        >
+                          <CardContent sx={{ p: 2 }}>
+                            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+                              <Typography variant="caption" color="text.secondary">
+                                ID: {response.id}
+                              </Typography>
+                              <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                                {response.is_flagged && (
+                                  <Box sx={{ display: 'flex', gap: 0.5 }}>
+                                    <Chip label="Flagged" color="error" size="small" />
+                                    {response.flag_reason && (
+                                      <Chip 
+                                        label="Has Reason" 
+                                        color="warning" 
+                                        size="small" 
+                                        variant="outlined"
+                                      />
+                                    )}
+                                  </Box>
+                                )}
+                                <Typography variant="caption" color="text.secondary">
+                                  {new Date(response.created_at).toLocaleDateString()}
+                                </Typography>
+                              </Box>
+                            </Box>
+                            
+                            <Typography variant="body2" sx={{ 
+                              mb: 1,
+                              display: '-webkit-box',
+                              WebkitLineClamp: response.is_flagged && response.flag_reason ? 2 : 4,
+                              WebkitBoxOrient: 'vertical',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              minHeight: response.is_flagged && response.flag_reason ? '40px' : '60px'
+                            }}>
+                              {getModuleContentDisplay(moduleContent, getTextModules().find(m => m.id === selectedModerationModule)?.type || 'text')}
+                            </Typography>
+                            
+                            {/* Show flag reason if exists */}
+                            {response.is_flagged && response.flag_reason && (
+                              <Typography variant="caption" sx={{ 
+                                color: '#d32f2f',
+                                fontStyle: 'italic',
+                                display: '-webkit-box',
+                                WebkitLineClamp: 2,
+                                WebkitBoxOrient: 'vertical',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                mb: 1
+                              }}>
+                                🚩 {response.flag_reason}
+                              </Typography>
+                            )}
+                            
+                            <Box sx={{ display: 'flex', gap: 1, mt: 2, flexWrap: 'wrap' }}>
+                              {response.is_flagged ? (
+                                <>
+                                  <Button
+                                    variant="outlined"
+                                    color="success"
+                                    size="small"
+                                    disabled={unflaggingResponse === response.id}
+                                    startIcon={unflaggingResponse === response.id ? <CircularProgress size={16} /> : null}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleUnflagResponse(response.id);
+                                    }}
+                                    sx={{ borderRadius: 1 }}
+                                  >
+                                    Unflag
+                                  </Button>
+                                  <Button
+                                    variant="outlined"
+                                    color="primary"
+                                    size="small"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleOpenReasonDialog(response.id, response.flag_reason || '');
+                                    }}
+                                    sx={{ borderRadius: 1 }}
+                                  >
+                                    {response.flag_reason ? 'Edit Reason' : 'Add Reason'}
+                                  </Button>
+                                </>
+                              ) : (
+                                <Button
+                                  variant="outlined"
+                                  color="error"
+                                  size="small"
+                                  disabled={flaggingResponse === response.id}
+                                  startIcon={flaggingResponse === response.id ? <CircularProgress size={16} /> : null}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleImmediateFlag(response.id);
+                                  }}
+                                  sx={{ borderRadius: 1 }}
+                                >
+                                  Flag
+                                </Button>
+                              )}
+                            </Box>
+                          </CardContent>
+                        </Card>
+                      ))}
+                    </Box>
+                  )}
+                </Box>
+              )}
+
+              {/* Flagged responses summary */}
+              {flaggedResponses.length > 0 && (
+                <Box sx={{ mt: 3, p: 2, backgroundColor: 'rgba(244, 67, 54, 0.08)', borderRadius: 1 }}>
+                  <Typography variant="subtitle2" sx={{ color: '#d32f2f', fontWeight: 600 }}>
+                    {flaggedResponses.length} Response{flaggedResponses.length !== 1 ? 's' : ''} Currently Flagged
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    These responses are hidden from participants and can be unflagged using the buttons above.
+                  </Typography>
+                </Box>
+              )}
+            </Box>
+          </Paper>
+        )}
       </Box>
       
       {/* Invite participant dialog */}
@@ -2425,6 +2972,310 @@ const DeliberationDashboard: React.FC = () => {
         </DialogActions>
       </Dialog>
       
+      {/* Flag response dialog */}
+      <Dialog
+        open={flagDialog.open}
+        onClose={handleCloseFlagDialog}
+        PaperProps={{
+          sx: {
+            borderRadius: 2,
+            boxShadow: '0 8px 32px rgba(0, 0, 0, 0.12)'
+          }
+        }}
+      >
+        <DialogTitle sx={{ fontWeight: 600, pb: 1 }}>Flag Response as Harmful</DialogTitle>
+        <DialogContent sx={{ width: '450px', maxWidth: '100%' }}>
+          <Typography variant="body1" sx={{ mb: 2 }}>
+            <strong>Are you sure you want to flag this response as harmful?</strong>
+          </Typography>
+          
+          <Box sx={{ p: 2, bgcolor: '#f5f5f5', borderRadius: 1, mb: 2 }}>
+            <Typography variant="body2">
+              <strong>Response content:</strong>
+            </Typography>
+            <Typography variant="body2" sx={{ mt: 1 }}>
+              {flagDialog.responseText}
+            </Typography>
+          </Box>
+          
+          <TextField
+            fullWidth
+            multiline
+            rows={3}
+            label="Reason for flagging (optional)"
+            value={flagReason}
+            onChange={(e) => setFlagReason(e.target.value)}
+            placeholder="e.g., Contains hate speech, inappropriate language, spam, etc."
+            sx={{ 
+              mt: 1,
+              '& .MuiOutlinedInput-root': {
+                borderRadius: 1.5
+              }
+            }}
+          />
+          
+          <Box sx={{ mt: 2, p: 2, bgcolor: '#fff3e0', borderRadius: 1 }}>
+            <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 500 }}>
+              Flagged responses will be hidden from participants and will not appear in comment voting modules.
+            </Typography>
+          </Box>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 3 }}>
+          <Button 
+            onClick={handleCloseFlagDialog}
+            variant="text"
+            sx={{ borderRadius: 1.5 }}
+          >
+            Cancel
+          </Button>
+          <Button 
+            onClick={handleConfirmFlag} 
+            variant="contained"
+            color="error"
+            disabled={flaggingResponse === flagDialog.responseId}
+            startIcon={flaggingResponse === flagDialog.responseId ? <CircularProgress size={20} /> : null}
+            sx={{ borderRadius: 1.5 }}
+          >
+            Flag Response
+          </Button>
+        </DialogActions>
+      </Dialog>
+      
+      {/* Moderation sheet dialog */}
+      <Dialog
+        open={moderationSheet.open}
+        onClose={handleCloseModerationSheet}
+        maxWidth="md"
+        fullWidth
+        PaperProps={{
+          sx: {
+            borderRadius: 2,
+            boxShadow: '0 8px 32px rgba(0, 0, 0, 0.12)',
+            maxHeight: '80vh'
+          }
+        }}
+      >
+        <DialogTitle sx={{ fontWeight: 600, pb: 1, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <Box>
+            <Typography variant="h6" sx={{ fontWeight: 600 }}>
+              Response Details
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              ID: {moderationSheet.response?.id} • {new Date(moderationSheet.response?.created_at || '').toLocaleString()}
+            </Typography>
+          </Box>
+          <Box sx={{ display: 'flex', gap: 1 }}>
+            {moderationSheet.response?.is_flagged && (
+              <Chip label="Flagged" color="error" size="small" />
+            )}
+          </Box>
+        </DialogTitle>
+        <DialogContent sx={{ pt: 2 }}>
+          {moderationSheet.response && (
+            <Box>
+              {/* Module content */}
+              {selectedModerationModule && moderationSheet.response.response_metadata?.[selectedModerationModule] && (
+                <Box sx={{ mb: 3 }}>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>
+                    {getTextModules().find(m => m.id === selectedModerationModule)?.title || selectedModerationModule}
+                  </Typography>
+                  <Paper sx={{ p: 2, backgroundColor: '#f8f9fa', borderRadius: 1 }}>
+                    <Typography variant="body1">
+                      {getModuleContentDisplay(
+                        moderationSheet.response.response_metadata[selectedModerationModule],
+                        getTextModules().find(m => m.id === selectedModerationModule)?.type || 'text'
+                      )}
+                    </Typography>
+                  </Paper>
+                </Box>
+              )}
+
+              {/* Vote information */}
+              <Box sx={{ mb: 3 }}>
+                <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>
+                  Vote
+                </Typography>
+                <Chip label={moderationSheet.response.vote} size="medium" />
+              </Box>
+
+              {/* Opinion text */}
+              {moderationSheet.response.opinion_text && (
+                <Box sx={{ mb: 3 }}>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>
+                    Opinion
+                  </Typography>
+                  <Paper sx={{ p: 2, backgroundColor: '#f8f9fa', borderRadius: 1 }}>
+                    <Typography variant="body1">
+                      {moderationSheet.response.opinion_text}
+                    </Typography>
+                  </Paper>
+                </Box>
+              )}
+
+              {/* All module responses */}
+              {moderationSheet.response.response_metadata && Object.keys(moderationSheet.response.response_metadata).filter(key => !key.startsWith('_')).length > 0 && (
+                <Box sx={{ mb: 3 }}>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>
+                    All Module Responses
+                  </Typography>
+                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                    {Object.entries(moderationSheet.response.response_metadata)
+                      .filter(([key]) => !key.startsWith('_'))
+                      .map(([moduleId, content]) => {
+                        const module = getTextModules().find(m => m.id === moduleId);
+                        return (
+                          <Paper key={moduleId} sx={{ p: 2, backgroundColor: '#f8f9fa', borderRadius: 1 }}>
+                            <Typography variant="body2" sx={{ fontWeight: 600, mb: 1 }}>
+                              {module?.title || moduleId}
+                            </Typography>
+                            <Typography variant="body2">
+                              {getModuleContentDisplay(content, module?.type || 'text')}
+                            </Typography>
+                          </Paper>
+                        );
+                      })}
+                  </Box>
+                </Box>
+              )}
+
+              {/* Flag information */}
+              {moderationSheet.response.is_flagged && (
+                <Box sx={{ mb: 3 }}>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>
+                    Flag Information
+                  </Typography>
+                  <Paper sx={{ p: 2, backgroundColor: 'rgba(244, 67, 54, 0.08)', borderRadius: 1 }}>
+                    {moderationSheet.response.flag_reason && (
+                      <Typography variant="body2" sx={{ mb: 1 }}>
+                        <strong>Reason:</strong> {moderationSheet.response.flag_reason}
+                      </Typography>
+                    )}
+                    <Typography variant="body2">
+                      <strong>Flagged on:</strong> {new Date(moderationSheet.response.flagged_at || '').toLocaleString()}
+                    </Typography>
+                  </Paper>
+                </Box>
+              )}
+            </Box>
+          )}
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 3 }}>
+          <Button 
+            onClick={handleCloseModerationSheet}
+            variant="text"
+            sx={{ borderRadius: 1.5 }}
+          >
+            Close
+          </Button>
+          {moderationSheet.response && (
+            <>
+              {moderationSheet.response.is_flagged ? (
+                <Button 
+                  onClick={() => {
+                    handleUnflagResponse(moderationSheet.response!.id);
+                    handleCloseModerationSheet();
+                  }}
+                  variant="contained"
+                  color="success"
+                  disabled={unflaggingResponse === moderationSheet.response.id}
+                  startIcon={unflaggingResponse === moderationSheet.response.id ? <CircularProgress size={20} /> : null}
+                  sx={{ borderRadius: 1.5 }}
+                >
+                  Unflag Response
+                </Button>
+                             ) : (
+                 <Button 
+                   onClick={() => {
+                     handleImmediateFlag(moderationSheet.response!.id);
+                     handleCloseModerationSheet();
+                   }}
+                   variant="contained"
+                   color="error"
+                   disabled={flaggingResponse === moderationSheet.response.id}
+                   startIcon={flaggingResponse === moderationSheet.response.id ? <CircularProgress size={20} /> : null}
+                   sx={{ borderRadius: 1.5 }}
+                 >
+                   Flag Response
+                 </Button>
+               )}
+               {moderationSheet.response?.is_flagged && (
+                 <Button 
+                   onClick={() => {
+                     handleOpenReasonDialog(moderationSheet.response!.id, moderationSheet.response?.flag_reason || '');
+                     handleCloseModerationSheet();
+                   }}
+                   variant="outlined"
+                   color="primary"
+                   sx={{ borderRadius: 1.5 }}
+                 >
+                   {moderationSheet.response.flag_reason ? 'Edit Reason' : 'Add Reason'}
+                 </Button>
+               )}
+            </>
+          )}
+        </DialogActions>
+      </Dialog>
+
+      {/* Add/Edit Reason dialog */}
+      <Dialog
+        open={reasonDialog.open}
+        onClose={handleCloseReasonDialog}
+        PaperProps={{
+          sx: {
+            borderRadius: 2,
+            boxShadow: '0 8px 32px rgba(0, 0, 0, 0.12)'
+          }
+        }}
+      >
+        <DialogTitle sx={{ fontWeight: 600, pb: 1 }}>
+          {reasonDialog.currentReason ? 'Edit Flag Reason' : 'Add Flag Reason'}
+        </DialogTitle>
+        <DialogContent sx={{ width: '450px', maxWidth: '100%' }}>
+          <Typography variant="body1" sx={{ mb: 2 }}>
+            {reasonDialog.currentReason ? 'Update the reason for flagging this response:' : 'Add a reason for flagging this response:'}
+          </Typography>
+          
+          <TextField
+            fullWidth
+            multiline
+            rows={4}
+            label="Reason for flagging"
+            value={flagReason}
+            onChange={(e) => setFlagReason(e.target.value)}
+            placeholder="e.g., Contains hate speech, inappropriate language, spam, harassment, etc."
+            sx={{ 
+              mt: 1,
+              '& .MuiOutlinedInput-root': {
+                borderRadius: 1.5
+              }
+            }}
+          />
+          
+          <Box sx={{ mt: 2, p: 2, bgcolor: '#e3f2fd', borderRadius: 1 }}>
+            <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 500 }}>
+              💡 Adding a reason helps other moderators understand why content was flagged and improves moderation consistency.
+            </Typography>
+          </Box>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 3 }}>
+          <Button 
+            onClick={handleCloseReasonDialog}
+            variant="text"
+            sx={{ borderRadius: 1.5 }}
+          >
+            Cancel
+          </Button>
+          <Button 
+            onClick={handleSaveReason} 
+            variant="contained"
+            color="primary"
+            sx={{ borderRadius: 1.5 }}
+          >
+            {reasonDialog.currentReason ? 'Update Reason' : 'Save Reason'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
       {/* Actions menu */}
       <Menu
         anchorEl={menuAnchorEl}
