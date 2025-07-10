@@ -39,6 +39,7 @@ interface AIChatbotModuleProps {
   existingModuleIds?: string[];
   existingModules?: ModuleBase[];
   showDebug?: boolean;
+  apiKeys?: Record<string, string>;
 }
 
 interface Message {
@@ -59,7 +60,8 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
   moduleValues = {},
   existingModuleIds = [],
   existingModules = [],
-  showDebug = false
+  showDebug = false,
+  apiKeys = {}
 }) => {
   const theme = useTheme();
   const [messages, setMessages] = useState<Message[]>([]);
@@ -80,8 +82,19 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
   // Generate AI response based on messages
   const generateAIResponse = async (messagesForAPI: Message[]): Promise<Message | null> => {
     try {
-      // Use module API key or saved API key
-      const effectiveApiKey = module.apiKeyField || apiKey;
+      // Resolve API key: first try global key by name, then custom key, then fallback to saved key
+      let effectiveApiKey = '';
+      
+      if (module.useGlobalApiKey && apiKeys[module.useGlobalApiKey]) {
+        // Use global API key from configuration
+        effectiveApiKey = apiKeys[module.useGlobalApiKey];
+      } else if (module.apiKeyField) {
+        // Use custom API key set directly on module
+        effectiveApiKey = module.apiKeyField;
+      } else {
+        // Fallback to saved API key in localStorage
+        effectiveApiKey = apiKey;
+      }
       
       if (!effectiveApiKey) {
         return { 
@@ -302,8 +315,19 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
         }, 1000);
       } else {
         // Real API call in participate and preview mode
-        // Check for API key - either from module or from localStorage
-        const effectiveApiKey = module.apiKeyField || apiKey;
+        // Resolve API key: first try global key by name, then custom key, then fallback to saved key
+        let effectiveApiKey = '';
+        
+        if (module.useGlobalApiKey && apiKeys[module.useGlobalApiKey]) {
+          // Use global API key from configuration
+          effectiveApiKey = apiKeys[module.useGlobalApiKey];
+        } else if (module.apiKeyField) {
+          // Use custom API key set directly on module
+          effectiveApiKey = module.apiKeyField;
+        } else {
+          // Fallback to saved API key in localStorage
+          effectiveApiKey = apiKey;
+        }
         
         if (!effectiveApiKey) {
           setIsLoading(false);

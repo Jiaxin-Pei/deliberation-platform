@@ -65,6 +65,7 @@ interface DeliberationConfig {
       code: string;
     }>;
   };
+  apiKeys?: Record<string, string>;
 }
 
 interface Deliberation {
@@ -1180,6 +1181,7 @@ const Participate: React.FC = () => {
                                 moduleValues={allModuleValues}
                                 // moduleReferences={moduleValues} // Already included in allModuleValues
                                 existingModules={deliberation.config.modules}
+                                apiKeys={deliberation.config.apiKeys || {}}
                               />
                             ) : (
                               // Render the response value
@@ -1249,6 +1251,7 @@ const Participate: React.FC = () => {
                         moduleValues={allModuleValues}
                         moduleReferences={moduleValues}
                         existingModules={deliberation.config.modules}
+                        apiKeys={deliberation.config.apiKeys || {}}
                       />
                     </Box>
                   ))}

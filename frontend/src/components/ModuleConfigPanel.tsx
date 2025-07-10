@@ -43,6 +43,7 @@ interface ModuleConfigPanelProps {
   onUpdate: (updatedModule: Module) => void;
   existingModules: Module[];
   pageIndex: number;
+  apiKeys?: Record<string, string>;
 }
 
 const ModuleConfigPanel: React.FC<ModuleConfigPanelProps> = ({
@@ -50,6 +51,7 @@ const ModuleConfigPanel: React.FC<ModuleConfigPanelProps> = ({
   onUpdate,
   existingModules,
   pageIndex,
+  apiKeys = {},
 }) => {
   const theme = useTheme();
   const [expandedSections, setExpandedSections] = useState<string[]>([
@@ -541,20 +543,63 @@ const ModuleConfigPanel: React.FC<ModuleConfigPanelProps> = ({
               </Select>
             </FormControl>
             
-            <TextField
-              fullWidth
-              label="API Key"
-              type="text"
-              value={chatbotModule.apiKeyField || ''}
-              onChange={(e) => handleFieldChange('apiKeyField', e.target.value)}
-              size="small"
-              helperText="OpenAI API key for this chatbot module"
-              autoComplete="off"
-              inputProps={{
-                autoComplete: 'off',
-                'data-form-type': 'other'
-              }}
-            />
+            {/* API Key Selection */}
+            {Object.keys(apiKeys).length > 0 && (
+              <FormControl fullWidth size="small">
+                <InputLabel>API Key</InputLabel>
+                <Select
+                  value={chatbotModule.useGlobalApiKey || 'custom'}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    if (value === 'custom') {
+                      handleFieldChange('useGlobalApiKey', undefined);
+                    } else {
+                      handleFieldChange('useGlobalApiKey', value);
+                      handleFieldChange('apiKeyField', undefined);
+                    }
+                  }}
+                  label="API Key"
+                >
+                  <MenuItem value="custom">Enter custom API key</MenuItem>
+                  {Object.keys(apiKeys).map((keyName) => (
+                    <MenuItem key={keyName} value={keyName}>
+                      {keyName}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            )}
+            
+            {/* Custom API Key Input */}
+            {(!chatbotModule.useGlobalApiKey || Object.keys(apiKeys).length === 0) && (
+              <TextField
+                fullWidth
+                label="Custom API Key"
+                type="text"
+                value={chatbotModule.apiKeyField || ''}
+                onChange={(e) => handleFieldChange('apiKeyField', e.target.value)}
+                size="small"
+                helperText="OpenAI API key for this chatbot module"
+                autoComplete="off"
+                inputProps={{
+                  autoComplete: 'off',
+                  'data-form-type': 'other'
+                }}
+              />
+            )}
+            
+            {/* Show selected API key info */}
+            {chatbotModule.useGlobalApiKey && apiKeys[chatbotModule.useGlobalApiKey] && (
+              <Box sx={{ 
+                p: 1, 
+                bgcolor: 'primary.light', 
+                color: 'primary.contrastText',
+                borderRadius: 1,
+                fontSize: '0.875rem'
+              }}>
+                Using API key: {chatbotModule.useGlobalApiKey}
+              </Box>
+            )}
             
             <ModuleReferenceInput
               fullWidth

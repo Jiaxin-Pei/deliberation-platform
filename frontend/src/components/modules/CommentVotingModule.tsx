@@ -475,7 +475,7 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
           <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
             <Typography variant="caption" color="text.secondary" sx={{ display: 'flex', alignItems: 'center' }}>
               <PersonIcon sx={{ fontSize: 14, mr: 0.5 }} />
-              {comment.userId}
+              user
             </Typography>
             {comment.id.startsWith('seed_') && isPreview && (
               <Chip 

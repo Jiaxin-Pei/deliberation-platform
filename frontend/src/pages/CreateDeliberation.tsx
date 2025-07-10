@@ -46,6 +46,7 @@ interface DeliberationData {
   landingPage: LandingExitPage;
   exitPage: LandingExitPage;
   accessControl: AccessControl;
+  apiKeys?: Record<string, string>;
 }
 
 const CreateDeliberation: React.FC = () => {
@@ -161,6 +162,7 @@ const CreateDeliberation: React.FC = () => {
               type: 'public',
               groups: [],
             },
+            apiKeys: deliberationData.config.apiKeys || {},
           });
           
         } catch (err) {
@@ -230,6 +232,7 @@ const CreateDeliberation: React.FC = () => {
             landingPage: data.landingPage,
             finishingPage: data.exitPage, // Backend uses finishingPage instead of exitPage
             accessControl: data.accessControl,
+            apiKeys: data.apiKeys || {},
           }
         };
       } else {
@@ -244,6 +247,7 @@ const CreateDeliberation: React.FC = () => {
             landingPage: data.landingPage,
             finishingPage: data.exitPage, // Backend uses finishingPage instead of exitPage
             accessControl: data.accessControl,
+            apiKeys: data.apiKeys || {},
           }
         };
       }

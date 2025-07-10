@@ -132,6 +132,7 @@ class DeliberationConfig(BaseModel):
         "type": "public",
         "groups": []
     })
+    apiKeys: Optional[Dict[str, str]] = Field(default_factory=dict, description="API keys for AI modules with name as key and key as value")
     
     @model_validator(mode='after')
     def validate_and_convert_modules(self):

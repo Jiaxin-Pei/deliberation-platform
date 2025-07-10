@@ -31,6 +31,7 @@ interface ModuleEditorProps {
   pageIndex: number;
   existingModuleIds?: string[]; // Add this prop to check for duplicate IDs
   existingModules?: Module[]; // Add this prop to get module information for references
+  apiKeys?: Record<string, string>; // Add this prop for API key selection
 }
 
 const ModuleEditor: React.FC<ModuleEditorProps> = ({
@@ -39,7 +40,8 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
   onAdd,
   pageIndex,
   existingModuleIds = [],
-  existingModules = []
+  existingModules = [],
+  apiKeys = {}
 }) => {
   const [type, setType] = useState<ModuleType>('text');
   const [title, setTitle] = useState('');
@@ -78,6 +80,7 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
   const [modelType, setModelType] = useState('gpt-3.5-turbo');
   const [systemPrompt, setSystemPrompt] = useState('You are a helpful assistant.');
   const [apiKeyField, setApiKeyField] = useState('');
+  const [useGlobalApiKey, setUseGlobalApiKey] = useState<string | undefined>(undefined);
 
   // Add new state for distribution module source and initial data
   const [sourceLikertModule, setSourceLikertModule] = useState<string>('');
@@ -200,7 +203,7 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
     }
     
     // Add validation for AI chatbot module API key
-    if (type === 'ai_chatbot' && !apiKeyField.trim()) {
+    if (type === 'ai_chatbot' && !apiKeyField.trim() && !useGlobalApiKey) {
       alert('API Key is required for AI chatbot modules');
       return;
     }
@@ -274,7 +277,8 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
           minRounds,
           modelType,
           systemPrompt,
-          apiKeyField: apiKeyField || undefined
+          apiKeyField: apiKeyField || undefined,
+          useGlobalApiKey: useGlobalApiKey || undefined
         };
         break;
 
@@ -338,6 +342,7 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
     setModelType('gpt-3.5-turbo');
     setSystemPrompt('You are a helpful assistant.');
     setApiKeyField('');
+    setUseGlobalApiKey(undefined);
     setSourceLikertModule('');
     setShowDistributionPlot(true);
     setInitialDistributionString('');
@@ -670,14 +675,57 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
               >
                 Example: "Respond to the user's questions about the topic they described in {'{some_text_module_id}'}."
               </Typography>
-              <TextField
-                fullWidth
-                label="API Key Field"
-                value={apiKeyField}
-                onChange={(e) => setApiKeyField(e.target.value)}
-                required
-                helperText="The API key for the AI model"
-              />
+              {/* API Key Selection */}
+              {Object.keys(apiKeys).length > 0 && (
+                <FormControl fullWidth>
+                  <InputLabel>API Key</InputLabel>
+                  <Select
+                    value={useGlobalApiKey || 'custom'}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      if (value === 'custom') {
+                        setUseGlobalApiKey(undefined);
+                      } else {
+                        setUseGlobalApiKey(value);
+                        setApiKeyField('');
+                      }
+                    }}
+                    label="API Key"
+                  >
+                    <MenuItem value="custom">Enter custom API key</MenuItem>
+                    {Object.keys(apiKeys).map((keyName) => (
+                      <MenuItem key={keyName} value={keyName}>
+                        {keyName}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
+              )}
+              
+              {/* Custom API Key Input */}
+              {(!useGlobalApiKey || Object.keys(apiKeys).length === 0) && (
+                <TextField
+                  fullWidth
+                  label="Custom API Key"
+                  value={apiKeyField}
+                  onChange={(e) => setApiKeyField(e.target.value)}
+                  required
+                  helperText="The API key for the AI model"
+                />
+              )}
+              
+              {/* Show selected API key info */}
+              {useGlobalApiKey && apiKeys[useGlobalApiKey] && (
+                <Box sx={{ 
+                  p: 1, 
+                  bgcolor: 'primary.light', 
+                  color: 'primary.contrastText',
+                  borderRadius: 1,
+                  fontSize: '0.875rem'
+                }}>
+                  Using API key: {useGlobalApiKey}
+                </Box>
+              )}
             </Stack>
           )}
 

@@ -50,6 +50,7 @@ export interface AIChatbotModule extends ModuleBase {
   modelType: string;
   systemPrompt: string;
   apiKeyField?: string;
+  useGlobalApiKey?: string;
 }
 
 export interface FaceOfCrowdModule extends ModuleBase {
@@ -96,4 +97,5 @@ export type Module =
 export interface DeliberationConfig {
   modules: Module[];
   totalPages: number;
+  apiKeys?: Record<string, string>;
 } 

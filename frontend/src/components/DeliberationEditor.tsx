@@ -69,6 +69,7 @@ import ModuleEditor from './modules/ModuleEditor';
 import ModuleConfigPanel from './ModuleConfigPanel';
 import PageConfigPanel from './PageConfigPanel';
 import LandingExitConfigPanel from './LandingExitConfigPanel';
+import ApiKeyManager from './ApiKeyManager';
 import { v4 as uuidv4 } from 'uuid';
 
 interface Page {
@@ -106,6 +107,7 @@ interface DeliberationData {
   landingPage: LandingExitPage;
   exitPage: LandingExitPage;
   accessControl: AccessControl;
+  apiKeys?: Record<string, string>;
 }
 
 interface DeliberationEditorProps {
@@ -158,6 +160,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
     landingPage: initialData.landingPage || defaultLandingPage,
     exitPage: initialData.exitPage || defaultExitPage,
     accessControl: initialData.accessControl || defaultAccessControl,
+    apiKeys: initialData.apiKeys || {},
   } : {
     title: '',
     description: '',
@@ -167,6 +170,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
     landingPage: defaultLandingPage,
     exitPage: defaultExitPage,
     accessControl: defaultAccessControl,
+    apiKeys: {},
   };
 
   const [deliberationData, setDeliberationData] = useState<DeliberationData>(initialDeliberationData);
@@ -196,6 +200,9 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
   
   // New state for left panel tabs
   const [leftPanelTab, setLeftPanelTab] = useState<'basic' | 'pages-modules'>('basic');
+
+  // State for API key management
+  const [apiKeysSectionExpanded, setApiKeysSectionExpanded] = useState(false);
 
   // Validation state
   const [validationErrors, setValidationErrors] = useState<{
@@ -482,6 +489,13 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
         accessControl: undefined 
       }));
     }
+  };
+
+  const handleUpdateApiKeys = (apiKeys: Record<string, string>) => {
+    setDeliberationData(prev => ({
+      ...prev,
+      apiKeys,
+    }));
   };
 
   // Page management
@@ -1155,6 +1169,16 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
                       )}
                     </Paper>
                   </Stack>
+
+                  <Divider sx={{ my: 2 }} />
+
+                  {/* API Key Management Section */}
+                  <ApiKeyManager
+                    apiKeys={deliberationData.apiKeys || {}}
+                    onUpdateApiKeys={handleUpdateApiKeys}
+                    expanded={apiKeysSectionExpanded}
+                    onToggleExpanded={() => setApiKeysSectionExpanded(!apiKeysSectionExpanded)}
+                  />
                 </Stack>
               </Box>
             )}
@@ -1585,6 +1609,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
                             moduleReferences={getCompleteModuleValues()}
                             existingModules={deliberationData.modules}
                             showDebug={false}
+                            apiKeys={deliberationData.apiKeys || {}}
                           />
                         </Box>
                       ))}
@@ -1651,6 +1676,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
                 onUpdate={handleUpdateModule}
                 existingModules={deliberationData.modules}
                 pageIndex={selectedPageIndex}
+                apiKeys={deliberationData.apiKeys || {}}
               />
             ) : (selectedType === 'landing' || selectedType === 'exit') ? (
               <LandingExitConfigPanel
@@ -1689,6 +1715,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
         pageIndex={selectedPageIndex}
         existingModuleIds={deliberationData.modules.map(m => m.id)}
         existingModules={deliberationData.modules}
+        apiKeys={deliberationData.apiKeys || {}}
       />
 
       {/* Feedback Snackbar */}
