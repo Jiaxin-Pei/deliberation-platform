@@ -497,4 +497,26 @@ def duplicate_deliberation(
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         # print(f"[DEBUG] Unexpected error duplicating deliberation {deliberation_id}: {e}")
-        raise HTTPException(status_code=500, detail="Failed to duplicate deliberation") 
+        raise HTTPException(status_code=500, detail="Failed to duplicate deliberation")
+
+@router.get("/{deliberation_id}/stats")
+def get_deliberation_stats(
+    deliberation_id: UUID,
+    db: Session = Depends(get_db)
+):
+    """Get public statistics for a deliberation."""
+    from ...crud.response import get_deliberation_stats
+    
+    deliberation = deliberation_crud.get_deliberation(db=db, deliberation_id=deliberation_id)
+    if not deliberation:
+        raise HTTPException(status_code=404, detail="Deliberation not found")
+    
+    try:
+        stats = get_deliberation_stats(db, deliberation_id)
+        
+        # Real response timeline data is now included in the stats
+        return stats
+        
+    except Exception as e:
+        print(f"[ERROR] Error getting deliberation stats: {str(e)}")
+        raise HTTPException(status_code=500, detail="Internal server error") 

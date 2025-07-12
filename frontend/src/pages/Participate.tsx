@@ -38,6 +38,15 @@ const generateSessionId = (): string => {
   return `${timestamp}-${randomStr}`;
 };
 
+interface SpaceModule {
+  id: string;
+  type: 'response_status' | 'comments' | 'opinion_distribution' | 'response_timeline';
+  title: string;
+  enabled: boolean;
+  order: number;
+  config?: Record<string, any>;
+}
+
 interface DeliberationConfig {
   modules: Module[];
   totalPages: number;
@@ -66,6 +75,20 @@ interface DeliberationConfig {
     }>;
   };
   apiKeys?: Record<string, string>;
+  space?: {
+    enabled: boolean;
+    title: string;
+    description: string;
+    modules: SpaceModule[];
+    accessControl: {
+      type: 'public' | 'group_code' | 'individual_participation_code';
+      groups: Array<{
+        id: string;
+        name: string;
+        code: string;
+      }>;
+    };
+  };
 }
 
 interface Deliberation {

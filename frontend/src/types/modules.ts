@@ -98,4 +98,50 @@ export interface DeliberationConfig {
   modules: Module[];
   totalPages: number;
   apiKeys?: Record<string, string>;
+  space?: {
+    enabled: boolean;
+    title: string;
+    description: string;
+    modules: SpaceModule[];
+    accessControl: {
+      type: 'public' | 'group_code' | 'individual_participation_code';
+      groups: Array<{
+        id: string;
+        name: string;
+        code: string;
+      }>;
+    };
+  };
+}
+
+export interface SpaceModule {
+  id: string;
+  type: 'response_status' | 'comments' | 'opinion_distribution' | 'response_timeline';
+  title: string;
+  enabled: boolean;
+  order: number;
+  config?: {
+    // For comments module
+    sourceTextModuleId?: string;
+    maxComments?: number;
+    sortBy?: 'votes' | 'time' | 'random';
+    
+    // For opinion_distribution module
+    sourceLikertModuleId?: string;
+    sourceSelectModuleId?: string;
+    chartType?: 'pie' | 'bar' | 'doughnut';
+    showPercentages?: boolean;
+    
+    // For response_timeline module
+    timeGranularity?: 'hour' | 'day' | 'week';
+    showCumulative?: boolean;
+    
+    // For response_status module
+    showResponseRate?: boolean;
+    showAverageTime?: boolean;
+    
+    // Common config
+    width?: 'half' | 'full';
+    height?: 'small' | 'medium' | 'large';
+  };
 } 

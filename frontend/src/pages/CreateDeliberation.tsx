@@ -47,6 +47,13 @@ interface DeliberationData {
   exitPage: LandingExitPage;
   accessControl: AccessControl;
   apiKeys?: Record<string, string>;
+  space?: {
+    enabled: boolean;
+    title: string;
+    description: string;
+    modules: any[];
+    accessControl: AccessControl;
+  };
 }
 
 const CreateDeliberation: React.FC = () => {
@@ -163,6 +170,16 @@ const CreateDeliberation: React.FC = () => {
               groups: [],
             },
             apiKeys: deliberationData.config.apiKeys || {},
+            space: deliberationData.config.space || {
+              enabled: false,
+              title: 'Deliberation Space',
+              description: 'Live status and insights from the deliberation',
+              modules: [],
+              accessControl: {
+                type: 'public',
+                groups: [],
+              },
+            },
           });
           
         } catch (err) {
@@ -233,6 +250,16 @@ const CreateDeliberation: React.FC = () => {
             finishingPage: data.exitPage, // Backend uses finishingPage instead of exitPage
             accessControl: data.accessControl,
             apiKeys: data.apiKeys || {},
+            space: data.space || {
+              enabled: false,
+              title: 'Deliberation Space',
+              description: 'Live status and insights from the deliberation',
+              modules: [],
+              accessControl: {
+                type: 'public',
+                groups: [],
+              },
+            },
           }
         };
       } else {
@@ -248,6 +275,16 @@ const CreateDeliberation: React.FC = () => {
             finishingPage: data.exitPage, // Backend uses finishingPage instead of exitPage
             accessControl: data.accessControl,
             apiKeys: data.apiKeys || {},
+            space: data.space || {
+              enabled: false,
+              title: 'Deliberation Space',
+              description: 'Live status and insights from the deliberation',
+              modules: [],
+              accessControl: {
+                type: 'public',
+                groups: [],
+              },
+            },
           }
         };
       }

@@ -47,7 +47,8 @@ import {
   Checkbox,
   Accordion,
   AccordionSummary,
-  AccordionDetails
+  AccordionDetails,
+  Stack
 } from '@mui/material';
 import {
   Edit as EditIcon,
@@ -70,7 +71,8 @@ import {
   PieChartOutlined as PieChartIcon,
   TimelineOutlined as LineChartIcon,
   StackedBarChartOutlined as StackedBarChartIcon,
-  BubbleChartOutlined as BubbleChartIcon
+  BubbleChartOutlined as BubbleChartIcon,
+  ViewModule as SpaceIcon
 } from '@mui/icons-material';
 import {
   BarChart,
@@ -105,6 +107,20 @@ interface Deliberation {
   config: {
     modules: any[];
     totalPages: number;
+    space?: {
+      enabled: boolean;
+      title: string;
+      description: string;
+      modules: any[];
+      accessControl: {
+        type: 'public' | 'group_code' | 'individual_participation_code';
+        groups: Array<{
+          id: string;
+          name: string;
+          code: string;
+        }>;
+      };
+    };
   };
   created_at: string;
   updated_at: string;
@@ -143,7 +159,8 @@ enum TabOption {
   MODULES = 3,
   SETTINGS = 4,
   ANALYTICS = 5,
-  MODERATION = 6
+  MODERATION = 6,
+  SPACE = 7
 }
 
 const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#9370DB', '#FF6B6B'];
@@ -1606,6 +1623,7 @@ const DeliberationDashboard: React.FC = () => {
             <Tab label="Settings" />
             <Tab label="Analytics" />
             <Tab label="Moderation" />
+            <Tab label="Space" />
           </Tabs>
         </Box>
       </Box>
@@ -2863,6 +2881,109 @@ const DeliberationDashboard: React.FC = () => {
             </Box>
           </Paper>
         )}
+        
+                 {/* Space tab */}
+         {activeTab === TabOption.SPACE && (
+           <Paper sx={{ borderRadius: 2, boxShadow: '0 2px 10px rgba(0, 0, 0, 0.05)' }}>
+             <Box p={3}>
+               <Typography variant="h6" gutterBottom sx={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 1 }}>
+                 <SpaceIcon />
+                 Deliberation Space
+               </Typography>
+               
+               {deliberation?.config?.space?.enabled ? (
+                 <Box>
+                   <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+                     Your deliberation space is enabled and available for participants to view live status and insights.
+                   </Typography>
+                   
+                   <Grid container spacing={3}>
+                     <Grid item xs={12} md={6}>
+                       <Card variant="outlined" sx={{ p: 2 }}>
+                         <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>
+                           Space Information
+                         </Typography>
+                         <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                           <strong>Title:</strong> {deliberation.config.space.title}
+                         </Typography>
+                         <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                           <strong>Description:</strong> {deliberation.config.space.description}
+                         </Typography>
+                         <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                           <strong>Access:</strong> {deliberation.config.space.accessControl.type === 'public' ? 'Public' : 'Restricted'}
+                         </Typography>
+                         <Typography variant="body2" color="text.secondary">
+                           <strong>Modules:</strong> {deliberation.config.space.modules?.length || 0} configured
+                         </Typography>
+                       </Card>
+                     </Grid>
+                     
+                     <Grid item xs={12} md={6}>
+                       <Card variant="outlined" sx={{ p: 2 }}>
+                         <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>
+                           Quick Actions
+                         </Typography>
+                         <Stack spacing={2}>
+                           <Button
+                             variant="contained"
+                             startIcon={<SpaceIcon />}
+                             onClick={() => navigate(`/space/${id}`)}
+                             fullWidth
+                             sx={{ textTransform: 'none' }}
+                           >
+                             View Live Space
+                           </Button>
+                           <Button
+                             variant="outlined"
+                             startIcon={<EditIcon />}
+                             onClick={() => navigate(`/edit/${id}`)}
+                             fullWidth
+                             sx={{ textTransform: 'none' }}
+                           >
+                             Edit Space Configuration
+                           </Button>
+                           <Button
+                             variant="outlined"
+                             startIcon={<ShareIcon />}
+                             onClick={() => {
+                               const spaceLink = `${window.location.origin}/space/${id}`;
+                               navigator.clipboard.writeText(spaceLink).then(() => {
+                                 enqueueSnackbar('Space link copied to clipboard!', { variant: 'success' });
+                               }).catch(() => {
+                                 enqueueSnackbar('Failed to copy link', { variant: 'error' });
+                               });
+                             }}
+                             fullWidth
+                             sx={{ textTransform: 'none' }}
+                           >
+                             Copy Space Link
+                           </Button>
+                         </Stack>
+                       </Card>
+                     </Grid>
+                   </Grid>
+                 </Box>
+               ) : (
+                 <Box>
+                   <Alert severity="info" sx={{ mb: 3 }}>
+                     <Typography variant="body2">
+                       The space feature is not enabled for this deliberation. Enable it in the deliberation settings to allow participants to view live status and insights.
+                     </Typography>
+                   </Alert>
+                   
+                   <Button
+                     variant="contained"
+                     startIcon={<SettingsIcon />}
+                     onClick={() => navigate(`/edit/${id}`)}
+                     sx={{ textTransform: 'none' }}
+                   >
+                     Enable Space Feature
+                   </Button>
+                 </Box>
+               )}
+             </Box>
+           </Paper>
+         )}
       </Box>
       
       {/* Invite participant dialog */}

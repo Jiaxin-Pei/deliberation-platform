@@ -278,6 +278,7 @@ export const apiService = {
   // Analytics
   getDeliberationAnalytics: (deliberationId: string) => api.get(`/api/analytics/deliberation/${deliberationId}`),
   getModuleAnalytics: (deliberationId: string, moduleId: string) => api.get(`/api/analytics/deliberation/${deliberationId}/module/${moduleId}`),
+  getDeliberationStats: (deliberationId: string) => api.get(`/api/deliberations/${deliberationId}/stats`),
   
   // Public participation
   getPublicParticipation: (deliberationId: string, accessCode?: string) => {

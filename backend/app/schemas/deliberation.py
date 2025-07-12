@@ -133,6 +133,16 @@ class DeliberationConfig(BaseModel):
         "groups": []
     })
     apiKeys: Optional[Dict[str, str]] = Field(default_factory=dict, description="API keys for AI modules with name as key and key as value")
+    space: Optional[Dict[str, Any]] = Field(default_factory=lambda: {
+        "enabled": False,
+        "title": "Deliberation Space",
+        "description": "Live status and insights from the deliberation",
+        "modules": [],
+        "accessControl": {
+            "type": "public",
+            "groups": []
+        }
+    }, description="Space configuration for live deliberation status display")
     
     @model_validator(mode='after')
     def validate_and_convert_modules(self):

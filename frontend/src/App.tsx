@@ -14,6 +14,7 @@ import ManageDeliberation from './pages/ManageDeliberation';
 import Participate from './pages/Participate';
 import ViewResults from './pages/ViewResults';
 import DeliberationDashboard from './pages/DeliberationDashboard';
+import Space from './pages/Space';
 
 const theme = createTheme({
   palette: {
@@ -130,6 +131,7 @@ const App: React.FC = () => {
             <Route path="/login" element={<Login />} />
             <Route path="/signup" element={<SignUp />} />
             <Route path="/participate/:id" element={<Participate />} />
+            <Route path="/space/:id" element={<Space />} />
 
             {/* Protected routes with layout */}
             <Route

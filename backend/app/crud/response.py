@@ -131,6 +131,9 @@ def get_flagged_responses(
         .all()
 
 def get_deliberation_stats(db: Session, deliberation_id: int) -> dict:
+    from sqlalchemy import func, Date
+    from datetime import datetime, timedelta
+    
     responses = get_responses(db, deliberation_id)
     total_responses = len(responses)
     
@@ -144,10 +147,41 @@ def get_deliberation_stats(db: Session, deliberation_id: int) -> dict:
     for vote, count in vote_counts.items():
         vote_percentages[vote] = (count / total_responses) * 100 if total_responses > 0 else 0
     
+    # Generate real response timeline data
+    response_timeline = []
+    
+    if total_responses > 0:
+        # Get response count by date
+        
+        # Query to get response counts grouped by date
+        timeline_query = db.query(
+            func.date(Response.created_at).label('date'),
+            func.count(Response.id).label('count')
+        ).filter(
+            Response.deliberation_id == deliberation_id,
+            Response.is_flagged == False  # Exclude flagged responses
+        ).group_by(
+            func.date(Response.created_at)
+        ).order_by(
+            func.date(Response.created_at)
+        ).all()
+        
+        # Convert to the expected format
+        for date, count in timeline_query:
+            response_timeline.append({
+                'date': date.strftime('%Y-%m-%d'),
+                'count': count
+            })
+    
+    # If no responses yet, return empty timeline
+    if not response_timeline:
+        response_timeline = []
+    
     return {
         "total_responses": total_responses,
         "vote_counts": vote_counts,
-        "vote_percentages": vote_percentages
+        "vote_percentages": vote_percentages,
+        "response_timeline": response_timeline
     }
 
 def get_response_by_session(

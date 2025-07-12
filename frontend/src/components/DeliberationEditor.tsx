@@ -60,16 +60,20 @@ import {
   Close as CloseIcon,
   Home as HomeIcon,
   ExitToApp as ExitToAppIcon,
+  Assessment as AssessmentIcon,
 
 } from '@mui/icons-material';
 import { DragDropContext, Droppable, Draggable, DropResult } from 'react-beautiful-dnd';
-import { Module, ModuleBase, ModuleType } from '../types/modules';
+import { Module, ModuleBase, ModuleType, SpaceModule } from '../types/modules';
 import ModuleFactory from './modules/ModuleFactory';
 import ModuleEditor from './modules/ModuleEditor';
 import ModuleConfigPanel from './ModuleConfigPanel';
 import PageConfigPanel from './PageConfigPanel';
 import LandingExitConfigPanel from './LandingExitConfigPanel';
 import ApiKeyManager from './ApiKeyManager';
+import SpaceModuleEditor from './SpaceModuleEditor';
+import SpaceModuleConfigPanel from './SpaceModuleConfigPanel';
+import SpacePreview from './SpacePreview';
 import { v4 as uuidv4 } from 'uuid';
 
 interface Page {
@@ -108,6 +112,13 @@ interface DeliberationData {
   exitPage: LandingExitPage;
   accessControl: AccessControl;
   apiKeys?: Record<string, string>;
+  space?: {
+    enabled: boolean;
+    title: string;
+    description: string;
+    modules: SpaceModule[];
+    accessControl: AccessControl;
+  };
 }
 
 interface DeliberationEditorProps {
@@ -151,6 +162,14 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
     groups: [],
   };
 
+  const defaultSpaceConfig = {
+    enabled: false,
+    title: 'Deliberation Space',
+    description: 'Live status and insights from the deliberation',
+    modules: [],
+    accessControl: defaultAccessControl,
+  };
+
   const initialDeliberationData: DeliberationData = initialData ? {
     title: initialData.title || '',
     description: initialData.description || '',
@@ -161,6 +180,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
     exitPage: initialData.exitPage || defaultExitPage,
     accessControl: initialData.accessControl || defaultAccessControl,
     apiKeys: initialData.apiKeys || {},
+    space: initialData.space || defaultSpaceConfig,
   } : {
     title: '',
     description: '',
@@ -171,6 +191,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
     exitPage: defaultExitPage,
     accessControl: defaultAccessControl,
     apiKeys: {},
+    space: defaultSpaceConfig,
   };
 
   const [deliberationData, setDeliberationData] = useState<DeliberationData>(initialDeliberationData);
@@ -196,13 +217,20 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
   // New state for page/module tree structure
   const [expandedPages, setExpandedPages] = useState<Set<number>>(new Set([0])); // Start with first page expanded
   const [selectedPageId, setSelectedPageId] = useState<string | null>(null); // Track selected page ID
-  const [selectedType, setSelectedType] = useState<'page' | 'module' | 'landing' | 'exit' | null>(null); // Track what type is selected
+  const [selectedType, setSelectedType] = useState<'page' | 'module' | 'landing' | 'exit' | 'space_module' | null>(null); // Track what type is selected
   
   // New state for left panel tabs
-  const [leftPanelTab, setLeftPanelTab] = useState<'basic' | 'pages-modules'>('basic');
+  const [leftPanelTab, setLeftPanelTab] = useState<'basic' | 'pages-modules' | 'space'>('basic');
+
+  // State for space module selection
+  const [selectedSpaceModuleId, setSelectedSpaceModuleId] = useState<string | null>(null);
 
   // State for API key management
   const [apiKeysSectionExpanded, setApiKeysSectionExpanded] = useState(false);
+
+  // State for space module editor
+  const [spaceModuleEditorOpen, setSpaceModuleEditorOpen] = useState(false);
+  const [editingSpaceModule, setEditingSpaceModule] = useState<SpaceModule | undefined>(undefined);
 
   // Validation state
   const [validationErrors, setValidationErrors] = useState<{
@@ -372,6 +400,44 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
   
 
 
+  // Clean up duplicate space module IDs on component mount
+  useEffect(() => {
+    if (deliberationData.space?.modules) {
+      const seenIds = new Set<string>();
+      const hasduplicates = deliberationData.space.modules.some(mod => {
+        if (seenIds.has(mod.id)) {
+          return true;
+        }
+        seenIds.add(mod.id);
+        return false;
+      });
+
+      if (hasduplicates) {
+        setDeliberationData(prev => {
+          const currentModules = prev.space?.modules || [];
+          const cleanedIds = new Set<string>();
+          const cleanedModules = currentModules.map((mod, index) => {
+            if (cleanedIds.has(mod.id)) {
+              const newId = uuidv4();
+              return { ...mod, id: newId, order: index };
+            } else {
+              cleanedIds.add(mod.id);
+              return { ...mod, order: index };
+            }
+          });
+
+          return {
+            ...prev,
+            space: {
+              ...prev.space!,
+              modules: cleanedModules,
+            }
+          };
+        });
+      }
+    }
+  }, []); // Run only once on mount
+
   // Warn user about unsaved changes when leaving the page
   useEffect(() => {
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -399,11 +465,16 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
     return deliberationData.pages.find(p => p.id === selectedPageId) || null;
   };
 
+  const getSelectedSpaceModule = () => {
+    return deliberationData.space?.modules.find(m => m.id === selectedSpaceModuleId) || null;
+  };
+
   // Page/Module selection handlers
   const handlePageSelect = (pageId: string, pageIndex: number) => {
     setSelectedPageId(pageId);
     setSelectedPageIndex(pageIndex);
     setSelectedModuleId(null);
+    setSelectedSpaceModuleId(null);
     setSelectedType('page');
     
     // Auto-expand the selected page
@@ -414,6 +485,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
     setSelectedModuleId(moduleId);
     setSelectedPageIndex(pageIndex);
     setSelectedPageId(null);
+    setSelectedSpaceModuleId(null);
     setSelectedType('module');
     
     // Auto-expand the page containing this module
@@ -436,10 +508,19 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
     setSelectedType('landing');
     setSelectedPageId(null);
     setSelectedModuleId(null);
+    setSelectedSpaceModuleId(null);
   };
 
   const handleExitPageSelect = () => {
     setSelectedType('exit');
+    setSelectedPageId(null);
+    setSelectedModuleId(null);
+    setSelectedSpaceModuleId(null);
+  };
+
+  const handleSpaceModuleSelect = (moduleId: string) => {
+    setSelectedSpaceModuleId(moduleId);
+    setSelectedType('space_module');
     setSelectedPageId(null);
     setSelectedModuleId(null);
   };
@@ -496,6 +577,115 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
       ...prev,
       apiKeys,
     }));
+  };
+
+  // Space module handlers
+  const handleAddSpaceModule = () => {
+    setEditingSpaceModule(undefined);
+    setSpaceModuleEditorOpen(true);
+  };
+
+  const handleEditSpaceModule = (module: SpaceModule) => {
+    setEditingSpaceModule(module);
+    setSpaceModuleEditorOpen(true);
+  };
+
+  const handleSaveSpaceModule = (module: SpaceModule) => {
+    setDeliberationData(prev => {
+      const currentModules = prev.space?.modules || [];
+      let newModules;
+      
+      if (editingSpaceModule) {
+        // Update existing module - preserve the existing ID
+        newModules = currentModules.map(m => m.id === module.id ? module : m);
+      } else {
+        // Add new module - ensure unique ID and proper order
+        const newModule = { 
+          ...module, 
+          id: uuidv4(), // Generate fresh unique ID
+          order: currentModules.length 
+        };
+        newModules = [...currentModules, newModule];
+      }
+      
+      // Clean up any duplicate IDs by regenerating them
+      const seenIds = new Set<string>();
+      newModules = newModules.map((mod, index) => {
+        if (seenIds.has(mod.id)) {
+          // Duplicate ID found, generate a new one
+          const newId = uuidv4();
+          return { ...mod, id: newId, order: index };
+        } else {
+          seenIds.add(mod.id);
+          return { ...mod, order: index };
+        }
+      });
+      
+      return {
+        ...prev,
+        space: {
+          ...prev.space!,
+          modules: newModules,
+        }
+      };
+    });
+  };
+
+  const handleUpdateSpaceModule = (updatedModule: SpaceModule) => {
+    setDeliberationData(prev => {
+      const currentModules = prev.space?.modules || [];
+      const newModules = currentModules.map(m => 
+        m.id === updatedModule.id ? updatedModule : m
+      );
+      
+      return {
+        ...prev,
+        space: {
+          ...prev.space!,
+          modules: newModules,
+        }
+      };
+    });
+  };
+
+  const handleDeleteSpaceModule = (moduleId: string) => {
+    setDeliberationData(prev => {
+      const currentModules = prev.space?.modules || [];
+      const newModules = currentModules
+        .filter(m => m.id !== moduleId)
+        .map((m, index) => ({ ...m, order: index })); // Reorder after deletion
+      
+      return {
+        ...prev,
+        space: {
+          ...prev.space!,
+          modules: newModules,
+        }
+      };
+    });
+
+    // Clear selection if the deleted module was selected
+    if (selectedSpaceModuleId === moduleId) {
+      setSelectedSpaceModuleId(null);
+      setSelectedType(null);
+    }
+  };
+
+  const handleToggleSpaceModuleEnabled = (moduleId: string, enabled: boolean) => {
+    setDeliberationData(prev => {
+      const currentModules = prev.space?.modules || [];
+      const newModules = currentModules.map(m => 
+        m.id === moduleId ? { ...m, enabled } : m
+      );
+      
+      return {
+        ...prev,
+        space: {
+          ...prev.space!,
+          modules: newModules,
+        }
+      };
+    });
   };
 
   // Page management
@@ -988,6 +1178,13 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
                 iconPosition="start"
                 sx={{ textTransform: 'none' }}
               />
+              <Tab 
+                label="Space"
+                value="space" 
+                icon={<AssessmentIcon />}
+                iconPosition="start"
+                sx={{ textTransform: 'none' }}
+              />
             </Tabs>
           </Box>
 
@@ -1179,6 +1376,181 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
                     expanded={apiKeysSectionExpanded}
                     onToggleExpanded={() => setApiKeysSectionExpanded(!apiKeysSectionExpanded)}
                   />
+                </Stack>
+              </Box>
+            )}
+
+            {/* Space Tab */}
+            {leftPanelTab === 'space' && (
+              <Box sx={{ p: 2 }}>
+                <Stack spacing={3}>
+                  <FormControlLabel
+                    control={
+                      <Switch
+                        checked={deliberationData.space?.enabled || false}
+                        onChange={(e) => {
+                          setDeliberationData(prev => ({
+                            ...prev,
+                            space: {
+                              ...prev.space,
+                              enabled: e.target.checked,
+                              title: prev.space?.title || 'Deliberation Space',
+                              description: prev.space?.description || 'Live status and insights from the deliberation',
+                              modules: prev.space?.modules || [],
+                              accessControl: prev.space?.accessControl || defaultAccessControl,
+                            }
+                          }));
+                        }}
+                      />
+                    }
+                    label="Enable Space"
+                    sx={{ mb: 2 }}
+                  />
+                  
+                  {deliberationData.space?.enabled && (
+                    <>
+                      <TextField
+                        fullWidth
+                        label="Space Title"
+                        value={deliberationData.space?.title || ''}
+                        onChange={(e) => {
+                          setDeliberationData(prev => ({
+                            ...prev,
+                            space: {
+                              ...prev.space!,
+                              title: e.target.value,
+                            }
+                          }));
+                        }}
+                        size="small"
+                        required
+                      />
+                      
+                      <TextField
+                        fullWidth
+                        label="Space Description"
+                        value={deliberationData.space?.description || ''}
+                        onChange={(e) => {
+                          setDeliberationData(prev => ({
+                            ...prev,
+                            space: {
+                              ...prev.space!,
+                              description: e.target.value,
+                            }
+                          }));
+                        }}
+                        multiline
+                        rows={3}
+                        size="small"
+                        placeholder="Describe what this space shows"
+                      />
+                      
+                      <Divider />
+                      
+                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <Typography variant="h6" sx={{ fontWeight: 600 }}>
+                          Space Modules
+                        </Typography>
+                        <Button
+                          startIcon={<AddIcon />}
+                          onClick={handleAddSpaceModule}
+                          variant="outlined"
+                          size="small"
+                        >
+                          Add Module
+                        </Button>
+                      </Box>
+                      
+                      <Stack spacing={2}>
+                        {deliberationData.space.modules.length === 0 ? (
+                          <Paper variant="outlined" sx={{ p: 3, textAlign: 'center' }}>
+                            <Typography color="text.secondary">
+                              No space modules configured. Click "Add Module" to get started.
+                            </Typography>
+                          </Paper>
+                        ) : (
+                          deliberationData.space.modules
+                            .sort((a, b) => a.order - b.order)
+                            .map((module) => (
+                              <Paper 
+                                key={module.id} 
+                                variant="outlined" 
+                                sx={{ 
+                                  p: 2, 
+                                  cursor: 'pointer',
+                                  border: selectedSpaceModuleId === module.id 
+                                    ? `2px solid ${theme.palette.primary.main}` 
+                                    : `1px solid ${theme.palette.divider}`,
+                                  transition: 'all 0.2s ease',
+                                  '&:hover': {
+                                    boxShadow: '0 2px 8px rgba(0, 0, 0, 0.1)',
+                                    borderColor: theme.palette.primary.main
+                                  }
+                                }}
+                                onClick={() => handleSpaceModuleSelect(module.id)}
+                              >
+                                <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                  <Box sx={{ flex: 1, minWidth: 0 }}>
+                                    <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 0.5 }}>
+                                      {module.title}
+                                    </Typography>
+                                    <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+                                      <Chip 
+                                        label={module.type.replace('_', ' ').replace(/\b\w/g, l => l.toUpperCase())}
+                                        size="small"
+                                        variant="outlined"
+                                        color="primary"
+                                      />
+                                      <Chip 
+                                        label={module.enabled ? 'Enabled' : 'Disabled'}
+                                        size="small"
+                                        variant="outlined"
+                                        color={module.enabled ? 'success' : 'default'}
+                                      />
+                                    </Box>
+                                  </Box>
+                                </Box>
+                              </Paper>
+                            ))
+                        )}
+                      </Stack>
+                      
+                      <Divider />
+                      
+                      <Typography variant="h6" sx={{ fontWeight: 600 }}>
+                        Space Access Control
+                      </Typography>
+                      
+                      <FormControl fullWidth size="small">
+                        <InputLabel>Access Type</InputLabel>
+                        <Select
+                          value={deliberationData.space?.accessControl?.type || 'public'}
+                          onChange={(e) => {
+                            setDeliberationData(prev => ({
+                              ...prev,
+                              space: {
+                                ...prev.space!,
+                                accessControl: {
+                                  ...prev.space!.accessControl,
+                                  type: e.target.value as 'public' | 'group_code' | 'individual_participation_code',
+                                }
+                              }
+                            }));
+                          }}
+                          label="Access Type"
+                        >
+                          <MenuItem value="public">Public</MenuItem>
+                          <MenuItem value="group_code">Group Code</MenuItem>
+                          <MenuItem value="individual_participation_code">Individual Participation Code</MenuItem>
+                        </Select>
+                      </FormControl>
+                      
+                      <Typography variant="body2" color="text.secondary">
+                        Space access control determines who can view the live deliberation status. 
+                        This is independent of the deliberation participation access control.
+                      </Typography>
+                    </>
+                  )}
                 </Stack>
               </Box>
             )}
@@ -1449,20 +1821,38 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
         <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column', borderRight: `1px solid ${theme.palette.divider}` }}>
             <Box sx={{ p: 2, borderBottom: `1px solid ${theme.palette.divider}` }}>
               <Typography variant="h6" sx={{ fontWeight: 600 }}>
-                {selectedType === 'landing' ? 'Landing Page Preview' : 
+                {leftPanelTab === 'space' ? 'Space Preview' :
+                 selectedType === 'landing' ? 'Landing Page Preview' : 
                  selectedType === 'exit' ? 'Exit Page Preview' : 
                  `Preview - Page ${selectedPageIndex + 1}`}
               </Typography>
               <Typography variant="body2" color="text.secondary">
-                {selectedType === 'landing' ? 'What participants see before starting' :
+                {leftPanelTab === 'space' ? 'How the space will look to visitors' :
+                 selectedType === 'landing' ? 'What participants see before starting' :
                  selectedType === 'exit' ? 'What participants see after completing' :
                  deliberationData.pages.find(p => p.order === selectedPageIndex)?.title}
               </Typography>
             </Box>
 
             <Box sx={{ flex: 1, overflow: 'auto', p: 2 }}>
+              {/* Space Preview */}
+              {leftPanelTab === 'space' && (
+                <SpacePreview
+                  spaceConfig={deliberationData.space || {
+                    enabled: false,
+                    title: 'Deliberation Space',
+                    description: 'Live status and insights from the deliberation',
+                    modules: [],
+                    accessControl: { type: 'public', groups: [] }
+                  }}
+                  deliberationModules={deliberationData.modules}
+                  deliberationTitle={deliberationData.title}
+                  deliberationStatus="active"
+                />
+              )}
+
               {/* Landing Page Preview */}
-              {selectedType === 'landing' && (
+              {leftPanelTab !== 'space' && selectedType === 'landing' && (
                 <Container maxWidth="md" sx={{ py: 8 }}>
                   <Card elevation={3} sx={{ borderRadius: 3 }}>
                     <CardContent sx={{ p: 4, textAlign: 'center' }}>
@@ -1530,7 +1920,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
               )}
 
               {/* Exit Page Preview */}
-              {selectedType === 'exit' && (
+              {leftPanelTab !== 'space' && selectedType === 'exit' && (
                 <Container maxWidth="md" sx={{ py: 8 }}>
                   <Card elevation={3} sx={{ borderRadius: 3 }}>
                     <CardContent sx={{ p: 4, textAlign: 'center' }}>
@@ -1567,7 +1957,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
               )}
 
               {/* Regular Page Preview */}
-              {(selectedType === 'page' || selectedType === 'module' || selectedType === null) && (
+              {leftPanelTab !== 'space' && (selectedType === 'page' || selectedType === 'module' || selectedType === null) && (
                 <>
                   {getCurrentPageModules().length === 0 ? (
                     <Box sx={{ 
@@ -1643,6 +2033,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
                selectedType === 'module' ? 'Configure Module' :
                selectedType === 'landing' ? 'Configure Landing Page' :
                selectedType === 'exit' ? 'Configure Exit Page' :
+               selectedType === 'space_module' ? 'Configure Space Module' :
                'Configuration'}
             </Typography>
             <Typography variant="body2" color="text.secondary">
@@ -1650,6 +2041,8 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
                 ? getSelectedPage()?.title
                 : selectedType === 'module' && getSelectedModule()
                 ? getSelectedModule()?.title
+                : selectedType === 'space_module' && getSelectedSpaceModule()
+                ? getSelectedSpaceModule()?.title
                 : selectedType === 'landing' 
                 ? 'Page shown before deliberation starts'
                 : selectedType === 'exit'
@@ -1677,6 +2070,13 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
                 existingModules={deliberationData.modules}
                 pageIndex={selectedPageIndex}
                 apiKeys={deliberationData.apiKeys || {}}
+              />
+            ) : selectedType === 'space_module' && getSelectedSpaceModule() ? (
+              <SpaceModuleConfigPanel
+                module={getSelectedSpaceModule()!}
+                onUpdate={handleUpdateSpaceModule}
+                onDelete={handleDeleteSpaceModule}
+                existingModules={deliberationData.modules}
               />
             ) : (selectedType === 'landing' || selectedType === 'exit') ? (
               <LandingExitConfigPanel
@@ -1773,6 +2173,19 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
           </Button>
         </DialogActions>
       </Dialog>
+
+      {/* Space Module Editor Dialog */}
+      <SpaceModuleEditor
+        open={spaceModuleEditorOpen}
+        onClose={() => {
+          setSpaceModuleEditorOpen(false);
+          setEditingSpaceModule(undefined);
+        }}
+        onSave={handleSaveSpaceModule}
+        module={editingSpaceModule}
+        existingModules={deliberationData.modules}
+        isEditMode={!!editingSpaceModule}
+      />
     </Box>
   );
 };
