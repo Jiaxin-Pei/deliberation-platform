@@ -37,6 +37,7 @@ import {
 } from '@mui/icons-material';
 import { Module, ModuleBase, TextModule, LikertModule, SelectModule, PlainTextModule, DistributionModule, AIChatbotModule, FaceOfCrowdModule, CommentVotingModule, SeedComment } from '../types/modules';
 import ModuleReferenceInput, { ModuleOption } from './common/ModuleReferenceInput';
+import TextFieldWithPopupEditor from './common/TextFieldWithPopupEditor';
 
 interface ModuleConfigPanelProps {
   module: Module;
@@ -827,7 +828,7 @@ const ModuleConfigPanel: React.FC<ModuleConfigPanelProps> = ({
             </Typography>
             
             <Box sx={{ display: 'flex', gap: 1 }}>
-              <TextField
+              <TextFieldWithPopupEditor
                 fullWidth
                 label="Add Seed Comment"
                 value={newSeedComment}
@@ -841,6 +842,8 @@ const ModuleConfigPanel: React.FC<ModuleConfigPanelProps> = ({
                     addSeedComment();
                   }
                 }}
+                moduleOptions={moduleOptions}
+                supportModuleReferences={true}
               />
               <Button
                 variant="contained"

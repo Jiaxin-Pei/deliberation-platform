@@ -1040,7 +1040,11 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
   };
 
   return (
-    <Box sx={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
+    <Box sx={{ 
+      height: 'calc(100vh - 64px - 48px)', // Account for Layout toolbar (64px) and container padding (48px)
+      display: 'flex', 
+      flexDirection: 'column' 
+    }}>
       {/* Header */}
       <Paper 
         elevation={2} 
@@ -1051,6 +1055,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
           justifyContent: 'space-between',
           borderRadius: 0,
           borderBottom: `1px solid ${theme.palette.divider}`,
+          flexShrink: 0,
         }}
       >
         <Box sx={{ display: 'flex', alignItems: 'center' }}>
@@ -1103,14 +1108,14 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
       </Paper>
 
       {/* Main Content */}
-      <Box sx={{ flex: 1, display: 'flex' }}>
+      <Box sx={{ flex: 1, display: 'flex', minHeight: 0 }}>
         {/* Left Sidebar - Configuration Tabs */}
         <Paper
           elevation={1}
           sx={{
             width: 350,
             minWidth: 300,
-            height: 'calc(100vh - 80px)', // Fixed height based on viewport
+            height: '100%', // Use full height of parent container
             display: 'flex',
             flexDirection: 'column',
             borderRadius: 0,
@@ -2016,7 +2021,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
           sx={{
             width: 400,
             minWidth: 350,
-            height: 'calc(100vh - 80px)',
+            height: '100%', // Use full height of parent container
             display: 'flex',
             flexDirection: 'column',
             borderRadius: 0,

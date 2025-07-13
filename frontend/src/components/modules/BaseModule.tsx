@@ -257,7 +257,11 @@ const BaseModule: React.FC<BaseModuleProps> = ({
             sx={{ 
               mt: 1,
               // Ensure the description doesn't run into the buttons
-              maxWidth: isEditing ? 'calc(100% - 80px)' : '100%'
+              maxWidth: isEditing ? 'calc(100% - 80px)' : '100%',
+              // Allow multi-line descriptions with proper wrapping
+              whiteSpace: 'pre-wrap',
+              wordBreak: 'break-word',
+              lineHeight: 1.5
             }}
           >
             {safeGetString(processedDescription)}

@@ -2183,7 +2183,15 @@ const DeliberationDashboard: React.FC = () => {
                           </Box>
                           
                           {module.description && (
-                            <Typography variant="body2" color="text.secondary">
+                            <Typography 
+                              variant="body2" 
+                              color="text.secondary"
+                              sx={{ 
+                                whiteSpace: 'pre-wrap',
+                                wordBreak: 'break-word',
+                                lineHeight: 1.4
+                              }}
+                            >
                               {module.description}
                             </Typography>
                           )}
@@ -2542,7 +2550,16 @@ const DeliberationDashboard: React.FC = () => {
                               </Box>
                               
                               {moduleConfig.description && (
-                                <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                                <Typography 
+                                  variant="body2" 
+                                  color="text.secondary" 
+                                  sx={{ 
+                                    mt: 1,
+                                    whiteSpace: 'pre-wrap',
+                                    wordBreak: 'break-word',
+                                    lineHeight: 1.4
+                                  }}
+                                >
                                   {moduleConfig.description}
                                 </Typography>
                               )}

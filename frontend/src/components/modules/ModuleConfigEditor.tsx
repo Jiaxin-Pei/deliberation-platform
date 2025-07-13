@@ -23,6 +23,7 @@ import {
 import { Delete as DeleteIcon, Info as InfoIcon, Add as AddIcon } from '@mui/icons-material';
 import { Module, ModuleType } from '../../types/modules';
 import ModuleReferenceInput, { ModuleOption } from '../common/ModuleReferenceInput';
+import TextFieldWithPopupEditor from '../common/TextFieldWithPopupEditor';
 import { v4 as uuidv4 } from 'uuid';
 import { ModuleBase, TextModule, LikertModule, SelectModule, DistributionModule, PlainTextModule, AIChatbotModule, FaceOfCrowdModule, CommentVotingModule } from '../../types/modules';
 

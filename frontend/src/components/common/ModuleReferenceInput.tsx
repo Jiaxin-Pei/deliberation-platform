@@ -19,7 +19,8 @@ import {
   ListSubheader
 } from '@mui/material';
 import { TextFieldProps } from '@mui/material/TextField';
-import { InfoOutlined as InfoIcon, Code as CodeIcon } from '@mui/icons-material';
+import { InfoOutlined as InfoIcon, Code as CodeIcon, Edit as EditIcon } from '@mui/icons-material';
+import PopupTextEditor from './PopupTextEditor';
 
 export interface ModuleOption {
   id: string;
@@ -60,6 +61,7 @@ const ModuleReferenceInput: React.FC<ModuleReferenceInputProps> = ({
   const [selectedOptionIndex, setSelectedOptionIndex] = useState(0);
   const [showingProperties, setShowingProperties] = useState(false);
   const [selectedModuleId, setSelectedModuleId] = useState<string | null>(null);
+  const [isPopupEditorOpen, setIsPopupEditorOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const popperRef = useRef<HTMLDivElement>(null);
 
@@ -332,6 +334,16 @@ const ModuleReferenceInput: React.FC<ModuleReferenceInputProps> = ({
     insertPropertyReference(property);
   };
 
+  const handleOpenPopupEditor = () => {
+    setIsPopupEditorOpen(true);
+    setIsPopperOpen(false);
+  };
+
+  const handleSavePopupEditor = (newValue: string) => {
+    onChange(newValue);
+    setIsPopupEditorOpen(false);
+  };
+
   return (
     <ClickAwayListener onClickAway={handleClickAway}>
       <Box sx={{ position: 'relative', width: '100%' }}>
@@ -352,6 +364,15 @@ const ModuleReferenceInput: React.FC<ModuleReferenceInputProps> = ({
               <>
                 {textFieldProps.InputProps?.endAdornment}
                 <InputAdornment position="end">
+                  <Tooltip title="Open popup editor">
+                    <IconButton 
+                      size="small" 
+                      onClick={handleOpenPopupEditor}
+                      sx={{ mr: 0.5 }}
+                    >
+                      <EditIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
                   <Tooltip title="Type { to reference another module. Use dot notation for properties (e.g. {module_id.property})">
                     <InfoIcon fontSize="small" sx={{ color: 'primary.main', cursor: 'help' }} />
                   </Tooltip>
@@ -518,6 +539,26 @@ const ModuleReferenceInput: React.FC<ModuleReferenceInputProps> = ({
             )}
           </Paper>
         </Popper>
+        
+        <PopupTextEditor
+          open={isPopupEditorOpen}
+          onClose={() => setIsPopupEditorOpen(false)}
+          onSave={handleSavePopupEditor}
+          title={`Edit ${textFieldProps.label || 'Text'}`}
+          value={value}
+          placeholder={textFieldProps.placeholder}
+          multiline={textFieldProps.multiline}
+          rows={
+            textFieldProps.label?.toString().toLowerCase().includes('description') ? 30 :
+            typeof textFieldProps.rows === 'number' ? textFieldProps.rows : undefined
+          }
+          maxLength={typeof textFieldProps.inputProps?.maxLength === 'number' ? textFieldProps.inputProps.maxLength : undefined}
+          moduleOptions={moduleOptions}
+          helperText={typeof textFieldProps.helperText === 'string' ? textFieldProps.helperText : undefined}
+          required={textFieldProps.required}
+          supportModuleReferences={true}
+          supportHtml={textFieldProps.label?.toString().toLowerCase().includes('content')}
+        />
       </Box>
     </ClickAwayListener>
   );

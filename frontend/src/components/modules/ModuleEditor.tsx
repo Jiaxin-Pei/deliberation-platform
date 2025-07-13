@@ -23,6 +23,7 @@ import { Add as AddIcon, Delete as DeleteIcon, Info as InfoIcon } from '@mui/ico
 import { v4 as uuidv4 } from 'uuid';
 import { Module, ModuleType } from '../../types/modules';
 import ModuleReferenceInput, { ModuleOption } from '../common/ModuleReferenceInput';
+import TextFieldWithPopupEditor from '../common/TextFieldWithPopupEditor';
 
 interface ModuleEditorProps {
   open: boolean;

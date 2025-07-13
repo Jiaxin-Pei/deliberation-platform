@@ -598,7 +598,16 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
             {module.title}
           </Typography>
           {module.description && (
-            <Typography variant="body1" color="text.secondary" sx={{ mt: 1 }}>
+            <Typography 
+              variant="body1" 
+              color="text.secondary" 
+              sx={{ 
+                mt: 1,
+                whiteSpace: 'pre-wrap',
+                wordBreak: 'break-word',
+                lineHeight: 1.4
+              }}
+            >
               {module.description}
             </Typography>
           )}

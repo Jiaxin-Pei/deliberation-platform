@@ -1180,7 +1180,16 @@ const Participate: React.FC = () => {
                           </Typography>
                           
                           {module.description && (
-                            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                            <Typography 
+                              variant="body2" 
+                              color="text.secondary" 
+                              sx={{ 
+                                mb: 2,
+                                whiteSpace: 'pre-wrap',
+                                wordBreak: 'break-word',
+                                lineHeight: 1.4
+                              }}
+                            >
                               {module.description}
                             </Typography>
                           )}
