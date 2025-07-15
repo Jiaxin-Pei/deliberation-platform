@@ -138,6 +138,25 @@ const SpacePreview: React.FC<SpacePreviewProps> = ({
     }
   };
 
+  // Fetch real comments for all comments modules at the top level
+  // This hook must be called before any conditional returns to avoid hook violations
+  useEffect(() => {
+    // Only fetch if space is enabled
+    if (!spaceConfig.enabled) {
+      return;
+    }
+    
+    const enabledModules = spaceConfig.modules.filter(m => m.enabled).sort((a, b) => a.order - b.order);
+    const commentsModules = enabledModules.filter(m => m.type === 'comments');
+    
+    commentsModules.forEach(module => {
+      const sourceTextModuleId = module.config?.sourceTextModuleId;
+      if (sourceTextModuleId && !realComments[sourceTextModuleId] && !loadingComments[sourceTextModuleId]) {
+        fetchRealComments(sourceTextModuleId);
+      }
+    });
+  }, [spaceConfig.enabled, spaceConfig.modules, realComments, loadingComments]);
+
   if (!spaceConfig.enabled) {
     return (
       <Paper sx={{ p: 4, textAlign: 'center', bgcolor: 'grey.50' }}>
@@ -353,13 +372,6 @@ const SpacePreview: React.FC<SpacePreviewProps> = ({
             </Grid>
           );
         }
-
-        // Fetch real comments if we haven't already
-        useEffect(() => {
-          if (sourceTextModuleId && !realComments[sourceTextModuleId] && !loadingComments[sourceTextModuleId]) {
-            fetchRealComments(sourceTextModuleId);
-          }
-        }, [sourceTextModuleId]);
 
         // Use real comments if available, otherwise fallback to mock
         const commentsToUse = sourceTextModuleId ? (realComments[sourceTextModuleId] || mockComments) : mockComments;

@@ -136,7 +136,7 @@ const Space: React.FC = () => {
           if (module.type === 'comments') {
             const sourceTextModuleId = module.config?.sourceTextModuleId;
             if (sourceTextModuleId) {
-              fetchRealComments(sourceTextModuleId, accessCodeEntry || undefined);
+              fetchCommentsWithVotes(sourceTextModuleId, accessCodeEntry || undefined);
             }
           } else if (module.type === 'opinion_distribution') {
             const sourceModuleId = module.config?.sourceLikertModuleId || module.config?.sourceSelectModuleId;
@@ -231,6 +231,140 @@ const Space: React.FC = () => {
     }
   };
 
+  const fetchCommentsWithVotes = async (moduleId: string, accessCode?: string) => {
+    try {
+      setLoadingComments(prev => ({ ...prev, [moduleId]: true }));
+      
+      // First, get the comments from the text module
+      const commentsResponse = await apiService.getPublicModuleResponses(id || '', moduleId, accessCode);
+      
+      if (!Array.isArray(commentsResponse.data)) {
+        setRealComments(prev => ({ ...prev, [moduleId]: [] }));
+        return;
+      }
+
+      // Process comments and create a map for vote aggregation
+      const commentMap = new Map<string, any>();
+      
+      const processedComments = commentsResponse.data.map((item: any, index: number) => {
+        let text = '';
+        if (typeof item === 'string') {
+          text = item;
+        } else if (typeof item === 'object' && item !== null) {
+          if ('value' in item) {
+            text = String(item.value);
+          } else if ('text' in item) {
+            text = String(item.text);
+          }
+        }
+        
+        const commentId = item.id || index;
+        const comment = {
+          id: commentId,
+          text: text,
+          votes: 0, // Will be updated with real votes
+          timestamp: item.created_at || new Date().toISOString(),
+        };
+        
+        commentMap.set(commentId.toString(), comment);
+        return comment;
+      }).filter(comment => comment.text.trim() !== '');
+
+      // Now get all responses to aggregate votes
+      try {
+        const statsResponse = await apiService.getDeliberationStats(id || '');
+        const deliberationResponse = await apiService.getPublicDeliberation(id || '');
+        
+        if (deliberationResponse.data && deliberationResponse.data.config.modules) {
+          const modules = deliberationResponse.data.config.modules;
+          
+          // Find comment voting modules that reference this text module
+          const commentVotingModules = modules.filter((module: any) => 
+            module.type === 'comment_voting' && module.sourceTextModule === moduleId
+          );
+          
+          if (commentVotingModules.length > 0) {
+            // For each comment voting module, get the responses and aggregate votes
+            const votingModuleId = commentVotingModules[0].id; // Use first voting module
+            
+            try {
+              const votingResponse = await apiService.getPublicModuleResponses(id || '', votingModuleId, accessCode);
+              
+              if (Array.isArray(votingResponse.data)) {
+                // Debug the voting data structure
+                console.log('Voting response data structure:', votingResponse.data);
+                
+                // Aggregate votes from all responses
+                const voteAggregation = new Map<string, { approve: number, disapprove: number, pass: number, total: number }>();
+                
+                votingResponse.data.forEach((response: any, responseIndex: number) => {
+                  console.log(`Processing voting response ${responseIndex}:`, response);
+                  
+                  if (response && typeof response === 'object') {
+                    // Each response contains vote data for multiple comments
+                    Object.entries(response).forEach(([commentId, voteData]: [string, any]) => {
+                      if (commentId.startsWith('_')) return; // Skip metadata
+                      
+                      console.log(`Found vote for comment ${commentId}:`, voteData);
+                      
+                      if (voteData && typeof voteData === 'object' && voteData.type) {
+                        const currentVotes = voteAggregation.get(commentId) || { approve: 0, disapprove: 0, pass: 0, total: 0 };
+                        
+                        if (voteData.type === 'approve') {
+                          currentVotes.approve += 1;
+                        } else if (voteData.type === 'disapprove') {
+                          currentVotes.disapprove += 1;
+                        } else if (voteData.type === 'pass') {
+                          currentVotes.pass += 1;
+                        }
+                        currentVotes.total += 1;
+                        
+                        voteAggregation.set(commentId, currentVotes);
+                      }
+                    });
+                  }
+                });
+                
+                console.log('Vote aggregation map:', Array.from(voteAggregation.entries()));
+                console.log('Available comment IDs:', processedComments.map(c => c.id));
+                
+                // Update comments with aggregated vote counts (using total votes for now)
+                processedComments.forEach(comment => {
+                  const voteData = voteAggregation.get(comment.id.toString());
+                  if (voteData) {
+                    comment.votes = voteData.total; // Use total votes
+                    console.log(`Updated comment ${comment.id} with ${voteData.total} total votes (${voteData.approve} approve, ${voteData.disapprove} disapprove, ${voteData.pass} pass)`);
+                  } else {
+                    comment.votes = 0;
+                    console.log(`No votes found for comment ${comment.id}`);
+                  }
+                });
+                
+                console.log(`Aggregated votes for ${processedComments.length} comments from ${votingResponse.data.length} voting responses`);
+              }
+            } catch (votingError) {
+              console.warn(`Failed to fetch voting data for module ${votingModuleId}:`, votingError);
+              // Keep comments with zero votes
+            }
+          }
+        }
+      } catch (statsError) {
+        console.warn(`Failed to fetch deliberation data for vote aggregation:`, statsError);
+        // Keep comments with zero votes
+      }
+      
+      setRealComments(prev => ({ ...prev, [moduleId]: processedComments }));
+      console.log(`Fetched ${processedComments.length} real comments with vote counts for module ${moduleId}`);
+      
+    } catch (err) {
+      console.error(`Failed to fetch comments for module ${moduleId}:`, err);
+      // Keep empty array as fallback
+      setRealComments(prev => ({ ...prev, [moduleId]: [] }));
+    } finally {
+      setLoadingComments(prev => ({ ...prev, [moduleId]: false }));
+    }
+  };
+
   const fetchModuleResponses = async (moduleId: string, accessCode?: string) => {
     try {
       setLoadingModuleResponses(prev => ({ ...prev, [moduleId]: true }));
@@ -298,7 +432,7 @@ const Space: React.FC = () => {
           const sourceTextModuleId = module.config?.sourceTextModuleId;
           if (sourceTextModuleId && !realComments[sourceTextModuleId] && !loadingComments[sourceTextModuleId]) {
             console.log(`Initial fetch of comments for module ${sourceTextModuleId}`);
-            fetchRealComments(sourceTextModuleId, accessCodeEntry || undefined);
+            fetchCommentsWithVotes(sourceTextModuleId, accessCodeEntry || undefined);
           }
         } else if (module.type === 'opinion_distribution') {
           const sourceModuleId = module.config?.sourceLikertModuleId || module.config?.sourceSelectModuleId;
@@ -581,13 +715,7 @@ const Space: React.FC = () => {
                   <Typography variant="body2" sx={{ mb: 1 }}>
                     {comment.text}
                   </Typography>
-                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <Chip 
-                      label={`${comment.votes} votes`} 
-                      size="small" 
-                      color="primary" 
-                      variant="outlined" 
-                    />
+                  <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center' }}>
                     <Typography variant="caption" color="text.secondary">
                       {new Date(comment.timestamp).toLocaleDateString()}
                     </Typography>

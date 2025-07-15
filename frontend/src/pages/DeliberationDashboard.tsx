@@ -681,6 +681,47 @@ const DeliberationDashboard: React.FC = () => {
         }
         return 'No conversation';
 
+      case 'comment_voting':
+        // For comment voting, show vote summary
+        if (typeof value === 'object' && value !== null) {
+          const voteEntries = Object.entries(value).filter(([key]) => !key.startsWith('_'));
+          
+          if (voteEntries.length === 0) {
+            return <Typography variant="body2" color="text.secondary">No votes</Typography>;
+          }
+
+          const voteCounts = { approve: 0, disapprove: 0, pass: 0 };
+          voteEntries.forEach(([_, voteData]: [string, any]) => {
+            if (voteData && typeof voteData === 'object' && voteData.type) {
+              voteCounts[voteData.type as keyof typeof voteCounts] = (voteCounts[voteData.type as keyof typeof voteCounts] || 0) + 1;
+            }
+          });
+
+          return (
+            <Tooltip title={
+              <Box>
+                <Typography variant="body2" sx={{ fontWeight: 'bold', mb: 1 }}>Vote Details:</Typography>
+                <Typography variant="body2" sx={{ fontSize: '0.75rem' }}>
+                  {voteCounts.approve} Approve, {voteCounts.disapprove} Disapprove, {voteCounts.pass} Pass
+                </Typography>
+                <Typography variant="body2" sx={{ fontSize: '0.75rem', mt: 1 }}>
+                  Total: {voteEntries.length} votes
+                </Typography>
+              </Box>
+            }>
+              <Box sx={{ cursor: 'pointer' }}>
+                <Typography variant="body2">
+                  {voteEntries.length} vote{voteEntries.length !== 1 ? 's' : ''}
+                </Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ fontSize: '0.75rem' }}>
+                  {voteCounts.approve}A {voteCounts.disapprove}D {voteCounts.pass}P
+                </Typography>
+              </Box>
+            </Tooltip>
+          );
+        }
+        return <Typography variant="body2" color="text.secondary">No votes</Typography>;
+
       default:
         // For any other type, convert to string
         if (typeof value === 'object') {

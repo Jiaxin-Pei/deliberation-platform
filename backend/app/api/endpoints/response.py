@@ -11,6 +11,7 @@ from ...schemas.deliberation import DeliberationStatus
 from ...models.user import User
 import csv
 import io
+import json
 
 router = APIRouter()
 
@@ -321,7 +322,7 @@ def export_responses(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
 ):
-    """Export all responses for a deliberation as CSV."""
+    """Export all responses for a deliberation as CSV with expanded columns and metadata."""
     deliberation = deliberation_crud.get_deliberation(db=db, deliberation_id=deliberation_id)
     if not deliberation:
         raise HTTPException(status_code=404, detail="Deliberation not found")
@@ -332,19 +333,48 @@ def export_responses(
     
     responses = response_crud.get_all_responses(db=db, deliberation_id=deliberation_id)
     
+    # Get all modules from the deliberation config
+    modules = deliberation.config.get('modules', []) if deliberation.config else []
+    
+    # Filter out plaintext modules (they don't have responses)
+    response_modules = [m for m in modules if m.get('type') != 'plaintext']
+    
+    # Sort modules by page and order
+    response_modules.sort(key=lambda m: (m.get('pageIndex', 0), modules.index(m)))
+    
     # Create CSV content
     output = io.StringIO()
     writer = csv.writer(output)
     
-    # Write headers
-    writer.writerow([
-        'ID', 'Session ID', 'Vote', 'Opinion Text', 'Created At',
-        'Is Flagged', 'Flagged By', 'Flagged At', 'Flag Reason', 'Response Metadata'
-    ])
+    # Build header row with expanded columns
+    headers = [
+        'ID', 'Session ID', 'Vote', 'Opinion Text', 'Submitted At',
+        'Is Flagged', 'Flagged By', 'Flagged At', 'Flag Reason',
+        'Access Type', 'Group/Participant Name', 'Participation Code', 'Access Granted At',
+        'Page Visit Timestamps'
+    ]
     
-    # Write data
+    # Add individual module columns
+    for module in response_modules:
+        module_title = module.get('title', module.get('question', f"Module {module.get('id', '')}"))
+        headers.append(f"{module_title} ({module.get('type', 'unknown')})")
+        
+        # Add message timestamps column for AI chatbot modules
+        if module.get('type') == 'ai_chatbot':
+            headers.append(f"{module_title} - Message Timestamps")
+    
+    # Add full response metadata at the end
+    headers.append('Full Response Metadata (JSON)')
+    
+    writer.writerow(headers)
+    
+    # Write data rows
     for response in responses:
-        writer.writerow([
+        metadata = response.response_metadata or {}
+        access_control = metadata.get('_access_control', {})
+        
+        # Build basic row data
+        row = [
             response.id,
             response.session_id,
             response.vote,
@@ -354,8 +384,36 @@ def export_responses(
             response.flagged_by,
             response.flagged_at.isoformat() if response.flagged_at else '',
             response.flag_reason or '',
-            str(response.response_metadata)
-        ])
+            
+            # Access control columns
+            access_control.get('type', 'unknown'),
+            access_control.get('group_name', access_control.get('participant_name', '')),
+            access_control.get('participation_code', ''),
+            access_control.get('access_granted_at', ''),
+            
+            # Page visit timestamps
+            _format_page_visits(metadata.get('_page_visits', {}))
+        ]
+        
+        # Add module response columns
+        for module in response_modules:
+            module_id = module.get('id', '')
+            module_type = module.get('type', 'unknown')
+            module_response = metadata.get(module_id)
+            
+            # Format module response based on type
+            formatted_response = _format_module_response(module_response, module_type)
+            row.append(formatted_response)
+            
+            # Add message timestamps for AI chatbot modules
+            if module.get('type') == 'ai_chatbot':
+                message_timestamps = _format_ai_chatbot_timestamps(module_response)
+                row.append(message_timestamps)
+        
+        # Add full metadata as JSON
+        row.append(json.dumps(metadata))
+        
+        writer.writerow(row)
     
     output.seek(0)
     
@@ -363,4 +421,125 @@ def export_responses(
         io.BytesIO(output.getvalue().encode()),
         media_type="text/csv",
         headers={"Content-Disposition": f"attachment; filename=responses_{deliberation_id}.csv"}
-    ) 
+    )
+
+
+def _format_page_visits(page_visits: dict) -> str:
+    """Format page visit timestamps for CSV export."""
+    if not page_visits:
+        return ''
+    
+    formatted_visits = []
+    for page_index, timestamp in sorted(page_visits.items(), key=lambda x: int(x[0])):
+        try:
+            # Parse ISO timestamp and format as readable time
+            dt = datetime.fromisoformat(timestamp.replace('Z', '+00:00'))
+            formatted_time = dt.strftime('%H:%M:%S')
+            formatted_visits.append(f"Page {int(page_index) + 1}: {formatted_time}")
+        except (ValueError, AttributeError):
+            formatted_visits.append(f"Page {int(page_index) + 1}: {timestamp}")
+    
+    return '; '.join(formatted_visits)
+
+
+def _format_module_response(response_data: any, module_type: str) -> str:
+    """Format module response for CSV export based on module type."""
+    if response_data is None:
+        return ''
+    
+    try:
+        if module_type == 'text':
+            if isinstance(response_data, dict):
+                return str(response_data.get('value', response_data.get('text', '')))
+            return str(response_data)
+        
+        elif module_type == 'likert':
+            if isinstance(response_data, dict):
+                return str(response_data.get('value', response_data.get('rating', '')))
+            return str(response_data)
+        
+        elif module_type == 'select':
+            if isinstance(response_data, dict):
+                return str(response_data.get('value', response_data.get('selected', '')))
+            return str(response_data)
+        
+        elif module_type == 'vote':
+            if isinstance(response_data, dict):
+                vote = response_data.get('vote', response_data.get('value', ''))
+                comment = response_data.get('comment', '')
+                if comment:
+                    return f"Vote: {vote} | Comment: {comment}"
+                return f"Vote: {vote}"
+            return str(response_data)
+        
+        elif module_type == 'ai_chatbot':
+            if isinstance(response_data, dict):
+                messages = response_data.get('messages', [])
+                if messages:
+                    # Return messages as JSON string
+                    return json.dumps(messages)
+                return response_data.get('summary', 'No messages')
+            return str(response_data)
+        
+        elif module_type == 'comment_voting':
+            if isinstance(response_data, dict):
+                # Comment voting data is stored as a dict with comment IDs as keys
+                # Filter out metadata keys (starting with '_')
+                votes = {k: v for k, v in response_data.items() if not k.startswith('_')}
+                if votes:
+                    # Return votes as JSON string
+                    return json.dumps(votes)
+                return json.dumps({})  # Empty object for no votes
+            return str(response_data)
+        
+        elif module_type == 'distribution':
+            if isinstance(response_data, dict):
+                return str(response_data.get('value', response_data.get('distribution', '')))
+            return str(response_data)
+        
+        elif module_type == 'face_of_crowd':
+            if isinstance(response_data, dict):
+                return str(response_data.get('value', response_data.get('selection', '')))
+            return str(response_data)
+        
+        else:
+            # For any other type, convert to JSON if it's a dict/object, otherwise string
+            if isinstance(response_data, dict):
+                return json.dumps(response_data)
+            return str(response_data)
+    
+    except Exception as e:
+        # If there's any error in formatting, return the raw data as JSON if possible, otherwise string
+        try:
+            if isinstance(response_data, dict):
+                return json.dumps(response_data)
+            return str(response_data)
+        except:
+            return str(response_data)
+
+
+def _format_ai_chatbot_timestamps(response_data: any) -> str:
+    """Format AI chatbot message timestamps for CSV export."""
+    if not isinstance(response_data, dict):
+        return ''
+    
+    messages = response_data.get('messages', [])
+    if not messages:
+        return ''
+    
+    formatted_timestamps = []
+    for msg in messages:
+        role = msg.get('role', 'unknown')
+        timestamp = msg.get('timestamp', '')
+        if timestamp:
+            try:
+                # Parse ISO timestamp and format as readable time
+                dt = datetime.fromisoformat(timestamp.replace('Z', '+00:00'))
+                formatted_time = dt.strftime('%Y-%m-%d %H:%M:%S')
+                icon = '👤' if role == 'user' else '🤖'
+                formatted_timestamps.append(f"{icon} {formatted_time}")
+            except (ValueError, AttributeError):
+                icon = '👤' if role == 'user' else '🤖'
+                formatted_timestamps.append(f"{icon} {timestamp}")
+    
+    return '; '.join(formatted_timestamps) 

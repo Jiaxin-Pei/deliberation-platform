@@ -203,7 +203,19 @@ def get_module_responses(
     include_flagged: bool = False
 ) -> List[Any]:
     """Get all responses for a specific module in a deliberation"""
+    from . import deliberation as deliberation_crud
+    
     responses = get_responses(db, deliberation_id, include_flagged=include_flagged)
+    
+    # Get the deliberation to check module type
+    deliberation = deliberation_crud.get_deliberation(db, deliberation_id)
+    module_type = 'unknown'
+    
+    if deliberation and deliberation.config and 'modules' in deliberation.config:
+        for module in deliberation.config['modules']:
+            if module.get('id') == module_id:
+                module_type = module.get('type', 'unknown')
+                break
     
     # Extract the module-specific data from each response
     module_responses = []
@@ -211,8 +223,12 @@ def get_module_responses(
         if response.response_metadata and module_id in response.response_metadata:
             value = response.response_metadata[module_id]
             
+            # For comment voting and AI chatbot modules, return the full object
+            # These modules store their data directly without a 'value' wrapper
+            if module_type in ['comment_voting', 'ai_chatbot']:
+                module_responses.append(value)
             # If value is a dict with a 'value' property, extract that
-            if isinstance(value, dict) and 'value' in value:
+            elif isinstance(value, dict) and 'value' in value:
                 module_responses.append(value['value'])
             # Otherwise add the value directly
             else:
