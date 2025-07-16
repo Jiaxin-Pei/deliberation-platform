@@ -54,6 +54,8 @@ import {
   Edit as EditIcon,
   Add as AddIcon,
   Person as PersonIcon,
+  Public as PublicIcon,
+  Group as GroupIcon,
   FormatListBulleted as ModulesIcon,
   BarChart as AnalyticsIcon,
   Settings as SettingsIcon,
@@ -2967,12 +2969,127 @@ const DeliberationDashboard: React.FC = () => {
                          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
                            <strong>Description:</strong> {deliberation.config.space.description}
                          </Typography>
-                         <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
-                           <strong>Access:</strong> {deliberation.config.space.accessControl.type === 'public' ? 'Public' : 'Restricted'}
-                         </Typography>
                          <Typography variant="body2" color="text.secondary">
                            <strong>Modules:</strong> {deliberation.config.space.modules?.length || 0} configured
                          </Typography>
+                       </Card>
+                     </Grid>
+                     
+                     <Grid item xs={12} md={6}>
+                       <Card variant="outlined" sx={{ p: 2 }}>
+                         <Typography variant="subtitle1" sx={{ fontWeight: 600, mb: 1 }}>
+                           Access Control
+                         </Typography>
+                         {(() => {
+                           // Check both possible locations for access control
+                           const accessControl = deliberation.config.space?.accessControl || (deliberation.config as any).accessControl;
+                           
+                           if (!accessControl) {
+                             return (
+                               <Typography variant="body2" color="text.secondary">
+                                 Access control information not available
+                               </Typography>
+                             );
+                           }
+                           
+                           return (
+                             <>
+                               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
+                                 {accessControl.type === 'public' && (
+                                   <>
+                                     <PublicIcon color="primary" fontSize="small" />
+                                     <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                                       Public Access
+                                     </Typography>
+                                   </>
+                                 )}
+                                 {accessControl.type === 'group_code' && (
+                                   <>
+                                     <GroupIcon color="primary" fontSize="small" />
+                                     <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                                       Group Code Access
+                                     </Typography>
+                                   </>
+                                 )}
+                                 {accessControl.type === 'individual_participation_code' && (
+                                   <>
+                                     <PersonIcon color="primary" fontSize="small" />
+                                     <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                                       Individual Access
+                                     </Typography>
+                                   </>
+                                 )}
+                               </Box>
+                               
+                               <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                                 {accessControl.type === 'public' && 
+                                   'Anyone with the space link can view the live deliberation status.'
+                                 }
+                                 {accessControl.type === 'group_code' && 
+                                   'Only users with valid group codes can view the space.'
+                                 }
+                                 {accessControl.type === 'individual_participation_code' && 
+                                   'Only users with valid individual participation codes can view the space.'
+                                 }
+                               </Typography>
+                               
+                               {accessControl.type === 'group_code' && accessControl.groups?.length > 0 && (
+                                 <Box sx={{ mt: 2 }}>
+                                   <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 1, fontSize: '0.875rem' }}>
+                                     Group Codes:
+                                   </Typography>
+                                   <Stack spacing={1}>
+                                     {accessControl.groups.map((group: any) => (
+                                       <Box 
+                                         key={group.id}
+                                         sx={{ 
+                                           display: 'flex', 
+                                           justifyContent: 'space-between', 
+                                           alignItems: 'center',
+                                           p: 1,
+                                           bgcolor: 'background.default',
+                                           borderRadius: 1,
+                                           border: '1px solid',
+                                           borderColor: 'divider'
+                                         }}
+                                       >
+                                         <Typography variant="body2" sx={{ fontWeight: 500, fontSize: '0.875rem' }}>
+                                           {group.name}
+                                         </Typography>
+                                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                                           <Typography 
+                                             variant="body2" 
+                                             sx={{ 
+                                               fontFamily: 'monospace',
+                                               bgcolor: 'grey.100',
+                                               px: 1,
+                                               py: 0.5,
+                                               borderRadius: 0.5,
+                                               fontSize: '0.75rem'
+                                             }}
+                                           >
+                                             {group.code}
+                                           </Typography>
+                                           <Tooltip title="Copy code">
+                                             <IconButton 
+                                               size="small"
+                                               onClick={() => {
+                                                 navigator.clipboard.writeText(group.code);
+                                                 enqueueSnackbar('Code copied to clipboard!', { variant: 'success' });
+                                               }}
+                                             >
+                                               <ShareIcon fontSize="small" />
+                                             </IconButton>
+                                           </Tooltip>
+                                         </Box>
+                                       </Box>
+                                     ))}
+                                   </Stack>
+                                 </Box>
+                               )}
+                             </>
+                           );
+                         })()}
                        </Card>
                      </Grid>
                      

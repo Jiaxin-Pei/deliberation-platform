@@ -115,9 +115,11 @@ const Space: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [accessGranted, setAccessGranted] = useState(false);
+  const [accessCode, setAccessCode] = useState(''); // Store the validated access code
   const [accessCodeEntry, setAccessCodeEntry] = useState('');
   const [accessCodeError, setAccessCodeError] = useState('');
   const [showAccessDialog, setShowAccessDialog] = useState(false);
+  const [validatingAccess, setValidatingAccess] = useState(false);
   const [refreshInterval, setRefreshInterval] = useState<NodeJS.Timeout | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [realComments, setRealComments] = useState<Record<string, any[]>>({});
@@ -136,12 +138,12 @@ const Space: React.FC = () => {
           if (module.type === 'comments') {
             const sourceTextModuleId = module.config?.sourceTextModuleId;
             if (sourceTextModuleId) {
-              fetchCommentsWithVotes(sourceTextModuleId, accessCodeEntry || undefined);
+              fetchCommentsWithVotes(sourceTextModuleId, accessCode || undefined);
             }
           } else if (module.type === 'opinion_distribution') {
             const sourceModuleId = module.config?.sourceLikertModuleId || module.config?.sourceSelectModuleId;
             if (sourceModuleId) {
-              fetchModuleResponses(sourceModuleId, accessCodeEntry || undefined);
+              fetchModuleResponses(sourceModuleId, accessCode || undefined);
             }
           }
         });
@@ -152,10 +154,11 @@ const Space: React.FC = () => {
         if (interval) clearInterval(interval);
       };
     }
-  }, [accessGranted, deliberation]);
+  }, [accessGranted, deliberation, accessCode]);
   
   const fetchDeliberation = async () => {
     try {
+      // First try to get the deliberation without access code to check its basic configuration
       const response = await apiService.getPublicDeliberation(id || '');
       const deliberationData = response.data;
       setDeliberation(deliberationData);
@@ -166,29 +169,65 @@ const Space: React.FC = () => {
         return;
       }
       
-      // Check access control
+      // Handle access control based on type
       const spaceAccessControl = deliberationData.config.space.accessControl;
+      
       if (spaceAccessControl.type === 'public') {
+        // For public access, no code needed
         setAccessGranted(true);
-        fetchResponseData();
+        setAccessCode(''); // Ensure no access code is set
+        await fetchResponseData();
       } else {
+        // For group or individual access, show dialog
         setShowAccessDialog(true);
       }
     } catch (err: any) {
-      setError(err.message || 'Failed to load deliberation');
+      if (err.response?.status === 403) {
+        setError('Access denied. This deliberation space may require access credentials.');
+      } else {
+        setError(err.response?.data?.detail || err.message || 'Failed to load deliberation');
+      }
     } finally {
       setLoading(false);
     }
   };
   
+  const validateAccessCode = async (code: string): Promise<boolean> => {
+    if (!deliberation || !code.trim()) return false;
+    
+    setValidatingAccess(true);
+    setAccessCodeError('');
+    
+    try {
+      // Try to get the deliberation with the access code
+      const response = await apiService.getPublicDeliberation(id || '', code);
+      
+      // If successful, the code is valid
+      return true;
+    } catch (err: any) {
+      if (err.response?.status === 403) {
+        setAccessCodeError('Invalid access code. Please check your code and try again.');
+      } else if (err.response?.status === 404) {
+        setAccessCodeError('Access code not found.');
+      } else {
+        setAccessCodeError(err.response?.data?.detail || 'Failed to validate access code');
+      }
+      return false;
+    } finally {
+      setValidatingAccess(false);
+    }
+  };
+  
   const fetchResponseData = async () => {
     try {
-      // Fetch response statistics
+      // For public spaces, call without access code
+      // For protected spaces, use the validated access code
       const response = await apiService.getDeliberationStats(id || '');
       setResponseData(response.data);
       setLastUpdated(new Date());
     } catch (err: any) {
       console.error('Failed to fetch response data:', err);
+      // Don't show error to user for stats fetch failure
     }
   };
 
@@ -222,8 +261,11 @@ const Space: React.FC = () => {
         setRealComments(prev => ({ ...prev, [moduleId]: processedComments }));
         console.log(`Fetched ${processedComments.length} real comments for module ${moduleId}`);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error(`Failed to fetch comments for module ${moduleId}:`, err);
+      if (err.response?.status === 403) {
+        setError('Access denied. Your access code may have expired or be invalid.');
+      }
       // Keep empty array as fallback
       setRealComments(prev => ({ ...prev, [moduleId]: [] }));
     } finally {
@@ -273,7 +315,7 @@ const Space: React.FC = () => {
       // Now get all responses to aggregate votes
       try {
         const statsResponse = await apiService.getDeliberationStats(id || '');
-        const deliberationResponse = await apiService.getPublicDeliberation(id || '');
+        const deliberationResponse = await apiService.getPublicDeliberation(id || '', accessCode);
         
         if (deliberationResponse.data && deliberationResponse.data.config.modules) {
           const modules = deliberationResponse.data.config.modules;
@@ -356,8 +398,11 @@ const Space: React.FC = () => {
       setRealComments(prev => ({ ...prev, [moduleId]: processedComments }));
       console.log(`Fetched ${processedComments.length} real comments with vote counts for module ${moduleId}`);
       
-    } catch (err) {
+    } catch (err: any) {
       console.error(`Failed to fetch comments for module ${moduleId}:`, err);
+      if (err.response?.status === 403) {
+        setError('Access denied. Your access code may have expired or be invalid.');
+      }
       // Keep empty array as fallback
       setRealComments(prev => ({ ...prev, [moduleId]: [] }));
     } finally {
@@ -375,8 +420,11 @@ const Space: React.FC = () => {
         setModuleResponses(prev => ({ ...prev, [moduleId]: response.data }));
         console.log(`Fetched ${response.data.length} responses for module ${moduleId}`);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error(`Failed to fetch responses for module ${moduleId}:`, err);
+      if (err.response?.status === 403) {
+        setError('Access denied. Your access code may have expired or be invalid.');
+      }
       // Keep empty array as fallback
       setModuleResponses(prev => ({ ...prev, [moduleId]: [] }));
     } finally {
@@ -385,35 +433,38 @@ const Space: React.FC = () => {
   };
   
   const handleAccessCodeSubmit = async () => {
-    if (!deliberation?.config.space?.accessControl) return;
-    
-    try {
-      setAccessCodeError('');
-      const accessControl = deliberation.config.space.accessControl;
-      
-      if (accessControl.type === 'group_code') {
-        const validCodes = accessControl.groups.map(group => group.code);
-        if (validCodes.includes(accessCodeEntry)) {
-          setAccessGranted(true);
-          setShowAccessDialog(false);
-          fetchResponseData();
-        } else {
-          setAccessCodeError('Invalid access code');
-        }
-      } else if (accessControl.type === 'individual_participation_code') {
-        // For individual codes, we'd need to validate against the backend
-        // For now, we'll accept any non-empty code
-        if (accessCodeEntry.trim()) {
-          setAccessGranted(true);
-          setShowAccessDialog(false);
-          fetchResponseData();
-        } else {
-          setAccessCodeError('Please enter a valid participation code');
-        }
-      }
-    } catch (err: any) {
-      setAccessCodeError(err.message || 'Failed to validate access code');
+    if (!deliberation?.config.space?.accessControl || !accessCodeEntry.trim()) {
+      setAccessCodeError('Please enter an access code');
+      return;
     }
+    
+    const isValid = await validateAccessCode(accessCodeEntry.trim());
+      
+    if (isValid) {
+      setAccessCode(accessCodeEntry.trim());
+          setAccessGranted(true);
+          setShowAccessDialog(false);
+      setAccessCodeError('');
+      await fetchResponseData();
+        }
+  };
+
+  const handleAccessCodeChange = (value: string) => {
+    setAccessCodeEntry(value);
+    setAccessCodeError(''); // Clear error when user types
+  };
+
+  const handleAccessDialogClose = () => {
+          setShowAccessDialog(false);
+    setAccessCodeEntry('');
+    setAccessCodeError('');
+  };
+
+  const handleRetryAccess = () => {
+    setError('');
+    setAccessGranted(false);
+    setAccessCode('');
+    setShowAccessDialog(true);
   };
   
   useEffect(() => {
@@ -432,18 +483,18 @@ const Space: React.FC = () => {
           const sourceTextModuleId = module.config?.sourceTextModuleId;
           if (sourceTextModuleId && !realComments[sourceTextModuleId] && !loadingComments[sourceTextModuleId]) {
             console.log(`Initial fetch of comments for module ${sourceTextModuleId}`);
-            fetchCommentsWithVotes(sourceTextModuleId, accessCodeEntry || undefined);
+            fetchCommentsWithVotes(sourceTextModuleId, accessCode || undefined);
           }
         } else if (module.type === 'opinion_distribution') {
           const sourceModuleId = module.config?.sourceLikertModuleId || module.config?.sourceSelectModuleId;
           if (sourceModuleId && !moduleResponses[sourceModuleId] && !loadingModuleResponses[sourceModuleId]) {
             console.log(`Initial fetch of responses for opinion distribution module ${sourceModuleId}`);
-            fetchModuleResponses(sourceModuleId, accessCodeEntry || undefined);
+            fetchModuleResponses(sourceModuleId, accessCode || undefined);
           }
         }
       });
     }
-  }, [accessGranted, deliberation]);
+  }, [accessGranted, deliberation, accessCode]);
   
   const renderResponseStatusModule = (module: SpaceModule) => {
     if (!responseData) return null;
@@ -555,6 +606,28 @@ const Space: React.FC = () => {
       );
     }
     
+    // Check if percentage display is enabled
+    const showPercentages = module.config?.showPercentages !== false;
+    
+    // Function to format Y-axis values as percentages
+    const formatYAxisTick = (value: number) => {
+      if (!showPercentages) return value.toString();
+      
+      const total = pieData.reduce((sum, item) => sum + item.value, 0);
+      if (total === 0) return '0%';
+      return `${Math.round((value / total) * 100)}%`;
+    };
+
+    // Function to format tooltip values
+    const formatTooltipValue = (value: number, name: string): [string, string] => {
+      const total = pieData.reduce((sum, item) => sum + item.value, 0);
+      if (showPercentages && total > 0) {
+        const percentage = Math.round((value / total) * 100);
+        return [`${value} responses (${percentage}%)`, 'Count'];
+      }
+      return [`${value} responses`, 'Count'];
+    };
+    
     return (
       <Card elevation={2} sx={{ height: '100%' }}>
         <CardContent>
@@ -573,8 +646,8 @@ const Space: React.FC = () => {
               <BarChart data={pieData}>
                 <CartesianGrid strokeDasharray="3 3" />
                 <XAxis dataKey="name" />
-                <YAxis />
-                <RechartsTooltip />
+                <YAxis tickFormatter={formatYAxisTick} />
+                <RechartsTooltip formatter={formatTooltipValue} />
                 <Bar dataKey="value" fill="#8884d8" />
               </BarChart>
             </ResponsiveContainer>
@@ -756,31 +829,7 @@ const Space: React.FC = () => {
     );
   }
   
-  if (error) {
-    return (
-      <Container maxWidth="lg" sx={{ py: 4 }}>
-        <Alert severity="error" sx={{ mb: 3 }}>
-          {error}
-        </Alert>
-        <Button variant="outlined" onClick={() => navigate('/')}>
-          Go to Home
-        </Button>
-      </Container>
-    );
-  }
-  
-  if (!deliberation || !deliberation.config.space?.enabled) {
-    return (
-      <Container maxWidth="lg" sx={{ py: 4 }}>
-        <Alert severity="info" sx={{ mb: 3 }}>
-          Space is not available for this deliberation.
-        </Alert>
-        <Button variant="outlined" onClick={() => navigate('/')}>
-          Go to Home
-        </Button>
-      </Container>
-    );
-  }
+  // Error and access handling is moved to after the access dialog section
   
   if (!accessGranted) {
     return (
@@ -804,7 +853,7 @@ const Space: React.FC = () => {
           </Paper>
         </Container>
         
-        <Dialog open={showAccessDialog} onClose={() => setShowAccessDialog(false)}>
+        <Dialog open={showAccessDialog} onClose={handleAccessDialogClose}>
           <DialogTitle>Enter Access Code</DialogTitle>
           <DialogContent>
             <TextField
@@ -815,19 +864,54 @@ const Space: React.FC = () => {
               fullWidth
               variant="outlined"
               value={accessCodeEntry}
-              onChange={(e) => setAccessCodeEntry(e.target.value)}
+              onChange={e => handleAccessCodeChange(e.target.value)}
               error={!!accessCodeError}
               helperText={accessCodeError}
+              disabled={validatingAccess}
             />
+            {validatingAccess && (
+              <LinearProgress sx={{ mt: 2 }} />
+            )}
           </DialogContent>
           <DialogActions>
-            <Button onClick={() => setShowAccessDialog(false)}>Cancel</Button>
-            <Button onClick={handleAccessCodeSubmit} variant="contained">
+            <Button onClick={handleAccessDialogClose} disabled={validatingAccess}>Cancel</Button>
+            <Button onClick={handleAccessCodeSubmit} variant="contained" disabled={validatingAccess}>
               Submit
             </Button>
           </DialogActions>
         </Dialog>
       </>
+    );
+  }
+  
+  if (error) {
+    return (
+      <Container maxWidth="lg" sx={{ py: 4 }}>
+        <Alert severity="error" sx={{ mb: 3 }}>
+          {error}
+        </Alert>
+        <Button variant="outlined" onClick={() => navigate('/')}>
+          Go to Home
+        </Button>
+        {error.includes('Access denied') && (
+          <Button variant="contained" onClick={handleRetryAccess} sx={{ ml: 1 }}>
+            Retry Access
+          </Button>
+        )}
+      </Container>
+    );
+  }
+  
+  if (!deliberation || !deliberation.config.space?.enabled) {
+    return (
+      <Container maxWidth="lg" sx={{ py: 4 }}>
+        <Alert severity="info" sx={{ mb: 3 }}>
+          Space is not available for this deliberation.
+        </Alert>
+        <Button variant="outlined" onClick={() => navigate('/')}>
+          Go to Home
+        </Button>
+      </Container>
     );
   }
   

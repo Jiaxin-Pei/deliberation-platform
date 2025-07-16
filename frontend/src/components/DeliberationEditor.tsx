@@ -61,6 +61,11 @@ import {
   Home as HomeIcon,
   ExitToApp as ExitToAppIcon,
   Assessment as AssessmentIcon,
+  Info as InfoIcon,
+  Public as PublicIcon,
+  Group as GroupIcon,
+  Person as PersonIcon,
+  ContentCopy as ContentCopyIcon,
 
 } from '@mui/icons-material';
 import { DragDropContext, Droppable, Draggable, DropResult } from 'react-beautiful-dnd';
@@ -180,7 +185,11 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
     exitPage: initialData.exitPage || defaultExitPage,
     accessControl: initialData.accessControl || defaultAccessControl,
     apiKeys: initialData.apiKeys || {},
-    space: initialData.space || defaultSpaceConfig,
+    space: initialData.space || {
+      ...defaultSpaceConfig,
+      // Ensure space access control matches landing page access control
+      accessControl: initialData.accessControl || defaultAccessControl,
+    },
   } : {
     title: '',
     description: '',
@@ -191,7 +200,11 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
     exitPage: defaultExitPage,
     accessControl: defaultAccessControl,
     apiKeys: {},
-    space: defaultSpaceConfig,
+    space: {
+      ...defaultSpaceConfig,
+      // Ensure space access control matches landing page access control
+      accessControl: defaultAccessControl,
+    },
   };
 
   const [deliberationData, setDeliberationData] = useState<DeliberationData>(initialDeliberationData);
@@ -561,6 +574,15 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
     setDeliberationData(prev => ({
       ...prev,
       accessControl,
+      // Also update space access control to match landing page access control
+      space: prev.space ? {
+        ...prev.space,
+        accessControl: {
+          ...accessControl,
+          // Keep existing groups if they exist
+          groups: accessControl.groups || []
+        }
+      } : prev.space
     }));
     
     // Clear access control validation errors when user makes changes
@@ -1522,38 +1544,130 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
                       
                       <Divider />
                       
-                      <Typography variant="h6" sx={{ fontWeight: 600 }}>
+                      <Box sx={{ mt: 2 }}>
+                        <Typography variant="h6" sx={{ fontWeight: 600, mb: 2 }}>
                         Space Access Control
                       </Typography>
                       
-                      <FormControl fullWidth size="small">
-                        <InputLabel>Access Type</InputLabel>
-                        <Select
-                          value={deliberationData.space?.accessControl?.type || 'public'}
-                          onChange={(e) => {
-                            setDeliberationData(prev => ({
-                              ...prev,
-                              space: {
-                                ...prev.space!,
-                                accessControl: {
-                                  ...prev.space!.accessControl,
-                                  type: e.target.value as 'public' | 'group_code' | 'individual_participation_code',
-                                }
-                              }
-                            }));
-                          }}
-                          label="Access Type"
+                        <Alert 
+                          severity="info" 
+                          sx={{ mb: 2 }}
+                          icon={<InfoIcon />}
                         >
-                          <MenuItem value="public">Public</MenuItem>
-                          <MenuItem value="group_code">Group Code</MenuItem>
-                          <MenuItem value="individual_participation_code">Individual Participation Code</MenuItem>
-                        </Select>
-                      </FormControl>
-                      
-                      <Typography variant="body2" color="text.secondary">
-                        Space access control determines who can view the live deliberation status. 
-                        This is independent of the deliberation participation access control.
+                          <Typography variant="body2" sx={{ fontWeight: 600, mb: 1 }}>
+                            Space access control is automatically set to match your landing page access control.
+                          </Typography>
+                          <Typography variant="body2">
+                            To change space access, modify the access control settings in the Landing Page configuration.
+                          </Typography>
+                        </Alert>
+                        
+                        <Box sx={{ 
+                          p: 2, 
+                          bgcolor: alpha(theme.palette.primary.main, 0.04),
+                          borderRadius: 1,
+                          border: `1px solid ${alpha(theme.palette.primary.main, 0.12)}`
+                        }}>
+                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+                            {deliberationData.accessControl.type === 'public' && (
+                              <>
+                                <PublicIcon color="primary" fontSize="small" />
+                                <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
+                                  Public Access
+                                </Typography>
+                              </>
+                            )}
+                            {deliberationData.accessControl.type === 'group_code' && (
+                              <>
+                                <GroupIcon color="primary" fontSize="small" />
+                                <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
+                                  Group Code Access
+                                </Typography>
+                              </>
+                            )}
+                            {deliberationData.accessControl.type === 'individual_participation_code' && (
+                              <>
+                                <PersonIcon color="primary" fontSize="small" />
+                                <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
+                                  Individual Participation Code
+                                </Typography>
+                              </>
+                            )}
+                          </Box>
+                          
+                          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                            {deliberationData.accessControl.type === 'public' && 
+                              'Anyone with the space link can view the live deliberation status and insights.'
+                            }
+                            {deliberationData.accessControl.type === 'group_code' && 
+                              'Only users with valid group codes can view the space. Share the codes below with your groups.'
+                            }
+                            {deliberationData.accessControl.type === 'individual_participation_code' && 
+                              'Only users with valid individual participation codes can view the space.'
+                            }
+                          </Typography>
+                          
+                          {deliberationData.accessControl.type === 'group_code' && deliberationData.accessControl.groups.length > 0 && (
+                            <Box sx={{ mt: 2 }}>
+                              <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 1 }}>
+                                Group Access Codes:
+                              </Typography>
+                              <Stack spacing={1}>
+                                {deliberationData.accessControl.groups.map((group) => (
+                                  <Box 
+                                    key={group.id}
+                                    sx={{ 
+                                      display: 'flex', 
+                                      justifyContent: 'space-between', 
+                                      alignItems: 'center',
+                                      p: 1,
+                                      bgcolor: 'background.paper',
+                                      borderRadius: 1,
+                                      border: `1px solid ${theme.palette.divider}`
+                                    }}
+                                  >
+                                    <Typography variant="body2" sx={{ fontWeight: 500 }}>
+                                      {group.name}
+                                    </Typography>
+                                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                                      <Typography 
+                                        variant="body2" 
+                                        sx={{ 
+                                          fontFamily: 'monospace',
+                                          bgcolor: 'grey.100',
+                                          px: 1,
+                                          py: 0.5,
+                                          borderRadius: 0.5,
+                                          fontSize: '0.875rem'
+                                        }}
+                                      >
+                                        {group.code}
+                                      </Typography>
+                                      <Tooltip title="Copy code">
+                                        <IconButton 
+                                          size="small"
+                                          onClick={() => navigator.clipboard.writeText(group.code)}
+                                        >
+                                          <ContentCopyIcon fontSize="small" />
+                                        </IconButton>
+                                      </Tooltip>
+                                    </Box>
+                                  </Box>
+                                ))}
+                              </Stack>
+                              <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
+                                Share these codes with the corresponding groups to allow them to access the space.
+                              </Typography>
+                            </Box>
+                          )}
+                          
+                          {deliberationData.accessControl.type === 'group_code' && deliberationData.accessControl.groups.length === 0 && (
+                            <Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic' }}>
+                              No groups configured. Configure groups in the Landing Page settings to enable group access.
                       </Typography>
+                          )}
+                        </Box>
+                      </Box>
                     </>
                   )}
                 </Stack>

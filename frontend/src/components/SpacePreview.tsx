@@ -10,6 +10,8 @@ import {
   Alert,
   alpha,
   useTheme,
+  CircularProgress,
+  Skeleton,
 } from '@mui/material';
 import {
   TrendingUp as TrendingUpIcon,
@@ -18,6 +20,7 @@ import {
   Comment as CommentIcon,
   CheckCircle as CheckCircleIcon,
   Schedule as ScheduleIcon,
+  ErrorOutline as ErrorIcon,
 } from '@mui/icons-material';
 import {
   BarChart,
@@ -52,31 +55,61 @@ interface SpacePreviewProps {
   deliberationStatus?: string;
 }
 
+interface RealDataState {
+  deliberationStats: any;
+  moduleAnalytics: Record<string, any>;
+  moduleResponses: Record<string, any[]>;
+  loading: boolean;
+  error: string | null;
+}
+
 const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#9370DB', '#FF6B6B'];
 
-// Mock data for preview
-const mockResponseData = {
-  total_responses: 47,
-  vote_counts: { 'Strongly Agree': 15, 'Agree': 18, 'Neutral': 8, 'Disagree': 4, 'Strongly Disagree': 2 },
-  vote_percentages: { 'Strongly Agree': 31.9, 'Agree': 38.3, 'Neutral': 17.0, 'Disagree': 8.5, 'Strongly Disagree': 4.3 },
-  response_timeline: [
-    { date: 'Day 1', count: 8 },
-    { date: 'Day 2', count: 15 },
-    { date: 'Day 3', count: 12 },
-    { date: 'Day 4', count: 7 },
-    { date: 'Day 5', count: 5 },
-  ]
-};
+// Process module responses to create analytics data
+const processModuleResponsesForAnalytics = (responses: any[]) => {
+  if (!responses || responses.length === 0) {
+    return {
+      vote_counts: {},
+      vote_percentages: {},
+      total_responses: 0,
+    };
+  }
 
-const mockComments = [
-  { text: "This policy would have significant positive impacts on our community.", votes: 12, timestamp: "2023-12-01T10:00:00Z" },
-  { text: "I have concerns about the implementation timeline.", votes: 8, timestamp: "2023-12-01T11:30:00Z" },
-  { text: "We need more public consultation before proceeding.", votes: 6, timestamp: "2023-12-01T09:45:00Z" },
-  { text: "This initiative aligns with our long-term goals.", votes: 9, timestamp: "2023-12-01T12:15:00Z" },
-  { text: "What about the budget implications?", votes: 5, timestamp: "2023-12-01T13:00:00Z" },
-  { text: "I support this proposal wholeheartedly.", votes: 11, timestamp: "2023-12-01T14:30:00Z" },
-  { text: "We should consider alternative approaches.", votes: 7, timestamp: "2023-12-01T15:00:00Z" },
-];
+  // Count responses by value
+  const voteCounts: Record<string, number> = {};
+  const totalResponses = responses.length;
+
+  responses.forEach(response => {
+    let value = response;
+    
+    // Handle different response formats
+    if (typeof response === 'object' && response !== null) {
+      if ('value' in response) {
+        value = response.value;
+      } else if ('rating' in response) {
+        value = response.rating;
+      } else if ('selected' in response) {
+        value = response.selected;
+      }
+    }
+    
+    // Convert value to string for consistent keys
+    const key = String(value);
+    voteCounts[key] = (voteCounts[key] || 0) + 1;
+  });
+
+  // Calculate percentages
+  const votePercentages: Record<string, number> = {};
+  Object.entries(voteCounts).forEach(([key, count]) => {
+    votePercentages[key] = (count / totalResponses) * 100;
+  });
+
+  return {
+    vote_counts: voteCounts,
+    vote_percentages: votePercentages,
+    total_responses: totalResponses,
+  };
+};
 
 const SpacePreview: React.FC<SpacePreviewProps> = ({
   spaceConfig,
@@ -85,29 +118,60 @@ const SpacePreview: React.FC<SpacePreviewProps> = ({
   deliberationStatus = 'active',
 }) => {
   const theme = useTheme();
-  const [realComments, setRealComments] = useState<Record<string, any[]>>({});
-  const [loadingComments, setLoadingComments] = useState<Record<string, boolean>>({});
-
-  // Fetch real comments for text modules
-  const fetchRealComments = async (moduleId: string) => {
-    try {
-      setLoadingComments(prev => ({ ...prev, [moduleId]: true }));
+  const [realData, setRealData] = useState<RealDataState>({
+    deliberationStats: null,
+    moduleAnalytics: {},
+    moduleResponses: {},
+    loading: true,
+    error: null,
+  });
       
-      // Try to get deliberation ID from URL context
+  // Extract deliberation ID from URL
+  const getDeliberationId = () => {
       const pathParts = window.location.pathname.split('/');
       const deliberationId = pathParts.find((part, idx) => 
         pathParts[idx - 1] === 'edit' || pathParts[idx - 1] === 'deliberation'
       );
+    return deliberationId;
+  };
+
+  // Fetch real data from API
+  useEffect(() => {
+    const fetchRealData = async () => {
+      const deliberationId = getDeliberationId();
       
       if (!deliberationId) {
-        console.warn('No deliberation ID found in URL for fetching comments');
+        console.warn('No deliberation ID found in URL for fetching real data');
+        setRealData(prev => ({ ...prev, loading: false, error: 'No deliberation ID found' }));
         return;
       }
 
-      const response = await apiService.getModuleResponses(deliberationId, moduleId);
-      
-      if (Array.isArray(response.data)) {
-        const processedComments = response.data.map((item: any, index: number) => {
+      try {
+        setRealData(prev => ({ ...prev, loading: true, error: null }));
+
+        // Fetch deliberation statistics
+        const statsResponse = await apiService.getDeliberationStats(deliberationId);
+        const deliberationStats = statsResponse.data;
+
+        // Fetch module analytics and responses for space modules
+        const moduleAnalytics: Record<string, any> = {};
+        const moduleResponses: Record<string, any[]> = {};
+
+        for (const spaceModule of spaceConfig.modules) {
+          if (spaceModule.type === 'response_status') {
+            // For response status, we already have the stats
+            continue;
+          }
+
+                     if (spaceModule.type === 'comments') {
+             // Fetch responses for comment modules
+             const sourceModuleId = spaceModule.config?.sourceTextModuleId;
+            if (sourceModuleId) {
+              try {
+                const responsesResponse = await apiService.getModuleResponses(deliberationId, sourceModuleId);
+                if (Array.isArray(responsesResponse.data)) {
+                  const processedComments = responsesResponse.data
+                    .map((item: any, index: number) => {
           let text = '';
           if (typeof item === 'string') {
             text = item;
@@ -122,55 +186,69 @@ const SpacePreview: React.FC<SpacePreviewProps> = ({
           return {
             id: item.id || index,
             text: text,
-            votes: Math.floor(Math.random() * 15) + 1, // Random votes for preview
+                        votes: item.votes || 0,
             timestamp: item.created_at || new Date().toISOString(),
           };
-        }).filter(comment => comment.text.trim() !== '');
-        
-        setRealComments(prev => ({ ...prev, [moduleId]: processedComments }));
+                    })
+                    .filter(comment => comment.text.trim() !== '')
+                    .sort((a, b) => {
+                                             if (spaceModule.config?.sortBy === 'votes') {
+                         return b.votes - a.votes; // Sort by votes for top comments
+                       }
+                       return new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime(); // Sort by date for recent comments
+                     });
+                   
+                   moduleResponses[spaceModule.id] = processedComments;
       }
-    } catch (err) {
-      console.error(`Failed to fetch comments for module ${moduleId}:`, err);
-      // Keep empty array as fallback
-      setRealComments(prev => ({ ...prev, [moduleId]: [] }));
-    } finally {
-      setLoadingComments(prev => ({ ...prev, [moduleId]: false }));
-    }
-  };
+              } catch (error) {
+                console.error(`Error fetching responses for module ${sourceModuleId}:`, error);
+              }
+            }
+          }
 
-  // Fetch real comments for all comments modules at the top level
-  // This hook must be called before any conditional returns to avoid hook violations
-  useEffect(() => {
-    // Only fetch if space is enabled
-    if (!spaceConfig.enabled) {
-      return;
-    }
-    
-    const enabledModules = spaceConfig.modules.filter(m => m.enabled).sort((a, b) => a.order - b.order);
-    const commentsModules = enabledModules.filter(m => m.type === 'comments');
-    
-    commentsModules.forEach(module => {
-      const sourceTextModuleId = module.config?.sourceTextModuleId;
-      if (sourceTextModuleId && !realComments[sourceTextModuleId] && !loadingComments[sourceTextModuleId]) {
-        fetchRealComments(sourceTextModuleId);
+           if (spaceModule.type === 'opinion_distribution') {
+             // Fetch analytics for analysis modules
+             const sourceModuleId = spaceModule.config?.sourceLikertModuleId || spaceModule.config?.sourceSelectModuleId;
+             if (sourceModuleId) {
+               try {
+                 const responsesResponse = await apiService.getModuleResponses(deliberationId, sourceModuleId);
+                 
+                 // Process responses to create analytics data
+                 const processedAnalytics = processModuleResponsesForAnalytics(responsesResponse.data);
+                 
+                 moduleAnalytics[spaceModule.id] = processedAnalytics;
+               } catch (error) {
+                 console.error(`Error fetching responses for module ${sourceModuleId}:`, error);
+               }
+             }
+           }
+        }
+
+        setRealData({
+          deliberationStats,
+          moduleAnalytics,
+          moduleResponses,
+          loading: false,
+          error: null,
+        });
+
+      } catch (error) {
+        console.error('Error fetching real data:', error);
+        setRealData(prev => ({ 
+          ...prev, 
+          loading: false, 
+          error: error instanceof Error ? error.message : 'Failed to fetch data' 
+        }));
       }
-    });
-  }, [spaceConfig.enabled, spaceConfig.modules, realComments, loadingComments]);
+    };
 
-  if (!spaceConfig.enabled) {
-    return (
-      <Paper sx={{ p: 4, textAlign: 'center', bgcolor: 'grey.50' }}>
-        <Typography variant="h6" color="text.secondary">
-          Space Preview
-        </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-          Enable space to see preview
-        </Typography>
-      </Paper>
-    );
-  }
+    if (spaceConfig.enabled) {
+      fetchRealData();
+    }
+  }, [spaceConfig.enabled, spaceConfig.modules, deliberationStatus]);
 
-  const enabledModules = spaceConfig.modules.filter(m => m.enabled).sort((a, b) => a.order - b.order);
+  // Get enabled modules
+  const enabledModules = spaceConfig.modules.filter(module => module.enabled !== false);
 
   const renderSpaceModule = (module: SpaceModule) => {
     const getGridSize = () => {
@@ -185,6 +263,44 @@ const SpacePreview: React.FC<SpacePreviewProps> = ({
         default: return 300;
       }
     };
+
+    // Show loading skeleton if data is still loading
+    if (realData.loading) {
+      return (
+        <Grid item xs={12} md={getGridSize()} key={module.id}>
+          <Card elevation={2} sx={{ height: getHeight() }}>
+            <CardContent>
+              <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
+                <Skeleton variant="circular" width={24} height={24} sx={{ mr: 1 }} />
+                <Skeleton variant="text" width={120} height={24} />
+              </Box>
+              <Skeleton variant="rectangular" width="100%" height={getHeight() - 100} />
+            </CardContent>
+          </Card>
+        </Grid>
+      );
+    }
+
+    // Show error state if there's an error
+    if (realData.error) {
+      return (
+        <Grid item xs={12} md={getGridSize()} key={module.id}>
+          <Card elevation={2} sx={{ height: getHeight() }}>
+            <CardContent>
+              <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
+                <ErrorIcon color="error" sx={{ mr: 1 }} />
+                <Typography variant="h6" sx={{ fontWeight: 600 }}>
+                  {module.title}
+                </Typography>
+              </Box>
+              <Alert severity="error" sx={{ mt: 2 }}>
+                Unable to load data: {realData.error}
+              </Alert>
+            </CardContent>
+          </Card>
+        </Grid>
+      );
+    }
 
     switch (module.type) {
       case 'response_status':
@@ -203,7 +319,7 @@ const SpacePreview: React.FC<SpacePreviewProps> = ({
                   <Grid item xs={12} sm={6}>
                     <Box sx={{ textAlign: 'center' }}>
                       <Typography variant="h3" color="primary" sx={{ fontWeight: 700 }}>
-                        {mockResponseData.total_responses}
+                        {realData.deliberationStats?.total_responses || 0}
                       </Typography>
                       <Typography variant="body2" color="text.secondary">
                         Total Responses
@@ -222,10 +338,10 @@ const SpacePreview: React.FC<SpacePreviewProps> = ({
                   </Grid>
                 </Grid>
 
-                {module.config?.showResponseRate && (
+                {realData.deliberationStats?.participant_count && (
                   <Box sx={{ mt: 2, textAlign: 'center' }}>
                     <Typography variant="body2" color="text.secondary">
-                      Response Rate: 78%
+                      {realData.deliberationStats.participant_count} participants
                     </Typography>
                   </Box>
                 )}
@@ -234,11 +350,107 @@ const SpacePreview: React.FC<SpacePreviewProps> = ({
           </Grid>
         );
 
-      case 'opinion_distribution':
-        const sourceModuleId = module.config?.sourceLikertModuleId || module.config?.sourceSelectModuleId;
-        const sourceModule = deliberationModules.find(m => m.id === sourceModuleId);
+      case 'comments':
+        const comments = realData.moduleResponses[module.id] || [];
+        const sortBy = module.config?.sortBy || 'time';
         
-        if (!sourceModule) {
+        // Sort comments based on configuration
+        const sortedComments = [...comments].sort((a, b) => {
+          if (sortBy === 'votes') {
+            return b.votes - a.votes;
+          }
+          return new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime();
+        });
+        
+        return (
+          <Grid item xs={12} md={getGridSize()} key={module.id}>
+            <Card elevation={2} sx={{ height: getHeight() }}>
+              <CardContent>
+                <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
+                  <CommentIcon color="primary" sx={{ mr: 1 }} />
+                  <Typography variant="h6" sx={{ fontWeight: 600 }}>
+                    {module.title}
+                  </Typography>
+                </Box>
+                
+                <Box sx={{ maxHeight: getHeight() - 80, overflowY: 'auto' }}>
+                  {sortedComments.length === 0 ? (
+                    <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 2 }}>
+                      No comments yet
+                    </Typography>
+                  ) : (
+                    sortedComments.slice(0, module.config?.maxComments || 5).map((comment: any, index: number) => (
+                      <Box key={comment.id || index} sx={{ mb: 2, pb: 2, borderBottom: `1px solid ${theme.palette.divider}` }}>
+                        <Typography variant="body2" sx={{ mb: 1 }}>
+                          {comment.text}
+                        </Typography>
+                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <Typography variant="caption" color="text.secondary">
+                            {new Date(comment.timestamp).toLocaleDateString()}
+                          </Typography>
+                          {comment.votes > 0 && (
+                            <Chip 
+                              label={`${comment.votes} votes`} 
+                              size="small" 
+                              color="primary" 
+                              variant={sortBy === 'votes' ? 'filled' : 'outlined'}
+                            />
+                          )}
+                        </Box>
+                      </Box>
+                    ))
+                  )}
+                </Box>
+              </CardContent>
+            </Card>
+          </Grid>
+        );
+        return (
+          <Grid item xs={12} md={getGridSize()} key={module.id}>
+            <Card elevation={2} sx={{ height: getHeight() }}>
+              <CardContent>
+                <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
+                  <TrendingUpIcon color="primary" sx={{ mr: 1 }} />
+                  <Typography variant="h6" sx={{ fontWeight: 600 }}>
+                    {module.title}
+                  </Typography>
+                </Box>
+                
+                <Box sx={{ maxHeight: getHeight() - 80, overflowY: 'auto' }}>
+                  {comments.length === 0 ? (
+                    <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 2 }}>
+                      No comments yet
+                    </Typography>
+                  ) : (
+                    comments.slice(0, module.config?.maxComments || 5).map((comment: any, index: number) => (
+                      <Box key={comment.id || index} sx={{ mb: 2, pb: 2, borderBottom: `1px solid ${theme.palette.divider}` }}>
+                        <Typography variant="body2" sx={{ mb: 1 }}>
+                          {comment.text}
+                        </Typography>
+                        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <Typography variant="caption" color="text.secondary">
+                            {new Date(comment.timestamp).toLocaleDateString()}
+                          </Typography>
+                          <Chip 
+                            label={`${comment.votes} votes`} 
+                            size="small" 
+                            color="primary" 
+                            variant="filled"
+                          />
+                        </Box>
+                      </Box>
+                    ))
+                  )}
+                </Box>
+              </CardContent>
+            </Card>
+          </Grid>
+        );
+
+      case 'opinion_distribution':
+        const analyticsData = realData.moduleAnalytics[module.id];
+        
+        if (!analyticsData) {
           return (
             <Grid item xs={12} md={getGridSize()} key={module.id}>
               <Card elevation={2} sx={{ height: getHeight() }}>
@@ -249,20 +461,120 @@ const SpacePreview: React.FC<SpacePreviewProps> = ({
                       {module.title}
                     </Typography>
                   </Box>
-                  <Alert severity="warning">
-                    No source module selected for this chart
-                  </Alert>
+                  <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 2 }}>
+                    No data available yet
+                  </Typography>
                 </CardContent>
               </Card>
             </Grid>
           );
         }
 
-        const pieData = Object.entries(mockResponseData.vote_counts).map(([key, value]) => ({
+        // Process analytics data for charts
+        const chartData = analyticsData.vote_counts ? 
+          Object.entries(analyticsData.vote_counts).map(([key, value]) => ({
           name: key,
-          value,
-          percentage: (mockResponseData.vote_percentages as any)[key] || 0
-        }));
+            value: value as number,
+            percentage: analyticsData.vote_percentages?.[key] || 0
+          })) : [];
+
+        const chartType = module.config?.chartType || 'pie';
+        const showPercentages = module.config?.showPercentages !== false;
+
+        // Function to format Y-axis values as percentages
+        const formatYAxisTick = (value: number) => {
+          if (!showPercentages) return value.toString();
+          
+          const total = chartData.reduce((sum, item) => sum + item.value, 0);
+          if (total === 0) return '0%';
+          return `${Math.round((value / total) * 100)}%`;
+        };
+
+        // Function to format tooltip values
+        const formatTooltipValue = (value: number, name: string): [string, string] => {
+          const total = chartData.reduce((sum, item) => sum + item.value, 0);
+          if (showPercentages && total > 0) {
+            const percentage = Math.round((value / total) * 100);
+            return [`${value} responses (${percentage}%)`, 'Count'];
+          }
+          return [`${value} responses`, 'Count'];
+        };
+
+        const renderChart = () => {
+          if (chartType === 'bar') {
+            return (
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={chartData}>
+                  <CartesianGrid strokeDasharray="3 3" />
+                  <XAxis 
+                    dataKey="name" 
+                    fontSize={12}
+                    tick={{ fill: theme.palette.text.secondary }}
+                  />
+                  <YAxis 
+                    fontSize={12}
+                    tick={{ fill: theme.palette.text.secondary }}
+                    tickFormatter={formatYAxisTick}
+                  />
+                  <RechartsTooltip 
+                    formatter={formatTooltipValue}
+                  />
+                  <Bar dataKey="value" fill={theme.palette.primary.main}>
+                    {chartData.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                    ))}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            );
+          } else if (chartType === 'doughnut') {
+            return (
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={chartData}
+                    cx="50%"
+                    cy="50%"
+                    labelLine={false}
+                    label={({ name, percentage }) => `${name} (${percentage.toFixed(1)}%)`}
+                    outerRadius={80}
+                    innerRadius={40}
+                    fill="#8884d8"
+                    dataKey="value"
+                  >
+                    {chartData.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                    ))}
+                  </Pie>
+                  <RechartsTooltip />
+                </PieChart>
+              </ResponsiveContainer>
+            );
+          } else {
+            // Default to pie chart
+            return (
+              <ResponsiveContainer width="100%" height="100%">
+                <PieChart>
+                  <Pie
+                    data={chartData}
+                    cx="50%"
+                    cy="50%"
+                    labelLine={false}
+                    label={({ name, percentage }) => `${name} (${percentage.toFixed(1)}%)`}
+                    outerRadius={80}
+                    fill="#8884d8"
+                    dataKey="value"
+                  >
+                    {chartData.map((entry, index) => (
+                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                    ))}
+                  </Pie>
+                  <RechartsTooltip />
+                </PieChart>
+              </ResponsiveContainer>
+            );
+          }
+        };
 
         return (
           <Grid item xs={12} md={getGridSize()} key={module.id}>
@@ -274,49 +586,41 @@ const SpacePreview: React.FC<SpacePreviewProps> = ({
                     {module.title}
                   </Typography>
                 </Box>
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                  Source: {sourceModule.title}
-                </Typography>
                 
-                <ResponsiveContainer width="100%" height={getHeight() - 120}>
-                  {module.config?.chartType === 'bar' ? (
-                    <BarChart data={pieData}>
-                      <CartesianGrid strokeDasharray="3 3" />
-                      <XAxis dataKey="name" />
-                      <YAxis />
-                      <RechartsTooltip />
-                      <Bar dataKey="value" fill={theme.palette.primary.main} />
-                    </BarChart>
-                  ) : (
-                    <PieChart>
-                      <Pie
-                        data={pieData}
-                        cx="50%"
-                        cy="50%"
-                        labelLine={false}
-                        label={module.config?.showPercentages !== false ? 
-                          ({ name, percentage }) => `${name}: ${percentage.toFixed(1)}%` :
-                          ({ name }) => name
-                        }
-                        outerRadius={Math.min((getHeight() - 120) / 3, 80)}
-                        innerRadius={module.config?.chartType === 'doughnut' ? Math.min((getHeight() - 120) / 6, 40) : 0}
-                        fill="#8884d8"
-                        dataKey="value"
-                      >
-                        {pieData.map((entry, index) => (
-                          <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                {chartData.length > 0 ? (
+                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                    <Box sx={{ height: 200 }}>
+                      {renderChart()}
+                    </Box>
+                    
+                    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+                      {chartData.map((item, index) => (
+                        <Chip
+                          key={item.name}
+                          label={`${item.name}: ${item.value}`}
+                          size="small"
+                          sx={{ 
+                            backgroundColor: alpha(COLORS[index % COLORS.length], 0.1),
+                            color: COLORS[index % COLORS.length],
+                            border: `1px solid ${COLORS[index % COLORS.length]}`,
+                          }}
+                        />
                         ))}
-                      </Pie>
-                      <RechartsTooltip />
-                    </PieChart>
-                  )}
-                </ResponsiveContainer>
+                    </Box>
+                  </Box>
+                ) : (
+                  <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 2 }}>
+                    No analysis data available yet
+                  </Typography>
+                )}
               </CardContent>
             </Card>
           </Grid>
         );
 
       case 'response_timeline':
+        const timelineData = realData.deliberationStats?.response_timeline || [];
+        
         return (
           <Grid item xs={12} md={getGridSize()} key={module.id}>
             <Card elevation={2} sx={{ height: getHeight() }}>
@@ -328,115 +632,56 @@ const SpacePreview: React.FC<SpacePreviewProps> = ({
                   </Typography>
                 </Box>
                 
-                <ResponsiveContainer width="100%" height={getHeight() - 100}>
-                  <AreaChart data={mockResponseData.response_timeline}>
+                {timelineData.length > 0 ? (
+                  <Box sx={{ height: getHeight() - 80 }}>
+                    <ResponsiveContainer width="100%" height="100%">
+                      <AreaChart data={timelineData}>
                     <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis dataKey="date" />
-                    <YAxis />
+                        <XAxis 
+                          dataKey="date" 
+                          fontSize={12}
+                          tick={{ fill: theme.palette.text.secondary }}
+                        />
+                        <YAxis 
+                          fontSize={12}
+                          tick={{ fill: theme.palette.text.secondary }}
+                        />
                     <RechartsTooltip />
                     <Area
                       type="monotone"
                       dataKey="count"
                       stroke={theme.palette.primary.main}
-                      fill={alpha(theme.palette.primary.main, 0.3)}
+                          fill={theme.palette.primary.main}
+                          fillOpacity={0.6}
                     />
                   </AreaChart>
                 </ResponsiveContainer>
-              </CardContent>
-            </Card>
-          </Grid>
-        );
-
-      case 'comments':
-        const sourceTextModuleId = module.config?.sourceTextModuleId;
-        const sourceTextModule = deliberationModules.find(m => m.id === sourceTextModuleId);
-        const maxComments = module.config?.maxComments || 10;
-        const sortBy = module.config?.sortBy || 'votes';
-        
-        if (!sourceTextModule) {
-          return (
-            <Grid item xs={12} md={getGridSize()} key={module.id}>
-              <Card elevation={2} sx={{ height: getHeight() }}>
-                <CardContent>
-                  <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
-                    <CommentIcon color="primary" sx={{ mr: 1 }} />
-                    <Typography variant="h6" sx={{ fontWeight: 600 }}>
-                      {module.title}
-                    </Typography>
                   </Box>
-                  <Alert severity="warning">
-                    No source text module selected for comments
-                  </Alert>
-                </CardContent>
-              </Card>
-            </Grid>
-          );
-        }
-
-        // Use real comments if available, otherwise fallback to mock
-        const commentsToUse = sourceTextModuleId ? (realComments[sourceTextModuleId] || mockComments) : mockComments;
-        
-        // Apply sorting to comments
-        let sortedComments = [...commentsToUse];
-        if (sortBy === 'votes') {
-          sortedComments.sort((a, b) => b.votes - a.votes);
-        } else if (sortBy === 'time') {
-          sortedComments.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
-        } else if (sortBy === 'random') {
-          sortedComments.sort(() => Math.random() - 0.5);
-        }
-
-        const displayedComments = sortedComments.slice(0, maxComments);
-
-        return (
-          <Grid item xs={12} md={getGridSize()} key={module.id}>
-            <Card elevation={2} sx={{ height: getHeight() }}>
-              <CardContent>
-                <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
-                  <CommentIcon color="primary" sx={{ mr: 1 }} />
-                  <Typography variant="h6" sx={{ fontWeight: 600 }}>
-                    {module.title}
+                ) : (
+                  <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 2 }}>
+                    No timeline data available yet
                   </Typography>
-                </Box>
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                  Source: {sourceTextModule.title} • {sortBy === 'votes' ? 'Most voted' : sortBy === 'time' ? 'Most recent' : 'Random order'} • Showing {displayedComments.length} of {commentsToUse.length}
-                  {sourceTextModuleId && loadingComments[sourceTextModuleId] && ' • Loading real comments...'}
-                  {sourceTextModuleId && realComments[sourceTextModuleId] && ' • Real comments'}
-                  {sourceTextModuleId && !realComments[sourceTextModuleId] && !loadingComments[sourceTextModuleId] && ' • Preview mode'}
-                </Typography>
-                
-                <Box sx={{ maxHeight: getHeight() - 120, overflow: 'auto' }}>
-                  {displayedComments.map((comment, index) => (
-                    <Paper key={comment.id || index} variant="outlined" sx={{ p: 2, mb: 1 }}>
-                      <Typography variant="body2" sx={{ mb: 1 }}>
-                        {comment.text}
-                      </Typography>
-                      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <Chip 
-                          label={`${comment.votes} votes`} 
-                          size="small" 
-                          color="primary" 
-                          variant="outlined" 
-                        />
-                        <Typography variant="caption" color="text.secondary">
-                          {new Date(comment.timestamp).toLocaleDateString()}
-                        </Typography>
-                      </Box>
-                    </Paper>
-                  ))}
-                  {displayedComments.length === 0 && (
-                    <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 2 }}>
-                      {sourceTextModuleId && loadingComments[sourceTextModuleId] ? 'Loading comments...' : 'No comments available yet'}
-                    </Typography>
-                  )}
-                </Box>
+                )}
               </CardContent>
             </Card>
           </Grid>
         );
 
       default:
-        return null;
+        return (
+          <Grid item xs={12} md={getGridSize()} key={module.id}>
+            <Card elevation={2} sx={{ height: getHeight() }}>
+              <CardContent>
+                  <Typography variant="h6" sx={{ fontWeight: 600 }}>
+                    {module.title}
+                  </Typography>
+                <Typography variant="body2" color="text.secondary">
+                  Module type: {module.type}
+                </Typography>
+              </CardContent>
+            </Card>
+          </Grid>
+        );
     }
   };
 
@@ -470,7 +715,7 @@ const SpacePreview: React.FC<SpacePreviewProps> = ({
             variant="outlined"
           />
           <Typography variant="caption" color="text.secondary">
-            Preview Mode
+            {realData.loading ? 'Loading...' : 'Preview Mode'}
           </Typography>
         </Box>
       </Paper>
