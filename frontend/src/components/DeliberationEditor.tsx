@@ -228,7 +228,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
   const [deliberationSettingsExpanded, setDeliberationSettingsExpanded] = useState(true);
 
   // New state for page/module tree structure
-  const [expandedPages, setExpandedPages] = useState<Set<number>>(new Set([0])); // Start with first page expanded
+  const [expandedPages, setExpandedPages] = useState<Set<number>>(new Set()); // Start with no pages expanded
   const [selectedPageId, setSelectedPageId] = useState<string | null>(null); // Track selected page ID
   const [selectedType, setSelectedType] = useState<'page' | 'module' | 'landing' | 'exit' | 'space_module' | null>(null); // Track what type is selected
   
@@ -914,53 +914,116 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
     });
   };
 
-  // Drag and drop
-  const handleModuleDragEnd = (result: DropResult) => {
+  // Drag and drop - Unified handler for both pages and modules
+  const handleDragEnd = (result: DropResult) => {
     const { source, destination } = result;
     
     if (!destination) return;
 
-    const currentPageModules = getCurrentPageModules();
-    const otherModules = deliberationData.modules.filter(m => m.pageIndex !== selectedPageIndex);
-    
-    const [movedModule] = currentPageModules.splice(source.index, 1);
-    currentPageModules.splice(destination.index, 0, movedModule);
-    
-    const updatedModules = [...otherModules, ...currentPageModules];
-    
-    setDeliberationData(prev => ({
-      ...prev,
-      modules: updatedModules,
-    }));
-  };
+    const { droppableId: sourceDroppableId, index: sourceIndex } = source;
+    const { droppableId: destinationDroppableId, index: destinationIndex } = destination;
 
-  const handlePageDragEnd = (result: DropResult) => {
-    const { source, destination } = result;
-    
-    if (!destination) return;
+    // Handle page reordering
+    if (sourceDroppableId === 'pages' && destinationDroppableId === 'pages') {
+      const updatedPages = Array.from(deliberationData.pages);
+      const [movedPage] = updatedPages.splice(sourceIndex, 1);
+      updatedPages.splice(destinationIndex, 0, movedPage);
 
-    const updatedPages = Array.from(deliberationData.pages);
-    const [movedPage] = updatedPages.splice(source.index, 1);
-    updatedPages.splice(destination.index, 0, movedPage);
+      // Update page orders
+      const reorderedPages = updatedPages.map((page, index) => ({
+        ...page,
+        order: index,
+      }));
 
-    // Update page orders
-    const reorderedPages = updatedPages.map((page, index) => ({
-      ...page,
-      order: index,
-    }));
+      // Update module page indices to match new page order
+      const updatedModules = deliberationData.modules.map(module => {
+        const oldPageIndex = module.pageIndex;
+        const newPageIndex = reorderedPages.findIndex(p => p.order === oldPageIndex);
+        return { ...module, pageIndex: newPageIndex >= 0 ? newPageIndex : oldPageIndex };
+      });
 
-    // Update module page indices
-    const updatedModules = deliberationData.modules.map(module => {
-      const oldPageIndex = module.pageIndex;
-      const newPageIndex = reorderedPages.findIndex(p => p.order === oldPageIndex);
-      return { ...module, pageIndex: newPageIndex >= 0 ? newPageIndex : oldPageIndex };
-    });
+      setDeliberationData(prev => ({
+        ...prev,
+        pages: reorderedPages,
+        modules: updatedModules,
+      }));
+      return;
+    }
 
-    setDeliberationData(prev => ({
-      ...prev,
-      pages: reorderedPages,
-      modules: updatedModules,
-    }));
+    // Handle module movement (both within page and cross-page)
+    if (sourceDroppableId.startsWith('modules-page-') && destinationDroppableId.startsWith('modules-page-')) {
+      // Extract page indices from droppable IDs
+      const sourcePageIndex = parseInt(sourceDroppableId.replace('modules-page-', ''));
+      const destinationPageIndex = parseInt(destinationDroppableId.replace('modules-page-', ''));
+
+      // Validate page indices
+      if (isNaN(sourcePageIndex) || isNaN(destinationPageIndex)) {
+        console.error('❌ Invalid page indices:', { sourcePageIndex, destinationPageIndex });
+        return;
+      }
+
+      // Get all modules
+      const allModules = [...deliberationData.modules];
+      
+      if (sourcePageIndex === destinationPageIndex) {
+        // Same page reordering - simpler logic
+        const pageModules = allModules.filter(m => m.pageIndex === sourcePageIndex);
+        const otherModules = allModules.filter(m => m.pageIndex !== sourcePageIndex);
+        
+        // Reorder modules within the page
+        const [movedModule] = pageModules.splice(sourceIndex, 1);
+        pageModules.splice(destinationIndex, 0, movedModule);
+        
+        // Combine all modules back together
+        const updatedModules = [...otherModules, ...pageModules];
+        
+        setDeliberationData(prev => ({
+          ...prev,
+          modules: updatedModules,
+        }));
+      } else {
+        // Cross-page movement
+        const sourcePageModules = allModules.filter(m => m.pageIndex === sourcePageIndex);
+        const movedModule = sourcePageModules[sourceIndex];
+        
+        if (!movedModule) {
+          console.error('❌ No module found at source index:', sourceIndex, 'in page:', sourcePageIndex);
+          return;
+        }
+
+        // Remove the moved module from all modules
+        const modulesWithoutMoved = allModules.filter(m => m.id !== movedModule.id);
+        
+        // Update the moved module's page index
+        const updatedMovedModule = {
+          ...movedModule,
+          pageIndex: destinationPageIndex
+        };
+
+        // Get destination page modules (excluding the moved module)
+        const destinationPageModules = modulesWithoutMoved.filter(m => m.pageIndex === destinationPageIndex);
+        
+        // Insert the moved module at the correct position
+        destinationPageModules.splice(destinationIndex, 0, updatedMovedModule);
+        
+        // Combine all modules: other pages + updated destination page
+        const otherPagesModules = modulesWithoutMoved.filter(m => m.pageIndex !== destinationPageIndex);
+        const updatedModules = [...otherPagesModules, ...destinationPageModules];
+
+        setDeliberationData(prev => ({
+          ...prev,
+          modules: updatedModules,
+        }));
+
+        // Expand the destination page and select the module
+        setExpandedPages(prev => new Set([...Array.from(prev), destinationPageIndex]));
+        setSelectedModuleId(movedModule.id);
+        setSelectedPageIndex(destinationPageIndex);
+        setSelectedType('module');
+        setSelectedPageId(null);
+        setSelectedSpaceModuleId(null);
+      }
+    }
   };
 
   // Preview handlers
@@ -1718,219 +1781,247 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
                 </Box>
 
                 {/* Pages and Modules Tree */}
-
-            <DragDropContext onDragEnd={handlePageDragEnd}>
-              <Droppable droppableId="pages">
-                {(provided) => (
-                  <List
-                    {...provided.droppableProps}
-                    ref={provided.innerRef}
-                    dense
-                    sx={{ py: 0 }}
-                  >
-                    {deliberationData.pages
-                      .sort((a, b) => a.order - b.order)
-                      .map((page, index) => (
-                        <React.Fragment key={page.id}>
-                          {/* Page Row */}
-                          <Draggable draggableId={page.id} index={index}>
-                            {(provided, snapshot) => (
-                              <ListItem
-                                ref={provided.innerRef}
-                                {...provided.draggableProps}
-                                selected={selectedPageId === page.id && selectedType === 'page'}
-                                sx={{
-                                  cursor: 'pointer',
-                                  backgroundColor: snapshot.isDragging ? alpha(theme.palette.primary.main, 0.1) : 'inherit',
-                                  '&.Mui-selected': {
-                                    backgroundColor: alpha(theme.palette.primary.main, 0.1),
-                                    '&:hover': {
-                                      backgroundColor: alpha(theme.palette.primary.main, 0.15),
-                                    },
-                                  },
-                                }}
-                              >
-                                <ListItemIcon
-                                  {...provided.dragHandleProps}
-                                  sx={{ minWidth: 32 }}
-                                >
-                                  <DragIcon fontSize="small" />
-                                </ListItemIcon>
-                                <ListItemIcon 
-                                  sx={{ minWidth: 32, cursor: 'pointer' }}
-                                  onClick={() => handlePageToggle(page.order)}
-                                >
-                                  <ExpandMoreIcon 
-                                    fontSize="small" 
-                                    sx={{ 
-                                      transform: expandedPages.has(page.order) ? 'rotate(0deg)' : 'rotate(-90deg)',
-                                      transition: 'transform 0.2s ease'
-                                    }}
-                                  />
-                                </ListItemIcon>
-                                <ListItemIcon sx={{ minWidth: 32 }}>
-                                  <PageIcon color={selectedPageId === page.id && selectedType === 'page' ? 'primary' : 'inherit'} />
-                                </ListItemIcon>
-                                <ListItemText
-                                  primary={page.title}
-                                  secondary={`${deliberationData.modules.filter(m => m.pageIndex === page.order).length} modules`}
-                                  onClick={() => handlePageSelect(page.id, page.order)}
-                                />
-                                <ListItemSecondaryAction>
-                                  <IconButton
-                                    size="small"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      handleDeletePage(page.order);
-                                    }}
-                                    disabled={deliberationData.totalPages <= 1}
-                                  >
-                                    <DeleteIcon fontSize="small" />
-                                  </IconButton>
-                                </ListItemSecondaryAction>
-                              </ListItem>
-                            )}
-                          </Draggable>
-                          
-                          {/* Modules under this page */}
-                          {expandedPages.has(page.order) && (
-                            <Box sx={{ ml: 4 }}>
-                              <DragDropContext onDragEnd={handleModuleDragEnd}>
-                                <Droppable droppableId={`modules-page-${page.order}`}>
-                                  {(provided) => (
-                                    <List
-                                      {...provided.droppableProps}
+                
+                <DragDropContext onDragEnd={handleDragEnd}>
+                  <List dense sx={{ py: 0 }}>
+                    {/* Pages List */}
+                    <Droppable droppableId="pages">
+                      {(provided) => (
+                        <div
+                          {...provided.droppableProps}
+                          ref={provided.innerRef}
+                        >
+                          {deliberationData.pages
+                            .sort((a, b) => a.order - b.order)
+                            .map((page, index) => (
+                              <React.Fragment key={page.id}>
+                                {/* Page Row */}
+                                <Draggable draggableId={`page-${page.id}`} index={index}>
+                                  {(provided, snapshot) => (
+                                    <ListItem
                                       ref={provided.innerRef}
-                                      dense
-                                      sx={{ py: 0 }}
+                                      {...provided.draggableProps}
+                                      selected={selectedPageId === page.id && selectedType === 'page'}
+                                      sx={{
+                                        cursor: 'pointer',
+                                        backgroundColor: snapshot.isDragging ? alpha(theme.palette.primary.main, 0.1) : 'inherit',
+                                        '&.Mui-selected': {
+                                          backgroundColor: alpha(theme.palette.primary.main, 0.1),
+                                          '&:hover': {
+                                            backgroundColor: alpha(theme.palette.primary.main, 0.15),
+                                          },
+                                        },
+                                      }}
                                     >
-                                      {deliberationData.modules
-                                        .filter(m => m.pageIndex === page.order)
-                                        .map((module, moduleIndex) => (
-                                          <Draggable key={module.id} draggableId={module.id} index={moduleIndex}>
-                                            {(provided, snapshot) => (
-                                              <ListItem
-                                                ref={provided.innerRef}
-                                                {...provided.draggableProps}
-                                                selected={selectedModuleId === module.id && selectedType === 'module'}
-                                                onClick={() => handleModuleSelect(module.id, page.order)}
+                                      <ListItemIcon
+                                        {...provided.dragHandleProps}
+                                        sx={{ minWidth: 32 }}
+                                      >
+                                        <DragIcon fontSize="small" />
+                                      </ListItemIcon>
+                                      <ListItemIcon 
+                                        sx={{ minWidth: 32, cursor: 'pointer' }}
+                                        onClick={() => handlePageToggle(page.order)}
+                                      >
+                                        <ExpandMoreIcon 
+                                          fontSize="small" 
+                                          sx={{ 
+                                            transform: expandedPages.has(page.order) ? 'rotate(0deg)' : 'rotate(-90deg)',
+                                            transition: 'transform 0.2s ease'
+                                          }}
+                                        />
+                                      </ListItemIcon>
+                                      <ListItemIcon sx={{ minWidth: 32 }}>
+                                        <PageIcon color={selectedPageId === page.id && selectedType === 'page' ? 'primary' : 'inherit'} />
+                                      </ListItemIcon>
+                                      <ListItemText
+                                        primary={page.title}
+                                        secondary={`${deliberationData.modules.filter(m => m.pageIndex === page.order).length} modules`}
+                                        onClick={() => handlePageSelect(page.id, page.order)}
+                                      />
+                                      <ListItemSecondaryAction>
+                                        <IconButton
+                                          size="small"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            handleDeletePage(page.order);
+                                          }}
+                                          disabled={deliberationData.totalPages <= 1}
+                                        >
+                                          <DeleteIcon fontSize="small" />
+                                        </IconButton>
+                                      </ListItemSecondaryAction>
+                                    </ListItem>
+                                  )}
+                                </Draggable>
+                                
+                                {/* Modules under this page - rendered immediately after page */}
+                                {expandedPages.has(page.order) && (
+                                  <Box sx={{ ml: 4, mb: 1 }}>
+                                    <Droppable droppableId={`modules-page-${page.order}`}>
+                                      {(provided, snapshot) => {
+                                        const pageModules = deliberationData.modules.filter(m => m.pageIndex === page.order);
+                                        const isEmpty = pageModules.length === 0;
+                                        
+                                        return (
+                                          <Box
+                                            {...provided.droppableProps}
+                                            ref={provided.innerRef}
+                                            sx={{
+                                              minHeight: isEmpty ? 60 : 'auto',
+                                              backgroundColor: snapshot.isDraggingOver 
+                                                ? alpha(theme.palette.secondary.main, 0.08)
+                                                : 'transparent',
+                                              border: snapshot.isDraggingOver 
+                                                ? `2px dashed ${theme.palette.secondary.main}`
+                                                : isEmpty 
+                                                  ? `1px dashed ${theme.palette.divider}`
+                                                  : 'none',
+                                              borderRadius: 1,
+                                              transition: 'all 0.2s ease',
+                                              position: 'relative',
+                                            }}
+                                          >
+                                            {isEmpty && (
+                                              <Box
                                                 sx={{
-                                                  cursor: 'pointer',
-                                                  backgroundColor: snapshot.isDragging ? alpha(theme.palette.secondary.main, 0.1) : 'inherit',
-                                                  '&.Mui-selected': {
-                                                    backgroundColor: alpha(theme.palette.secondary.main, 0.1),
-                                                    '&:hover': {
-                                                      backgroundColor: alpha(theme.palette.secondary.main, 0.15),
-                                                    },
-                                                  },
-                                                  pl: 2,
-                                                  pr: 10, // Add padding to prevent overlap with buttons
-                                                  alignItems: 'flex-start', // Align to top for multi-line text
+                                                  display: 'flex',
+                                                  alignItems: 'center',
+                                                  justifyContent: 'center',
+                                                  height: 60,
+                                                  color: 'text.secondary',
+                                                  fontSize: '0.875rem',
                                                 }}
                                               >
-                                                <ListItemIcon
-                                                  {...provided.dragHandleProps}
-                                                  sx={{ minWidth: 32, mt: 0.5 }}
-                                                >
-                                                  <DragIcon fontSize="small" />
-                                                </ListItemIcon>
-                                                <ListItemIcon sx={{ minWidth: 32, mt: 0.5 }}>
-                                                  <ModuleIcon color={selectedModuleId === module.id && selectedType === 'module' ? 'secondary' : 'inherit'} />
-                                                </ListItemIcon>
-                                                <ListItemText
-                                                  primary={
-                                                    <Typography 
-                                                      variant="subtitle2" 
-                                                      sx={{ 
-                                                        wordWrap: 'break-word',
-                                                        overflow: 'hidden',
-                                                        textOverflow: 'ellipsis',
-                                                        display: '-webkit-box',
-                                                        WebkitLineClamp: 2,
-                                                        WebkitBoxOrient: 'vertical',
-                                                        lineHeight: 1.2,
-                                                        mb: 0.5
-                                                      }}
-                                                    >
-                                                      {module.title}
-                                                    </Typography>
-                                                  }
-                                                  secondary={
-                                                    <Typography 
-                                                      variant="caption" 
-                                                      color="text.secondary"
-                                                      sx={{ lineHeight: 1.2 }}
-                                                    >
-                                                      {module.type}
-                                                    </Typography>
-                                                  }
-                                                  sx={{ 
-                                                    mr: 1, // Add margin to separate from buttons
-                                                    flex: 1,
-                                                    minWidth: 0 // Allow text to shrink
-                                                  }}
-                                                />
-                                                <Box sx={{ 
-                                                  position: 'absolute', 
-                                                  right: 8, 
-                                                  top: '50%', 
-                                                  transform: 'translateY(-50%)',
-                                                  display: 'flex',
-                                                  gap: 0.5
-                                                }}>
-                                                  <IconButton
-                                                    size="small"
-                                                    onClick={(e) => {
-                                                      e.stopPropagation();
-                                                      handleDuplicateModule(module.id);
-                                                    }}
-                                                  >
-                                                    <CopyIcon fontSize="small" />
-                                                  </IconButton>
-                                                  <IconButton
-                                                    size="small"
-                                                    onClick={(e) => {
-                                                      e.stopPropagation();
-                                                      handleDeleteModule(module.id);
-                                                    }}
-                                                  >
-                                                    <DeleteIcon fontSize="small" />
-                                                  </IconButton>
-                                                </Box>
-                                              </ListItem>
+                                                {snapshot.isDraggingOver 
+                                                  ? 'Drop module here' 
+                                                  : 'No modules - drag modules here'
+                                                }
+                                              </Box>
                                             )}
-                                          </Draggable>
-                                        ))}
-                                      {provided.placeholder}
-                                    </List>
-                                  )}
-                                </Droppable>
-                              </DragDropContext>
-                              
-                              {/* Add Module Button for this page */}
-                              <Box sx={{ p: 2, textAlign: 'center' }}>
-                                <Button
-                                  size="small"
-                                  startIcon={<AddIcon />}
-                                  onClick={() => {
-                                    setSelectedPageIndex(page.order);
-                                    setModuleEditorOpen(true);
-                                  }}
-                                  variant="outlined"
-                                  sx={{ borderStyle: 'dashed' }}
-                                >
-                                  Add Module to {page.title}
-                                </Button>
-                              </Box>
-                            </Box>
-                          )}
-                        </React.Fragment>
-                      ))}
-                    {provided.placeholder}
+                                            
+                                            {pageModules.map((module, moduleIndex) => (
+                                              <Draggable key={module.id} draggableId={module.id} index={moduleIndex}>
+                                                {(provided, snapshot) => (
+                                                  <ListItem
+                                                    ref={provided.innerRef}
+                                                    {...provided.draggableProps}
+                                                    selected={selectedModuleId === module.id && selectedType === 'module'}
+                                                    onClick={() => handleModuleSelect(module.id, page.order)}
+                                                    sx={{
+                                                      cursor: 'pointer',
+                                                      backgroundColor: snapshot.isDragging ? alpha(theme.palette.secondary.main, 0.1) : 'inherit',
+                                                      '&.Mui-selected': {
+                                                        backgroundColor: alpha(theme.palette.secondary.main, 0.1),
+                                                        '&:hover': {
+                                                          backgroundColor: alpha(theme.palette.secondary.main, 0.15),
+                                                        },
+                                                      },
+                                                      pl: 2,
+                                                      pr: 10, // Add padding to prevent overlap with buttons
+                                                      alignItems: 'flex-start', // Align to top for multi-line text
+                                                    }}
+                                                  >
+                                                    <ListItemIcon
+                                                      {...provided.dragHandleProps}
+                                                      sx={{ minWidth: 32, mt: 0.5 }}
+                                                    >
+                                                      <DragIcon fontSize="small" />
+                                                    </ListItemIcon>
+                                                    <ListItemIcon sx={{ minWidth: 32, mt: 0.5 }}>
+                                                      <ModuleIcon color={selectedModuleId === module.id && selectedType === 'module' ? 'secondary' : 'inherit'} />
+                                                    </ListItemIcon>
+                                                    <ListItemText
+                                                      primary={
+                                                        <Typography 
+                                                          variant="subtitle2" 
+                                                          sx={{ 
+                                                            wordWrap: 'break-word',
+                                                            overflow: 'hidden',
+                                                            textOverflow: 'ellipsis',
+                                                            display: '-webkit-box',
+                                                            WebkitLineClamp: 2,
+                                                            WebkitBoxOrient: 'vertical',
+                                                            lineHeight: 1.2,
+                                                            mb: 0.5
+                                                          }}
+                                                        >
+                                                          {module.title}
+                                                        </Typography>
+                                                      }
+                                                      secondary={
+                                                        <Typography 
+                                                          variant="caption" 
+                                                          color="text.secondary"
+                                                          sx={{ 
+                                                            textTransform: 'capitalize',
+                                                            display: 'block',
+                                                            mt: 0.5
+                                                          }}
+                                                        >
+                                                          {module.type.replace('_', ' ')}
+                                                        </Typography>
+                                                      }
+                                                    />
+                                                    <ListItemSecondaryAction>
+                                                      <Box sx={{ display: 'flex', gap: 0.5 }}>
+                                                        <IconButton
+                                                          size="small"
+                                                          onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            handleDuplicateModule(module.id);
+                                                          }}
+                                                          title="Duplicate module"
+                                                        >
+                                                          <CopyIcon fontSize="small" />
+                                                        </IconButton>
+                                                        <IconButton
+                                                          size="small"
+                                                          onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            handleDeleteModule(module.id);
+                                                          }}
+                                                          title="Delete module"
+                                                        >
+                                                          <DeleteIcon fontSize="small" />
+                                                        </IconButton>
+                                                      </Box>
+                                                    </ListItemSecondaryAction>
+                                                  </ListItem>
+                                                )}
+                                              </Draggable>
+                                            ))}
+                                            {provided.placeholder}
+                                          </Box>
+                                        );
+                                      }}
+                                    </Droppable>
+                                    
+                                    {/* Add Module Button for this page */}
+                                    <Box sx={{ p: 2, textAlign: 'center' }}>
+                                      <Button
+                                        size="small"
+                                        startIcon={<AddIcon />}
+                                        onClick={() => {
+                                          setSelectedPageIndex(page.order);
+                                          setModuleEditorOpen(true);
+                                        }}
+                                        variant="outlined"
+                                        sx={{ borderStyle: 'dashed' }}
+                                      >
+                                        Add Module to {page.title}
+                                      </Button>
+                                    </Box>
+                                  </Box>
+                                )}
+                              </React.Fragment>
+                            ))}
+                          {provided.placeholder}
+                        </div>
+                      )}
+                    </Droppable>
                   </List>
-                )}
-              </Droppable>
-            </DragDropContext>
+                </DragDropContext>
               </Box>
             )}
           </Box>
