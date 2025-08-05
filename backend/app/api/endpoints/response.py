@@ -36,6 +36,25 @@ def list_responses(
         include_flagged=include_flagged
     )
 
+@router.get("/deliberation/{deliberation_id}/count")
+def get_response_count(
+    deliberation_id: UUID,
+    db: Session = Depends(get_db),
+    include_flagged: bool = Query(True, description="Include flagged responses")
+):
+    """Get the total count of responses for a deliberation."""
+    deliberation = deliberation_crud.get_deliberation(db=db, deliberation_id=deliberation_id)
+    if not deliberation:
+        raise HTTPException(status_code=404, detail="Deliberation not found")
+    
+    count = response_crud.get_response_count(
+        db=db,
+        deliberation_id=deliberation_id,
+        include_flagged=include_flagged
+    )
+    
+    return {"total_responses": count}
+
 @router.get("/deliberation/{deliberation_id}/flagged", response_model=List[Response])
 def list_flagged_responses(
     deliberation_id: UUID,

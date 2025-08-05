@@ -37,6 +37,22 @@ def get_all_responses(
     
     return query.order_by(desc(Response.created_at)).all()
 
+def get_response_count(
+    db: Session,
+    deliberation_id: int,
+    include_flagged: bool = True
+) -> int:
+    """Get the total count of responses for a deliberation."""
+    from sqlalchemy import func
+    
+    query = db.query(func.count(Response.id)).filter(Response.deliberation_id == deliberation_id)
+    
+    # Filter out flagged responses unless explicitly requested
+    if not include_flagged:
+        query = query.filter(Response.is_flagged == False)
+    
+    return query.scalar() or 0
+
 def create_response(
     db: Session,
     response: ResponseCreate
@@ -134,13 +150,19 @@ def get_deliberation_stats(db: Session, deliberation_id: int) -> dict:
     from sqlalchemy import func, Date
     from datetime import datetime, timedelta
     
-    responses = get_responses(db, deliberation_id)
-    total_responses = len(responses)
+    # Get the total count of responses (not limited to 100)
+    total_responses = get_response_count(db, deliberation_id, include_flagged=False)
     
-    # Count votes
-    vote_counts = {}
-    for response in responses:
-        vote_counts[response.vote] = vote_counts.get(response.vote, 0) + 1
+    # Get vote counts directly from database instead of fetching limited responses
+    vote_counts_query = db.query(
+        Response.vote,
+        func.count(Response.id).label('count')
+    ).filter(
+        Response.deliberation_id == deliberation_id,
+        Response.is_flagged == False
+    ).group_by(Response.vote).all()
+    
+    vote_counts = {vote: count for vote, count in vote_counts_query}
     
     # Calculate percentages
     vote_percentages = {}

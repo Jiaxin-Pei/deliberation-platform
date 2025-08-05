@@ -184,6 +184,7 @@ const DeliberationDashboard: React.FC = () => {
   // State variables
   const [deliberation, setDeliberation] = useState<Deliberation | null>(null);
   const [responses, setResponses] = useState<Response[]>([]);
+  const [totalResponseCount, setTotalResponseCount] = useState<number>(0);
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -249,20 +250,31 @@ const DeliberationDashboard: React.FC = () => {
           setParticipants([]);
         }
         
-        // Fetch responses
+        // Fetch responses (limited to 100 for display purposes)
         try {
           const responsesResponse = await apiService.getResponses(id || '');
           setResponses(responsesResponse.data || []);
           
           // Add detailed logging for diagnosis
           console.log('Response data:', responsesResponse.data);
-          console.log('Total responses count:', responsesResponse.data?.length || 0);
+          console.log('Limited responses count:', responsesResponse.data?.length || 0);
+        } catch (err) {
+          console.error("Failed to fetch responses:", err);
+          setResponses([]);
+        }
+
+        // Fetch total response count separately (not limited)
+        try {
+          const responseCountResponse = await apiService.getResponseCount(id || '');
+          setTotalResponseCount(responseCountResponse.data?.total_responses || 0);
+          
+          console.log('Total response count:', responseCountResponse.data?.total_responses || 0);
           console.log('Participant data:', participants);
           console.log('Participants with responses:', participants.filter(p => p.has_responded).length);
           console.log('Total participants count:', participants.length);
         } catch (err) {
-          console.error("Failed to fetch responses:", err);
-          setResponses([]);
+          console.error("Failed to fetch response count:", err);
+          setTotalResponseCount(0);
         }
       } catch (err) {
         console.error("Failed to fetch deliberation:", err);
@@ -274,7 +286,7 @@ const DeliberationDashboard: React.FC = () => {
         setTimeout(() => {
           console.log('====== DELIBERATION DASHBOARD DATA DIAGNOSIS ======');
           console.log('Deliberation:', deliberation);
-          console.log('Response count from API:', responses.length);
+          console.log('Response count from API:', totalResponseCount);
           console.log('Participants with responses:', (participants || []).filter(p => p.has_responded).length);
           console.log('Total participants count:', (participants || []).length);
           console.log('Participant count from API:', (participants || []).length);
@@ -285,7 +297,7 @@ const DeliberationDashboard: React.FC = () => {
           console.log('Unique session IDs in responses:', new Set(responseSessionIds).size);
           
           // Check for inconsistencies
-          if ((participants || []).filter(p => p.has_responded).length !== responses.length) {
+          if ((participants || []).filter(p => p.has_responded).length !== totalResponseCount) {
             console.warn('⚠️ INCONSISTENCY DETECTED: Participant has_responded count does not match responses length');
           }
         }, 1000);
@@ -476,11 +488,13 @@ const DeliberationDashboard: React.FC = () => {
     let timeUnit: string;
     let timeRange: number;
     let groupingFn: (date: Date) => string;
+    let cutoffDate: Date;
     
     switch (timePeriod) {
       case 'hours':
         timeUnit = 'hour';
         timeRange = 24; // Last 24 hours
+        cutoffDate = new Date(now.getTime() - (24 * 60 * 60 * 1000));
         groupingFn = (date: Date) => {
           const hour = date.getHours();
           return `${hour}:00`;
@@ -489,6 +503,7 @@ const DeliberationDashboard: React.FC = () => {
       case 'days':
         timeUnit = 'day';
         timeRange = 7; // Last 7 days
+        cutoffDate = new Date(now.getTime() - (7 * 24 * 60 * 60 * 1000));
         groupingFn = (date: Date) => {
           return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
         };
@@ -496,6 +511,7 @@ const DeliberationDashboard: React.FC = () => {
       case 'weeks':
         timeUnit = 'week';
         timeRange = 12; // Last 12 weeks
+        cutoffDate = new Date(now.getTime() - (12 * 7 * 24 * 60 * 60 * 1000));
         groupingFn = (date: Date) => {
           const weekStart = new Date(date);
           weekStart.setDate(date.getDate() - date.getDay());
@@ -505,7 +521,19 @@ const DeliberationDashboard: React.FC = () => {
       default:
         timeUnit = 'day';
         timeRange = 7;
+        cutoffDate = new Date(now.getTime() - (7 * 24 * 60 * 60 * 1000));
         groupingFn = (date: Date) => date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+    }
+
+    // Check if there are any responses within the selected time period
+    const responsesInPeriod = responses.filter(response => {
+      const responseDate = new Date(response.created_at);
+      return responseDate >= cutoffDate;
+    });
+
+    // If no responses in the selected time period, return empty array
+    if (responsesInPeriod.length === 0) {
+      return [];
     }
     
     // Create time buckets
@@ -532,8 +560,8 @@ const DeliberationDashboard: React.FC = () => {
       timeBuckets[label] = 0;
     }
     
-    // Count responses in each time bucket
-    responses.forEach(response => {
+    // Count responses in each time bucket (only those within the period)
+    responsesInPeriod.forEach(response => {
       const responseDate = new Date(response.created_at);
       const label = groupingFn(responseDate);
       
@@ -1755,7 +1783,7 @@ const DeliberationDashboard: React.FC = () => {
                   </Typography>
                   <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
                     <AnalyticsIcon fontSize="large" sx={{ mr: 1, color: '#1967d2' }} />
-                    <Typography variant="h4" sx={{ fontWeight: 600 }}>{responses.length}</Typography>
+                    <Typography variant="h4" sx={{ fontWeight: 600 }}>{totalResponseCount}</Typography>
                   </Box>
                   
                   <Typography variant="body2" color="text.secondary">
@@ -1780,7 +1808,7 @@ const DeliberationDashboard: React.FC = () => {
                       }
                     }}
                     size="small"
-                    disabled={responses.length === 0 || !!actionLoading}
+                    disabled={totalResponseCount === 0 || !!actionLoading}
                     onClick={handleExportData}
                   >
                     Export Data
@@ -1880,40 +1908,43 @@ const DeliberationDashboard: React.FC = () => {
                     </FormControl>
                   </Box>
                   
-                  {responses.length > 0 ? (
-                    <Box sx={{ height: 300 }}>
-                      <ResponsiveContainer width="100%" height="100%">
-                        <LineChart
-                          data={prepareTemporalResponseData()}
-                          margin={{ top: 20, right: 30, left: 20, bottom: 60 }}
-                        >
-                          <CartesianGrid strokeDasharray="3 3" />
-                          <XAxis 
-                            dataKey="name"
-                            angle={-45}
-                            textAnchor="end"
-                            height={80}
-                          />
-                          <YAxis />
-                          <RechartsTooltip />
-                          <Line 
-                            type="monotone" 
-                            dataKey="value" 
-                            stroke="#1967d2" 
-                            strokeWidth={2}
-                            dot={{ fill: '#1967d2', strokeWidth: 2, r: 4 }}
-                            activeDot={{ r: 6 }}
-                          />
-                        </LineChart>
-                      </ResponsiveContainer>
-                    </Box>
-                  ) : (
-                    <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: 200 }}>
-                      <Typography variant="body1" color="text.secondary">
-                        No response data available yet
-                      </Typography>
-                    </Box>
-                  )}
+                  {(() => {
+                    const temporalData = prepareTemporalResponseData();
+                    return temporalData.length > 0 ? (
+                      <Box sx={{ height: 300 }}>
+                        <ResponsiveContainer width="100%" height="100%">
+                          <LineChart
+                            data={temporalData}
+                            margin={{ top: 20, right: 30, left: 20, bottom: 60 }}
+                          >
+                            <CartesianGrid strokeDasharray="3 3" />
+                            <XAxis 
+                              dataKey="name"
+                              angle={-45}
+                              textAnchor="end"
+                              height={80}
+                            />
+                            <YAxis />
+                            <RechartsTooltip />
+                            <Line 
+                              type="monotone" 
+                              dataKey="value" 
+                              stroke="#1967d2" 
+                              strokeWidth={2}
+                              dot={{ fill: '#1967d2', strokeWidth: 2, r: 4 }}
+                              activeDot={{ r: 6 }}
+                            />
+                          </LineChart>
+                        </ResponsiveContainer>
+                      </Box>
+                    ) : (
+                      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: 200 }}>
+                        <Typography variant="body1" color="text.secondary">
+                          No response data available for the selected time period
+                        </Typography>
+                      </Box>
+                    );
+                  })()}
                 </CardContent>
               </Card>
             </Grid>
@@ -1926,7 +1957,7 @@ const DeliberationDashboard: React.FC = () => {
             <Box p={3}>
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
                 <Typography variant="h6" gutterBottom sx={{ fontWeight: 600 }}>
-                  Responses ({responses.length})
+                  Responses ({totalResponseCount})
                 </Typography>
                 
                 {responses.length > 0 && (

@@ -245,6 +245,7 @@ export const apiService = {
   
   // Responses
   getResponses: (deliberationId: string, includeFlagged: boolean = true) => api.get(`/api/responses/deliberation/${deliberationId}`, { params: { include_flagged: includeFlagged } }),
+  getResponseCount: (deliberationId: string, includeFlagged: boolean = true) => api.get(`/api/responses/deliberation/${deliberationId}/count`, { params: { include_flagged: includeFlagged } }),
   getModuleResponses: (deliberationId: string, moduleId: string, includeFlagged: boolean = false) => api.get(`/api/responses/deliberation/${deliberationId}/module/${moduleId}`, { params: { include_flagged: includeFlagged } }),
   getPublicModuleResponses: (deliberationId: string, moduleId: string, accessCode?: string) => {
     const headers: Record<string, string> = {};
