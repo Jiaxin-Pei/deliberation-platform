@@ -50,6 +50,7 @@ class SelectModule(ModuleBase):
     options: List[str]
     multiple: bool = False
     maxSelections: Optional[int] = None
+    randomizeOptions: Optional[bool] = False
 
 class DistributionModule(ModuleBase):
     type: Literal[ModuleType.DISTRIBUTION] = ModuleType.DISTRIBUTION

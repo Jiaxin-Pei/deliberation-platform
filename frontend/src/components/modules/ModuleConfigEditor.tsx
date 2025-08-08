@@ -84,6 +84,9 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
   const [maxSelections, setMaxSelections] = useState<number | undefined>(
     module.type === 'select' ? module.maxSelections : undefined
   );
+  const [randomizeOptions, setRandomizeOptions] = useState(
+    module.type === 'select' ? module.randomizeOptions || false : false
+  );
   
   // Distribution module settings
   const [sourceLikertModule, setSourceLikertModule] = useState(
@@ -163,6 +166,7 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
           setOptions((module as SelectModule).options || []);
           setMultiple((module as SelectModule).multiple || false);
           setMaxSelections((module as SelectModule).maxSelections || undefined);
+          setRandomizeOptions((module as SelectModule).randomizeOptions || false);
           break;
         case 'distribution':
           setSourceLikertModule((module as DistributionModule).sourceLikertModule || '');
@@ -319,6 +323,7 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
         selectModule.options = [...options];
         selectModule.multiple = multiple;
         selectModule.maxSelections = multiple ? maxSelections : undefined;
+        selectModule.randomizeOptions = randomizeOptions;
         break;
 
       case 'distribution':
@@ -590,6 +595,16 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
                     InputProps={{ inputProps: { min: 1 } }}
                   />
                 )}
+                
+                <FormControlLabel
+                  control={
+                    <Switch
+                      checked={randomizeOptions}
+                      onChange={(e) => setRandomizeOptions(e.target.checked)}
+                    />
+                  }
+                  label="Randomize Option Order"
+                />
               </>
               
               {options.length < 2 && errors.options && (

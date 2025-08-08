@@ -28,6 +28,7 @@ export interface SelectModule extends ModuleBase {
   options: string[];
   multiple: boolean;
   maxSelections?: number;
+  randomizeOptions?: boolean;
 }
 
 export interface DistributionModule extends ModuleBase {

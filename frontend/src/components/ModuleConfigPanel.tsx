@@ -341,6 +341,16 @@ const ModuleConfigPanel: React.FC<ModuleConfigPanelProps> = ({
               />
             )}
             
+            <FormControlLabel
+              control={
+                <Switch
+                  checked={selectModule.randomizeOptions || false}
+                  onChange={(e) => handleFieldChange('randomizeOptions', e.target.checked)}
+                />
+              }
+              label="Randomize Option Order"
+            />
+            
             <Divider />
             
             <Typography variant="subtitle2">Options</Typography>

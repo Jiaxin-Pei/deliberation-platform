@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { 
   FormControl,
   FormGroup,
@@ -50,8 +50,55 @@ const SelectModule: React.FC<SelectModuleProps> = ({
 }) => {
   const theme = useTheme();
   
+  // Generate a seed for randomization that changes each time the page loads
+  const generateRandomSeed = (): number => {
+    // Create a seed that will be different each time the participant opens the page
+    // This ensures truly random ordering for each visit
+    const timestamp = Date.now();
+    const random = Math.random() * 10000;
+    const moduleHash = module.id.split('').reduce((hash, char) => {
+      return ((hash << 5) - hash) + char.charCodeAt(0);
+    }, 0);
+    
+    return Math.abs(Math.floor(timestamp + random + moduleHash));
+  };
+
+  // Seeded random number generator (Linear Congruential Generator)
+  const seededRandom = (seed: number) => {
+    let currentSeed = seed;
+    return () => {
+      currentSeed = (currentSeed * 1664525 + 1013904223) % Math.pow(2, 32);
+      return currentSeed / Math.pow(2, 32);
+    };
+  };
+
+  // Fisher-Yates shuffle with seeded random
+  const shuffleWithSeed = (array: string[], seed: number): string[] => {
+    const shuffled = [...array];
+    const random = seededRandom(seed);
+    
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    
+    return shuffled;
+  };
+
+  // Get options in the correct order (randomized or original)
+  // Use useMemo to ensure the order is stable within a single page session
+  // but different each time the component mounts (page reload)
+  const orderedOptions = useMemo(() => {
+    if (module.randomizeOptions && !isEditing) {
+      // Generate a new random order each time the page loads
+      const seed = generateRandomSeed();
+      return shuffleWithSeed(module.options, seed);
+    }
+    return module.options;
+  }, [module.options, module.randomizeOptions, module.id, isEditing]); // Re-run when these dependencies change
+  
   // Process module references in options
-  const processedOptions = module.options.map(option => 
+  const processedOptions = orderedOptions.map(option => 
     processModuleReferences(option, moduleValues, module.id)
   );
   
@@ -90,27 +137,30 @@ const SelectModule: React.FC<SelectModuleProps> = ({
       <FormControl component="fieldset" fullWidth disabled={isEditing}>
         {module.multiple ? (
           <FormGroup>
-            {processedOptions.map((option, index) => (
-              <FormControlLabel
-                key={index}
-                control={
-                  <Checkbox 
-                    checked={Array.isArray(value) && value.includes(module.options[index])}
-                    onChange={handleMultipleChange}
-                    value={module.options[index]}
-                    disabled={
-                      isEditing || Boolean(
-                        module.maxSelections && 
-                        Array.isArray(value) && 
-                        value.length >= module.maxSelections && 
-                        !value.includes(module.options[index])
-                      )
-                    }
-                  />
-                }
-                label={<span dangerouslySetInnerHTML={{ __html: option }} />}
-              />
-            ))}
+            {processedOptions.map((option, index) => {
+              const originalOption = orderedOptions[index];
+              return (
+                <FormControlLabel
+                  key={`${module.id}-${originalOption}-${index}`}
+                  control={
+                    <Checkbox 
+                      checked={Array.isArray(value) && value.includes(originalOption)}
+                      onChange={handleMultipleChange}
+                      value={originalOption}
+                      disabled={
+                        isEditing || Boolean(
+                          module.maxSelections && 
+                          Array.isArray(value) && 
+                          value.length >= module.maxSelections && 
+                          !value.includes(originalOption)
+                        )
+                      }
+                    />
+                  }
+                  label={<span dangerouslySetInnerHTML={{ __html: option }} />}
+                />
+              );
+            })}
             
             {module.maxSelections && (
               <FormHelperText>
@@ -123,14 +173,17 @@ const SelectModule: React.FC<SelectModuleProps> = ({
             value={value}
             onChange={handleSingleChange}
           >
-            {processedOptions.map((option, index) => (
-              <FormControlLabel
-                key={index}
-                value={module.options[index]}
-                control={<Radio />}
-                label={<span dangerouslySetInnerHTML={{ __html: option }} />}
-              />
-            ))}
+            {processedOptions.map((option, index) => {
+              const originalOption = orderedOptions[index];
+              return (
+                <FormControlLabel
+                  key={`${module.id}-${originalOption}-${index}`}
+                  value={originalOption}
+                  control={<Radio />}
+                  label={<span dangerouslySetInnerHTML={{ __html: option }} />}
+                />
+              );
+            })}
           </RadioGroup>
         )}
       </FormControl>
@@ -191,6 +244,14 @@ const SelectModule: React.FC<SelectModuleProps> = ({
           {module.multiple && module.maxSelections && <Typography variant="body2">Max Selections: {module.maxSelections}</Typography>}
           {module.multiple && !module.maxSelections && <Typography variant="body2">Max Selections: Unlimited</Typography>}
           <Typography variant="body2">Options: {module.options.length}</Typography>
+          <Typography variant="body2">Randomize Options: {module.randomizeOptions ? 'Yes (New order each page load)' : 'No'}</Typography>
+          {module.randomizeOptions && (
+            <Typography variant="body2" sx={{ fontSize: '0.75rem', color: 'text.secondary' }}>
+              Original order: [{module.options.join(', ')}]<br />
+              Current order: [{orderedOptions.join(', ')}]<br />
+              <em>Note: Order will be different on page reload</em>
+            </Typography>
+          )}
           <Typography variant="body2">
             Selected: {Array.isArray(value) ? String(value.length) : (value ? '1' : 'None')}
           </Typography>

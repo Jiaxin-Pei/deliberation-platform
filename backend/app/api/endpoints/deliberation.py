@@ -102,7 +102,7 @@ def get_deliberation(
                 # print(f"[DEBUG] Processed likert module: {filtered_module}")
             
             elif module_type == 'select':
-                # For select modules, ensure we have options, multiple
+                # For select modules, ensure we have options, multiple, randomizeOptions
                 filtered_module = {
                     'id': module.get('id', ''),
                     'type': module_type,
@@ -112,7 +112,8 @@ def get_deliberation(
                     'pageIndex': module.get('pageIndex', 0),
                     'options': module.get('options', []),
                     'multiple': module.get('multiple', False),
-                    'maxSelections': module.get('maxSelections')
+                    'maxSelections': module.get('maxSelections'),
+                    'randomizeOptions': module.get('randomizeOptions', False)
                 }
                 # Remove any None values
                 filtered_module = {k: v for k, v in filtered_module.items() if v is not None}

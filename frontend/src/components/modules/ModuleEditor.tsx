@@ -65,6 +65,7 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
   const [newOption, setNewOption] = useState('');
   const [multiple, setMultiple] = useState(false);
   const [maxSelections, setMaxSelections] = useState<number | undefined>();
+  const [randomizeOptions, setRandomizeOptions] = useState(false);
   
   // Vote module settings
   const [upvoteEnabled, setUpvoteEnabled] = useState(true);
@@ -256,7 +257,8 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
           type: 'select',
           options,
           multiple,
-          maxSelections: multiple ? maxSelections : undefined
+          maxSelections: multiple ? maxSelections : undefined,
+          randomizeOptions
         };
         break;
 
@@ -333,6 +335,7 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
     setNewOption('');
     setMultiple(false);
     setMaxSelections(undefined);
+    setRandomizeOptions(false);
     setUpvoteEnabled(true);
     setDownvoteEnabled(true);
     setNeutralEnabled(true);
@@ -564,6 +567,15 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
                   onChange={(e) => setMaxSelections(parseInt(e.target.value) || undefined)}
                 />
               )}
+              <FormControlLabel
+                control={
+                  <Switch
+                    checked={randomizeOptions}
+                    onChange={(e) => setRandomizeOptions(e.target.checked)}
+                  />
+                }
+                label="Randomize Option Order"
+              />
             </Stack>
           )}
 
