@@ -28,13 +28,17 @@ import {
   Delete as DeleteIcon,
   ExpandMore as ExpandMoreIcon,
   VpnKey as VpnKeyIcon,
+  Warning as WarningIcon,
 } from '@mui/icons-material';
+import { Module } from '../types/modules';
 
 interface ApiKeyManagerProps {
   apiKeys: Record<string, string>;
   onUpdateApiKeys: (apiKeys: Record<string, string>) => void;
   expanded: boolean;
   onToggleExpanded: () => void;
+  modules?: Module[];
+  onUpdateModules?: (modules: Module[]) => void;
 }
 
 const ApiKeyManager: React.FC<ApiKeyManagerProps> = ({
@@ -42,11 +46,23 @@ const ApiKeyManager: React.FC<ApiKeyManagerProps> = ({
   onUpdateApiKeys,
   expanded,
   onToggleExpanded,
+  modules = [],
+  onUpdateModules,
 }) => {
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [newKeyName, setNewKeyName] = useState('');
   const [newKeyValue, setNewKeyValue] = useState('');
   const [error, setError] = useState('');
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [keyToDelete, setKeyToDelete] = useState<string>('');
+  const [modulesUsingKey, setModulesUsingKey] = useState<Module[]>([]);
+
+  const findModulesUsingApiKey = (keyName: string): Module[] => {
+    return modules.filter(module => 
+      module.type === 'ai_chatbot' && 
+      (module as any).useGlobalApiKey === keyName
+    );
+  };
 
   const handleAddApiKey = () => {
     setError('');
@@ -78,9 +94,49 @@ const ApiKeyManager: React.FC<ApiKeyManagerProps> = ({
   };
 
   const handleDeleteApiKey = (keyName: string) => {
+    const usingModules = findModulesUsingApiKey(keyName);
+    
+    if (usingModules.length > 0) {
+      // Show warning dialog if modules are using this key
+      setKeyToDelete(keyName);
+      setModulesUsingKey(usingModules);
+      setDeleteDialogOpen(true);
+    } else {
+      // Direct deletion if no modules are using this key
+      confirmDeleteApiKey(keyName);
+    }
+  };
+
+  const confirmDeleteApiKey = (keyName: string) => {
     const updatedApiKeys = { ...apiKeys };
     delete updatedApiKeys[keyName];
     onUpdateApiKeys(updatedApiKeys);
+    
+    // Reset API key references in modules that were using this key
+    if (onUpdateModules && modulesUsingKey.length > 0) {
+      const updatedModules = modules.map(module => {
+        if (module.type === 'ai_chatbot' && (module as any).useGlobalApiKey === keyName) {
+          const updatedModule = { ...module };
+          delete (updatedModule as any).useGlobalApiKey;
+          // Reset to empty apiKeyField so user must specify a new key
+          (updatedModule as any).apiKeyField = '';
+          return updatedModule;
+        }
+        return module;
+      });
+      onUpdateModules(updatedModules);
+    }
+    
+    // Close dialog and reset state
+    setDeleteDialogOpen(false);
+    setKeyToDelete('');
+    setModulesUsingKey([]);
+  };
+
+  const handleCancelDelete = () => {
+    setDeleteDialogOpen(false);
+    setKeyToDelete('');
+    setModulesUsingKey([]);
   };
 
   const handleCloseAddDialog = () => {
@@ -206,6 +262,59 @@ const ApiKeyManager: React.FC<ApiKeyManagerProps> = ({
           <Button onClick={handleCloseAddDialog}>Cancel</Button>
           <Button onClick={handleAddApiKey} variant="contained">
             Add Key
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Delete Confirmation Dialog */}
+      <Dialog 
+        open={deleteDialogOpen} 
+        onClose={handleCancelDelete} 
+        maxWidth="sm" 
+        fullWidth
+      >
+        <DialogTitle sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+          <WarningIcon color="warning" />
+          Delete API Key
+        </DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} sx={{ mt: 1 }}>
+            <Alert severity="warning">
+              <Typography variant="body2">
+                The API key <strong>"{keyToDelete}"</strong> is currently being used by {modulesUsingKey.length} AI chatbot module{modulesUsingKey.length !== 1 ? 's' : ''}.
+              </Typography>
+            </Alert>
+            
+            <Typography variant="body2">
+              The following modules are using this API key:
+            </Typography>
+            
+            <Paper variant="outlined" sx={{ p: 1, maxHeight: 200, overflow: 'auto' }}>
+              <List dense>
+                {modulesUsingKey.map((module, index) => (
+                  <ListItem key={module.id} disablePadding>
+                    <ListItemText
+                      primary={module.title || module.id}
+                      secondary={`Module ID: ${module.id} (Page ${(module.pageIndex || 0) + 1})`}
+                    />
+                  </ListItem>
+                ))}
+              </List>
+            </Paper>
+            
+            <Typography variant="body2" color="text.secondary">
+              If you continue, these modules will be reset to use custom API keys, and you'll need to configure them again before the deliberation can be updated successfully.
+            </Typography>
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={handleCancelDelete}>Cancel</Button>
+          <Button 
+            onClick={() => confirmDeleteApiKey(keyToDelete)} 
+            variant="contained" 
+            color="error"
+          >
+            Delete Anyway
           </Button>
         </DialogActions>
       </Dialog>

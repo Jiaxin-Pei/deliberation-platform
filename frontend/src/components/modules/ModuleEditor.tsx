@@ -900,7 +900,7 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
           variant="contained"
           disabled={!title || !moduleId || 
             (type === 'likert' && (!minLabel || !maxLabel)) ||
-            (type === 'ai_chatbot' && !apiKeyField)}
+            (type === 'ai_chatbot' && !apiKeyField && !useGlobalApiKey)}
         >
           Add Module
         </Button>

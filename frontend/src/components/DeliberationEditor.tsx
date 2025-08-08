@@ -883,6 +883,13 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
     });
   };
 
+  const handleUpdateModules = (updatedModules: Module[]) => {
+    setDeliberationData(prev => ({
+      ...prev,
+      modules: updatedModules,
+    }));
+  };
+
   const handleDuplicateModule = (moduleId: string) => {
     const originalModule = deliberationData.modules.find(m => m.id === moduleId);
     if (!originalModule) return;
@@ -1478,6 +1485,8 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
                     onUpdateApiKeys={handleUpdateApiKeys}
                     expanded={apiKeysSectionExpanded}
                     onToggleExpanded={() => setApiKeysSectionExpanded(!apiKeysSectionExpanded)}
+                    modules={deliberationData.modules}
+                    onUpdateModules={handleUpdateModules}
                   />
                 </Stack>
               </Box>
