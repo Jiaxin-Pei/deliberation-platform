@@ -130,8 +130,8 @@ export const apiService = {
   },
   
   // Deliberation actions
-  startDeliberation: (id: string) => api.post(`/api/deliberations/${id}/start`),
-  endDeliberation: (id: string) => api.post(`/api/deliberations/${id}/end`),
+  startDeliberation: (id: string) => api.post(`/api/deliberations/${id}/launch`),
+  endDeliberation: (id: string) => api.post(`/api/deliberations/${id}/complete`),
   pauseDeliberation: (id: string) => api.post(`/api/deliberations/${id}/pause`),
   resumeDeliberation: (id: string) => api.post(`/api/deliberations/${id}/resume`),
   completeDeliberation: (id: string) => api.post(`/api/deliberations/${id}/complete`),
