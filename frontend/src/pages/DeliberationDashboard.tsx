@@ -208,7 +208,7 @@ const DeliberationDashboard: React.FC = () => {
   const [menuAnchorEl, setMenuAnchorEl] = useState<null | HTMLElement>(null);
   
   // Time period state for temporal chart
-  const [timePeriod, setTimePeriod] = useState<'hours' | 'days' | 'weeks'>('days');
+  const [timePeriod, setTimePeriod] = useState<'hours' | 'days' | 'weeks' | 'all'>('all');
   
   // Analytics state
   const [selectedModule, setSelectedModule] = useState<string>('');
@@ -518,11 +518,84 @@ const DeliberationDashboard: React.FC = () => {
           return `Week of ${weekStart.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
         };
         break;
+      case 'all':
+        // For 'all' mode, determine the best time unit based on the response span
+        if (responses.length === 0) {
+          return [];
+        }
+        
+        const responseDates = responses.map(r => new Date(r.created_at));
+        const earliestDate = new Date(Math.min(...responseDates.map(d => d.getTime())));
+        const latestDate = new Date(Math.max(...responseDates.map(d => d.getTime())));
+        const spanInDays = (latestDate.getTime() - earliestDate.getTime()) / (1000 * 60 * 60 * 24);
+        
+        // Determine appropriate grouping based on span
+        if (spanInDays <= 2) {
+          // Less than 2 days: group by hour
+          timeUnit = 'hour';
+          groupingFn = (date: Date) => {
+            return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + 
+                   ' ' + date.toLocaleTimeString('en-US', { hour: 'numeric', hour12: true });
+          };
+        } else if (spanInDays <= 60) {
+          // Less than 2 months: group by day
+          timeUnit = 'day';
+          groupingFn = (date: Date) => {
+            return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+          };
+        } else if (spanInDays <= 365) {
+          // Less than 1 year: group by week
+          timeUnit = 'week';
+          groupingFn = (date: Date) => {
+            const weekStart = new Date(date);
+            weekStart.setDate(date.getDate() - date.getDay());
+            return `Week of ${weekStart.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}`;
+          };
+        } else {
+          // More than 1 year: group by month
+          timeUnit = 'month';
+          groupingFn = (date: Date) => {
+            return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short' });
+          };
+        }
+        
+        // For 'all' mode, we don't need cutoffDate filtering - use all responses
+        cutoffDate = earliestDate;
+        timeRange = 0; // Not used for 'all' mode
+        break;
       default:
         timeUnit = 'day';
         timeRange = 7;
         cutoffDate = new Date(now.getTime() - (7 * 24 * 60 * 60 * 1000));
         groupingFn = (date: Date) => date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+    }
+
+    // Handle 'all' mode differently - use all responses and create dynamic buckets
+    if (timePeriod === 'all') {
+      // For 'all' mode, group all responses by their dates
+      const timeBuckets: Record<string, number> = {};
+      const labelToDate: Record<string, Date> = {};
+      
+      responses.forEach(response => {
+        const responseDate = new Date(response.created_at);
+        const label = groupingFn(responseDate);
+        timeBuckets[label] = (timeBuckets[label] || 0) + 1;
+        
+        // Keep track of the earliest date for each label for sorting
+        if (!labelToDate[label] || responseDate < labelToDate[label]) {
+          labelToDate[label] = responseDate;
+        }
+      });
+      
+      // Sort the labels chronologically using the stored dates
+      const sortedLabels = Object.keys(timeBuckets).sort((a, b) => {
+        return labelToDate[a].getTime() - labelToDate[b].getTime();
+      });
+      
+      return sortedLabels.map(label => ({
+        name: label,
+        value: timeBuckets[label]
+      }));
     }
 
     // Check if there are any responses within the selected time period
@@ -536,7 +609,7 @@ const DeliberationDashboard: React.FC = () => {
       return [];
     }
     
-    // Create time buckets
+    // Create time buckets for fixed time periods
     const timeBuckets: Record<string, number> = {};
     const timeLabels: string[] = [];
     
@@ -1897,13 +1970,14 @@ const DeliberationDashboard: React.FC = () => {
                     <FormControl size="small" sx={{ minWidth: 120 }}>
                       <Select
                         value={timePeriod}
-                        onChange={(e) => setTimePeriod(e.target.value as 'hours' | 'days' | 'weeks')}
+                        onChange={(e) => setTimePeriod(e.target.value as 'hours' | 'days' | 'weeks' | 'all')}
                         displayEmpty
                         sx={{ fontSize: '0.875rem' }}
                       >
                         <MenuItem value="hours">Last 24 Hours</MenuItem>
                         <MenuItem value="days">Last 7 Days</MenuItem>
                         <MenuItem value="weeks">Last 12 Weeks</MenuItem>
+                        <MenuItem value="all">All Time</MenuItem>
                       </Select>
                     </FormControl>
                   </Box>
