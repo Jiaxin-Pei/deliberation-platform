@@ -300,8 +300,8 @@ const CreateDeliberation: React.FC = () => {
       
       console.log('API response:', response.data);
       
-      // Navigate to the deliberation dashboard
-      navigate(`/deliberation/${response.data.id}`);
+      // Show success message but stay on the same page
+      // The DeliberationEditor will handle showing success feedback
       
     } catch (err: any) {
       console.error(`Error ${isEditMode ? 'updating' : 'creating'} deliberation:`, err);

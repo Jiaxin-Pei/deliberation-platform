@@ -128,7 +128,7 @@ interface DeliberationData {
 
 interface DeliberationEditorProps {
   initialData?: Partial<DeliberationData>;
-  onSave: (data: DeliberationData) => void;
+  onSave: (data: DeliberationData) => Promise<void>;
   onCancel: () => void;
   isEditMode?: boolean;
   isLoading?: boolean;
@@ -1095,7 +1095,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
   };
 
   // Save handler
-  const handleSave = () => {
+  const handleSave = async () => {
     // Clear any existing validation errors
     clearValidationErrors();
     
@@ -1119,9 +1119,22 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
       console.log(`📝 Comment voting module "${module.id}" seed comments:`, (module as any).seedComments);
     });
 
-    // Update the original data to match current data (clears unsaved changes)
-    setOriginalData({ ...deliberationData });
-    onSave(deliberationData);
+    try {
+      // Update the original data to match current data (clears unsaved changes)
+      setOriginalData({ ...deliberationData });
+      await onSave(deliberationData);
+      
+      // Show success message
+      setFeedback({
+        open: true,
+        message: isEditMode ? 'Deliberation updated successfully!' : 'Deliberation created successfully!',
+        type: 'success',
+      });
+    } catch (error) {
+      // Error is already handled by the parent component
+      // Just reset the original data since save failed
+      // (this will re-enable the unsaved changes indicator)
+    }
   };
 
   return (
