@@ -305,6 +305,16 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
         isValid = false;
         break;
       }
+      
+      // Validate multiple choice modules have at least one option
+      if (module.type === 'select') {
+        const selectModule = module as any; // Type assertion since we know it's a select module
+        if (!selectModule.options || selectModule.options.length === 0) {
+          errors.modules = 'Multiple choice modules must have at least one option';
+          isValid = false;
+          break;
+        }
+      }
     }
 
     // Landing page validation

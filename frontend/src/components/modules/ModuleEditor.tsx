@@ -210,6 +210,12 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
       return;
     }
     
+    // Add validation for multiple choice module options
+    if (type === 'select' && options.length === 0) {
+      alert('Multiple choice modules must have at least one option');
+      return;
+    }
+    
     const baseModule = {
       id: moduleId, // Use our custom ID instead of UUID
       type,
@@ -375,7 +381,7 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
             >
               <MenuItem value="text">Open Text Input</MenuItem>
               <MenuItem value="likert">Likert Scale</MenuItem>
-              <MenuItem value="select">Select Box</MenuItem>
+              <MenuItem value="select">Multiple Choice</MenuItem>
               <MenuItem value="distribution">Opinion Distribution</MenuItem>
               <MenuItem value="plaintext">Plain Text</MenuItem>
               <MenuItem value="ai_chatbot">AI Chatbot</MenuItem>
@@ -900,7 +906,8 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
           variant="contained"
           disabled={!title || !moduleId || 
             (type === 'likert' && (!minLabel || !maxLabel)) ||
-            (type === 'ai_chatbot' && !apiKeyField && !useGlobalApiKey)}
+            (type === 'select' && options.length === 0) ||
+            (type === 'ai_chatbot' && !apiKeyField)}
         >
           Add Module
         </Button>
