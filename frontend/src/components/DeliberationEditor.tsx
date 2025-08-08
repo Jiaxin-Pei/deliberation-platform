@@ -302,6 +302,25 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
       isValid = false;
     }
 
+    // Check for duplicate module IDs
+    const moduleIds = new Set<string>();
+    const duplicateIds = new Set<string>();
+    
+    for (const module of deliberationData.modules) {
+      if (module.id) {
+        if (moduleIds.has(module.id)) {
+          duplicateIds.add(module.id);
+        } else {
+          moduleIds.add(module.id);
+        }
+      }
+    }
+    
+    if (duplicateIds.size > 0) {
+      errors.modules = `Duplicate module IDs found: ${Array.from(duplicateIds).join(', ')}. Each module must have a unique ID.`;
+      isValid = false;
+    }
+
     // Validate individual modules
     for (const module of deliberationData.modules) {
       if (!module.title || !module.title.trim()) {
@@ -928,8 +947,9 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
     setDeliberationData(prev => ({
       ...prev,
       modules: prev.modules.map(m => {
-        // Find the module by selectedModuleId since the ID might have changed
-        if (selectedModuleId && (m.id === selectedModuleId || m.id === updatedModule.id)) {
+        // Only update the module that matches the currently selected module ID
+        // This prevents accidentally updating other modules when IDs temporarily match during editing
+        if (selectedModuleId && m.id === selectedModuleId) {
           return { ...m, ...updatedModule } as Module;
         }
         return m;

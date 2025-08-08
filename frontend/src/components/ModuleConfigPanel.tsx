@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Box,
   Typography,
@@ -68,6 +68,17 @@ const ModuleConfigPanel: React.FC<ModuleConfigPanelProps> = ({
   ]);
   const [newOption, setNewOption] = useState('');
   const [newSeedComment, setNewSeedComment] = useState('');
+  const [duplicateAttemptMessage, setDuplicateAttemptMessage] = useState<string>('');
+
+  // Auto-clear duplicate attempt message after 3 seconds
+  useEffect(() => {
+    if (duplicateAttemptMessage) {
+      const timer = setTimeout(() => {
+        setDuplicateAttemptMessage('');
+      }, 3000);
+      return () => clearTimeout(timer);
+    }
+  }, [duplicateAttemptMessage]);
 
   const moduleOptions: ModuleOption[] = existingModules.map(m => ({
     id: m.id,
@@ -91,6 +102,15 @@ const ModuleConfigPanel: React.FC<ModuleConfigPanelProps> = ({
       // If the original value was undefined, keep it as undefined when empty
       if (originalValue === undefined) {
         normalizedValue = undefined;
+      }
+    }
+    
+    // Special handling for module ID to prevent duplicate ID issues
+    if (field === 'id') {
+      // Don't update if the new ID would create a duplicate
+      if (isModuleIdDuplicate(normalizedValue)) {
+        // Still create the module object for validation display, but don't call onUpdate
+        return;
       }
     }
     
@@ -150,7 +170,20 @@ const ModuleConfigPanel: React.FC<ModuleConfigPanelProps> = ({
             fullWidth
             label="Module ID"
             value={module.id}
-            onChange={(e) => handleFieldChange('id', e.target.value.replace(/[^a-z0-9_]/g, ''))}
+            onChange={(e) => {
+              const newId = e.target.value.replace(/[^a-z0-9_]/g, '');
+              // Only update if it's not a duplicate or if it's empty (to allow clearing)
+              if (!isModuleIdDuplicate(newId) || newId.trim() === '') {
+                handleFieldChange('id', newId);
+                setDuplicateAttemptMessage(''); // Clear any previous duplicate message
+              } else if (newId.trim() !== '' && isModuleIdDuplicate(newId)) {
+                // Show user-friendly message when they try to type a duplicate ID
+                const existingModule = existingModules.find(m => m.id === newId && m !== module);
+                if (existingModule) {
+                  setDuplicateAttemptMessage(`Cannot use "${newId}" - it's already used by "${existingModule.title}"`);
+                }
+              }
+            }}
             size="small"
             error={isModuleIdDuplicate(module.id)}
             helperText={
@@ -166,6 +199,13 @@ const ModuleConfigPanel: React.FC<ModuleConfigPanelProps> = ({
               )
             }}
           />
+          
+          {/* Show duplicate attempt message */}
+          {duplicateAttemptMessage && (
+            <Alert severity="warning" sx={{ mt: 1, mb: 1 }}>
+              {duplicateAttemptMessage}
+            </Alert>
+          )}
           
           <ModuleReferenceInput
             fullWidth

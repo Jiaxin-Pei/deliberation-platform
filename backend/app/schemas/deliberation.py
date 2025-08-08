@@ -149,12 +149,20 @@ class DeliberationConfig(BaseModel):
     def validate_and_convert_modules(self):
         # Convert module dictionaries to proper module objects
         processed_modules = []
+        module_ids = []
         
         for module_data in self.modules:
             # Skip if not a dictionary or missing type
             if not isinstance(module_data, dict) or 'type' not in module_data:
                 processed_modules.append(module_data)
                 continue
+                
+            # Check for duplicate module IDs
+            module_id = module_data.get('id')
+            if module_id:
+                if module_id in module_ids:
+                    raise ValueError(f"Duplicate module ID found: '{module_id}'. Each module must have a unique ID.")
+                module_ids.append(module_id)
                 
             module_type = module_data.get('type')
             # Convert enum to string if needed

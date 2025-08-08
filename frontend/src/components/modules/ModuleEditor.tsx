@@ -17,7 +17,8 @@ import {
   Typography,
   IconButton,
   Chip,
-  Tooltip
+  Tooltip,
+  Alert
 } from '@mui/material';
 import { Add as AddIcon, Delete as DeleteIcon, Info as InfoIcon } from '@mui/icons-material';
 import { v4 as uuidv4 } from 'uuid';
@@ -101,6 +102,17 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
   const [approveLabel, setApproveLabel] = useState<string>('Approve');
   const [disapproveLabel, setDisapproveLabel] = useState<string>('Disapprove');
   const [passLabel, setPassLabel] = useState<string>('Pass');
+  const [duplicateAttemptMessage, setDuplicateAttemptMessage] = useState<string>('');
+
+  // Auto-clear duplicate attempt message after 3 seconds
+  useEffect(() => {
+    if (duplicateAttemptMessage) {
+      const timer = setTimeout(() => {
+        setDuplicateAttemptMessage('');
+      }, 3000);
+      return () => clearTimeout(timer);
+    }
+  }, [duplicateAttemptMessage]);
 
   // Convert existing modules to ModuleOption format for the reference input
   const moduleOptions: ModuleOption[] = existingModules.map(module => ({
@@ -204,6 +216,13 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
       return;
     }
     
+    // Check for duplicate module ID
+    const trimmedId = moduleId.trim();
+    if (existingModuleIds.includes(trimmedId)) {
+      alert(`Module ID "${trimmedId}" already exists. Please choose a different ID.`);
+      return;
+    }
+    
     // Add validation for AI chatbot module API key
     if (type === 'ai_chatbot' && !apiKeyField.trim() && !useGlobalApiKey) {
       alert('API Key is required for AI chatbot modules');
@@ -217,7 +236,7 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
     }
     
     const baseModule = {
-      id: moduleId, // Use our custom ID instead of UUID
+      id: trimmedId, // Use our custom ID instead of UUID
       type,
       title,
       description: description || undefined,
@@ -365,6 +384,7 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
     setApproveLabel('Approve');
     setDisapproveLabel('Disapprove');
     setPassLabel('Pass');
+    setDuplicateAttemptMessage('');
   };
 
   return (
@@ -402,9 +422,26 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
             fullWidth
             label="Module ID"
             value={moduleId}
-            onChange={(e) => setModuleId(e.target.value.replace(/[^a-z0-9_]/g, ''))}
+            onChange={(e) => {
+              const newId = e.target.value.replace(/[^a-z0-9_]/g, '');
+              // Check if this would be a duplicate
+              if (existingModuleIds.includes(newId) && newId.trim() !== '') {
+                const existingModule = existingModules.find(m => m.id === newId);
+                if (existingModule) {
+                  setDuplicateAttemptMessage(`Cannot use "${newId}" - it's already used by "${existingModule.title}"`);
+                }
+              } else {
+                setDuplicateAttemptMessage(''); // Clear message when ID is valid
+              }
+              setModuleId(newId);
+            }}
             required
-            helperText="Unique identifier for referencing this module. Auto-generated from title but can be customized."
+            error={moduleId.trim() !== '' && existingModuleIds.includes(moduleId.trim())}
+            helperText={
+              moduleId.trim() !== '' && existingModuleIds.includes(moduleId.trim())
+                ? `Module ID "${moduleId}" already exists. Please choose a different ID.`
+                : "Unique identifier for referencing this module. Auto-generated from title but can be customized."
+            }
             InputProps={{
               endAdornment: (
                 <Tooltip title="This ID can be used in system prompts and other text fields with {moduleId} syntax to include participant responses">
@@ -413,6 +450,13 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
               )
             }}
           />
+
+          {/* Show duplicate attempt message */}
+          {duplicateAttemptMessage && (
+            <Alert severity="warning" sx={{ mt: 1, mb: 1 }}>
+              {duplicateAttemptMessage}
+            </Alert>
+          )}
 
           <ModuleReferenceInput
             fullWidth
@@ -905,6 +949,7 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
           onClick={handleSubmit}
           variant="contained"
           disabled={!title || !moduleId || 
+            (moduleId.trim() !== '' && existingModuleIds.includes(moduleId.trim())) ||
             (type === 'likert' && (!minLabel || !maxLabel)) ||
             (type === 'select' && options.length === 0) ||
             (type === 'ai_chatbot' && !apiKeyField)}
