@@ -500,8 +500,9 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
 
   // Auto-select first module when component mounts or when modules change
   useEffect(() => {
-    // Only auto-select if no module is currently selected and we have modules
-    if (!selectedModuleId && deliberationData.modules.length > 0) {
+    // Only auto-select if no module is currently selected, we have modules, and no page/landing/exit is explicitly selected
+    if (!selectedModuleId && deliberationData.modules.length > 0 && 
+        selectedType !== 'page' && selectedType !== 'landing' && selectedType !== 'exit' && selectedType !== 'space_module') {
       const firstModule = deliberationData.modules
         .filter(m => m.pageIndex === selectedPageIndex)
         .sort((a, b) => (a.id || '').localeCompare(b.id || ''))[0]; // Sort by ID for consistency
@@ -516,7 +517,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
         setExpandedPages(prev => new Set([...Array.from(prev), selectedPageIndex]));
       }
     }
-  }, [deliberationData.modules, selectedPageIndex, selectedModuleId]);
+  }, [deliberationData.modules, selectedPageIndex, selectedModuleId, selectedType]);
 
   // Scroll to selected module in preview
   const scrollToSelectedModule = useCallback(() => {
@@ -548,6 +549,26 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
       return () => clearTimeout(timeoutId);
     }
   }, [selectedModuleId, selectedType, scrollToSelectedModule]);
+
+  // Handle tab changes to set appropriate default preview
+  useEffect(() => {
+    if (leftPanelTab === 'basic') {
+      // When basic settings tab is selected, default to landing page preview
+      setSelectedType('landing');
+      setSelectedPageId(null);
+      setSelectedModuleId(null);
+      setSelectedSpaceModuleId(null);
+    } else if (leftPanelTab === 'pages-modules') {
+      // When pages-modules tab is selected, clear selection to show first page
+      if (selectedType === 'landing' || selectedType === 'exit') {
+        setSelectedType(null);
+        setSelectedPageId(null);
+        setSelectedModuleId(null);
+        setSelectedSpaceModuleId(null);
+      }
+    }
+    // Note: space tab handling is already correct as it has its own preview logic
+  }, [leftPanelTab]);
 
   // Helper functions
   const getCurrentPageModules = () => {
