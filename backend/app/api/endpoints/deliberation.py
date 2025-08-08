@@ -1,7 +1,12 @@
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Header
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 from uuid import UUID
+import yaml
+import io
+import json
+from datetime import datetime
 from ...core.deps import get_db, get_current_user, get_optional_user
 from ...crud import deliberation as deliberation_crud
 from ...schemas.deliberation import (
@@ -520,4 +525,318 @@ def get_deliberation_stats(
         
     except Exception as e:
         print(f"[ERROR] Error getting deliberation stats: {str(e)}")
-        raise HTTPException(status_code=500, detail="Internal server error") 
+        raise HTTPException(status_code=500, detail="Internal server error")
+
+@router.get("/{deliberation_id}/export/yaml", response_class=StreamingResponse)
+def export_deliberation_yaml(
+    deliberation_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Export deliberation configuration as YAML file."""
+    deliberation = deliberation_crud.get_deliberation(db=db, deliberation_id=deliberation_id)
+    if not deliberation:
+        raise HTTPException(status_code=404, detail="Deliberation not found")
+    
+    # Check if user is the creator of the deliberation
+    if deliberation.creator_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Not authorized to export this deliberation")
+    
+    try:
+        # Create export data structure
+        export_data = {
+            'deliberation': {
+                'id': str(deliberation.id),
+                'title': deliberation.title,
+                'description': deliberation.description,
+                'status': deliberation.status,
+                'created_at': deliberation.created_at.isoformat() if deliberation.created_at else None,
+                'updated_at': deliberation.updated_at.isoformat() if deliberation.updated_at else None,
+                'access_type': deliberation.access_type,
+                'access_groups': deliberation.access_groups
+            },
+            'config': deliberation.config or {},
+            'export_metadata': {
+                'exported_at': datetime.utcnow().isoformat(),
+                'exported_by': current_user.email,
+                'export_version': '1.0'
+            }
+        }
+        
+        # Convert to YAML
+        yaml_content = yaml.dump(export_data, default_flow_style=False, allow_unicode=True, sort_keys=False)
+        
+        # Create filename
+        safe_title = "".join(c for c in deliberation.title if c.isalnum() or c in (' ', '-', '_')).rstrip()
+        safe_title = safe_title.replace(' ', '_')
+        filename = f"{safe_title}_config.yaml"
+        
+        # Create streaming response
+        return StreamingResponse(
+            io.BytesIO(yaml_content.encode('utf-8')),
+            media_type="application/x-yaml",
+            headers={"Content-Disposition": f"attachment; filename={filename}"}
+        )
+        
+    except Exception as e:
+        print(f"[ERROR] Error exporting deliberation as YAML: {str(e)}")
+        raise HTTPException(status_code=500, detail="Failed to export deliberation configuration")
+
+@router.get("/{deliberation_id}/export/pdf", response_class=StreamingResponse)
+def export_deliberation_pdf(
+    deliberation_id: UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Export deliberation as PDF with rendered previews for all pages."""
+    deliberation = deliberation_crud.get_deliberation(db=db, deliberation_id=deliberation_id)
+    if not deliberation:
+        raise HTTPException(status_code=404, detail="Deliberation not found")
+    
+    # Check if user is the creator of the deliberation
+    if deliberation.creator_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Not authorized to export this deliberation")
+    
+    try:
+        from reportlab.lib import colors
+        from reportlab.lib.pagesizes import letter, A4
+        from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, PageBreak, Table, TableStyle
+        from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+        from reportlab.lib.units import inch
+        from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_JUSTIFY
+        
+        # Create PDF buffer
+        buffer = io.BytesIO()
+        doc = SimpleDocTemplate(buffer, pagesize=A4, rightMargin=72, leftMargin=72, 
+                               topMargin=72, bottomMargin=18)
+        
+        # Get styles
+        styles = getSampleStyleSheet()
+        title_style = ParagraphStyle(
+            'CustomTitle',
+            parent=styles['Heading1'],
+            fontSize=24,
+            spaceAfter=30,
+            alignment=TA_CENTER,
+            textColor=colors.HexColor('#1967d2')
+        )
+        
+        heading_style = ParagraphStyle(
+            'CustomHeading',
+            parent=styles['Heading2'],
+            fontSize=16,
+            spaceAfter=12,
+            spaceBefore=20,
+            textColor=colors.HexColor('#333333')
+        )
+        
+        subheading_style = ParagraphStyle(
+            'CustomSubHeading',
+            parent=styles['Heading3'],
+            fontSize=14,
+            spaceAfter=10,
+            spaceBefore=15,
+            textColor=colors.HexColor('#555555')
+        )
+        
+        body_style = ParagraphStyle(
+            'CustomBody',
+            parent=styles['Normal'],
+            fontSize=11,
+            spaceAfter=8,
+            alignment=TA_JUSTIFY,
+            leftIndent=0,
+            rightIndent=0
+        )
+        
+        # Build PDF content
+        story = []
+        
+        # Title page
+        story.append(Paragraph(f"Deliberation Export: {deliberation.title}", title_style))
+        story.append(Spacer(1, 20))
+        
+        # Metadata table
+        metadata_data = [
+            ['Property', 'Value'],
+            ['Title', deliberation.title],
+            ['Description', deliberation.description or 'No description'],
+            ['Status', deliberation.status.upper()],
+            ['Created', deliberation.created_at.strftime('%Y-%m-%d %H:%M:%S') if deliberation.created_at else 'Unknown'],
+            ['Updated', deliberation.updated_at.strftime('%Y-%m-%d %H:%M:%S') if deliberation.updated_at else 'Unknown'],
+            ['Access Type', deliberation.access_type or 'public'],
+            ['Exported', datetime.utcnow().strftime('%Y-%m-%d %H:%M:%S')],
+            ['Exported By', current_user.email]
+        ]
+        
+        metadata_table = Table(metadata_data, colWidths=[2*inch, 4*inch])
+        metadata_table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1967d2')),
+            ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+            ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, 0), (-1, 0), 12),
+            ('BOTTOMPADDING', (0, 0), (-1, 0), 12),
+            ('BACKGROUND', (0, 1), (-1, -1), colors.beige),
+            ('GRID', (0, 0), (-1, -1), 1, colors.black),
+            ('FONTSIZE', (0, 1), (-1, -1), 10),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor('#f8f9fa')])
+        ]))
+        
+        story.append(metadata_table)
+        story.append(PageBreak())
+        
+        # Configuration overview
+        story.append(Paragraph("Configuration Overview", heading_style))
+        
+        config = deliberation.config or {}
+        modules = config.get('modules', [])
+        total_pages = config.get('totalPages', 1)
+        
+        story.append(Paragraph(f"Total Pages: {total_pages}", body_style))
+        story.append(Paragraph(f"Total Modules: {len(modules)}", body_style))
+        story.append(Spacer(1, 20))
+        
+        # Landing page
+        landing_page = config.get('landingPage', {})
+        if landing_page and landing_page.get('enabled', True):
+            story.append(Paragraph("Landing Page", subheading_style))
+            story.append(Paragraph(f"<b>Title:</b> {landing_page.get('title', 'Welcome to the Deliberation')}", body_style))
+            story.append(Paragraph(f"<b>Content:</b> {landing_page.get('content', 'No content specified')}", body_style))
+            if landing_page.get('buttonEnabled'):
+                story.append(Paragraph(f"<b>Button:</b> {landing_page.get('buttonText', '')} → {landing_page.get('buttonUrl', '')}", body_style))
+            story.append(Spacer(1, 15))
+        
+        # Group modules by page
+        pages_modules = {}
+        for module in modules:
+            page_index = module.get('pageIndex', 0)
+            if page_index not in pages_modules:
+                pages_modules[page_index] = []
+            pages_modules[page_index].append(module)
+        
+        # Render each page
+        for page_num in sorted(pages_modules.keys()):
+            story.append(Paragraph(f"Page {page_num + 1}", heading_style))
+            
+            page_modules = pages_modules[page_num]
+            for i, module in enumerate(page_modules):
+                story.append(Paragraph(f"Module {i + 1}: {module.get('title', 'Untitled Module')}", subheading_style))
+                
+                # Module details table
+                module_data = [
+                    ['Property', 'Value'],
+                    ['ID', module.get('id', 'N/A')],
+                    ['Type', module.get('type', 'unknown').upper()],
+                    ['Title', module.get('title', 'Untitled')],
+                    ['Description', module.get('description', 'No description') or 'No description'],
+                    ['Required', 'Yes' if module.get('required', False) else 'No']
+                ]
+                
+                # Add type-specific properties
+                module_type = module.get('type', '')
+                if module_type == 'text':
+                    if module.get('minLength'):
+                        module_data.append(['Min Length', str(module.get('minLength'))])
+                    if module.get('maxLength'):
+                        module_data.append(['Max Length', str(module.get('maxLength'))])
+                    if module.get('placeholder'):
+                        module_data.append(['Placeholder', module.get('placeholder')])
+                        
+                elif module_type == 'likert':
+                    module_data.extend([
+                        ['Steps', str(module.get('steps', 5))],
+                        ['Min Label', module.get('minLabel', 'N/A')],
+                        ['Max Label', module.get('maxLabel', 'N/A')]
+                    ])
+                    
+                elif module_type == 'select':
+                    options = module.get('options', [])
+                    module_data.extend([
+                        ['Options', ', '.join(options) if options else 'No options'],
+                        ['Multiple Selection', 'Yes' if module.get('multiple', False) else 'No']
+                    ])
+                    if module.get('maxSelections'):
+                        module_data.append(['Max Selections', str(module.get('maxSelections'))])
+                        
+                elif module_type == 'plaintext':
+                    content = module.get('content', 'No content')
+                    # Truncate long content
+                    if len(content) > 200:
+                        content = content[:200] + '...'
+                    module_data.append(['Content', content])
+                    
+                elif module_type == 'ai_chatbot':
+                    module_data.extend([
+                        ['Max Rounds', str(module.get('maxRounds', 5))],
+                        ['Min Rounds', str(module.get('minRounds', 0))],
+                        ['Model Type', module.get('modelType', 'gpt-3.5-turbo')]
+                    ])
+                    system_prompt = module.get('systemPrompt', 'No system prompt')
+                    if len(system_prompt) > 200:
+                        system_prompt = system_prompt[:200] + '...'
+                    module_data.append(['System Prompt', system_prompt])
+                
+                module_table = Table(module_data, colWidths=[1.5*inch, 4.5*inch])
+                module_table.setStyle(TableStyle([
+                    ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#4285f4')),
+                    ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+                    ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+                    ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+                    ('FONTSIZE', (0, 0), (-1, 0), 10),
+                    ('BOTTOMPADDING', (0, 0), (-1, 0), 8),
+                    ('BACKGROUND', (0, 1), (-1, -1), colors.white),
+                    ('GRID', (0, 0), (-1, -1), 1, colors.black),
+                    ('FONTSIZE', (0, 1), (-1, -1), 9),
+                    ('VALIGN', (0, 0), (-1, -1), 'TOP'),
+                    ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor('#f8f9fa')])
+                ]))
+                
+                story.append(module_table)
+                story.append(Spacer(1, 15))
+            
+            if page_num < max(pages_modules.keys()):
+                story.append(PageBreak())
+        
+        # Finishing page
+        finishing_page = config.get('finishingPage', {})
+        if finishing_page and finishing_page.get('enabled', True):
+            story.append(PageBreak())
+            story.append(Paragraph("Finishing Page", heading_style))
+            story.append(Paragraph(f"<b>Title:</b> {finishing_page.get('title', 'Thank You for Your Participation')}", body_style))
+            story.append(Paragraph(f"<b>Content:</b> {finishing_page.get('content', 'Your responses have been recorded successfully.')}", body_style))
+            if finishing_page.get('buttonEnabled'):
+                story.append(Paragraph(f"<b>Button:</b> {finishing_page.get('buttonText', '')} → {finishing_page.get('buttonUrl', '')}", body_style))
+        
+        # Access Control
+        if deliberation.access_groups:
+            story.append(PageBreak())
+            story.append(Paragraph("Access Control", heading_style))
+            story.append(Paragraph(f"<b>Access Type:</b> {deliberation.access_type}", body_style))
+            
+            if deliberation.access_groups:
+                story.append(Paragraph("<b>Access Groups:</b>", body_style))
+                for group in deliberation.access_groups:
+                    story.append(Paragraph(f"• {group.get('name', 'Unnamed Group')} (Code: {group.get('code', 'N/A')})", body_style))
+        
+        # Build PDF
+        doc.build(story)
+        
+        # Create filename
+        safe_title = "".join(c for c in deliberation.title if c.isalnum() or c in (' ', '-', '_')).rstrip()
+        safe_title = safe_title.replace(' ', '_')
+        filename = f"{safe_title}_preview.pdf"
+        
+        # Return PDF
+        buffer.seek(0)
+        return StreamingResponse(
+            io.BytesIO(buffer.read()),
+            media_type="application/pdf",
+            headers={"Content-Disposition": f"attachment; filename={filename}"}
+        )
+        
+    except Exception as e:
+        print(f"[ERROR] Error exporting deliberation as PDF: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail="Failed to export deliberation as PDF") 

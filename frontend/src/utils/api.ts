@@ -319,6 +319,21 @@ export const apiService = {
       'Authorization': `Bearer ${localStorage.getItem('token')}`
     }
   }),
+
+  // Export deliberation configuration and previews
+  exportDeliberationYaml: (deliberationId: string) => api.get(`/api/deliberations/${deliberationId}/export/yaml`, {
+    responseType: 'blob',
+    headers: {
+      'Authorization': `Bearer ${localStorage.getItem('token')}`
+    }
+  }),
+
+  exportDeliberationPdf: (deliberationId: string) => api.get(`/api/deliberations/${deliberationId}/export/pdf`, {
+    responseType: 'blob',
+    headers: {
+      'Authorization': `Bearer ${localStorage.getItem('token')}`
+    }
+  }),
 };
 
 export default api; 

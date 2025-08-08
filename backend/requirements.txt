@@ -41,4 +41,8 @@ python-json-logger==2.0.7
 starlette==0.27.0
 
 # Caching
-redis==5.0.1 
+redis==5.0.1
+
+# PDF Generation
+reportlab==4.0.4
+weasyprint==60.2 

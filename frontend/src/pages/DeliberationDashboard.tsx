@@ -74,7 +74,9 @@ import {
   TimelineOutlined as LineChartIcon,
   StackedBarChartOutlined as StackedBarChartIcon,
   BubbleChartOutlined as BubbleChartIcon,
-  ViewModule as SpaceIcon
+  ViewModule as SpaceIcon,
+  Description as YamlIcon,
+  PictureAsPdf as PdfIcon
 } from '@mui/icons-material';
 import {
   BarChart,
@@ -1247,6 +1249,72 @@ const DeliberationDashboard: React.FC = () => {
       setActionLoading('');
       // Show error notification
       enqueueSnackbar('Failed to export data. Please try again.', { variant: 'error' });
+    }
+  };
+
+  // Add this function to handle YAML export
+  const handleExportYaml = async () => {
+    try {
+      // Show loading
+      setActionLoading('export-yaml');
+      
+      // Use the API service to download YAML
+      const response = await apiService.exportDeliberationYaml(id as string);
+      
+      // Create a download URL and trigger download
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      
+      // Create filename based on deliberation title
+      const fileName = `${deliberation?.title || 'deliberation'}_config.yaml`;
+      link.setAttribute('download', fileName);
+      
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      
+      // Hide loading
+      setActionLoading('');
+      enqueueSnackbar('Configuration exported successfully', { variant: 'success' });
+    } catch (error) {
+      console.error('Error exporting YAML:', error);
+      setActionLoading('');
+      // Show error notification
+      enqueueSnackbar('Failed to export configuration. Please try again.', { variant: 'error' });
+    }
+  };
+
+  // Add this function to handle PDF export
+  const handleExportPdf = async () => {
+    try {
+      // Show loading
+      setActionLoading('export-pdf');
+      
+      // Use the API service to download PDF
+      const response = await apiService.exportDeliberationPdf(id as string);
+      
+      // Create a download URL and trigger download
+      const url = window.URL.createObjectURL(new Blob([response.data]));
+      const link = document.createElement('a');
+      link.href = url;
+      
+      // Create filename based on deliberation title
+      const fileName = `${deliberation?.title || 'deliberation'}_preview.pdf`;
+      link.setAttribute('download', fileName);
+      
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      
+      // Hide loading
+      setActionLoading('');
+      enqueueSnackbar('PDF exported successfully', { variant: 'success' });
+    } catch (error) {
+      console.error('Error exporting PDF:', error);
+      setActionLoading('');
+      // Show error notification
+      enqueueSnackbar('Failed to export PDF. Please try again.', { variant: 'error' });
     }
   };
   
@@ -3722,6 +3790,36 @@ const DeliberationDashboard: React.FC = () => {
             <GroupAddIcon fontSize="small" sx={{ color: '#5f6b7c' }} />
           </ListItemIcon>
           <ListItemText primary="Invite Participants" />
+        </MenuItem>
+        
+        <Divider sx={{ my: 0.5 }} />
+        
+        <MenuItem 
+          onClick={() => { handleExportYaml(); handleMenuClose(); }}
+          sx={{ py: 1.25, fontSize: '0.875rem' }}
+          disabled={!!actionLoading}
+        >
+          <ListItemIcon>
+            {actionLoading === 'export-yaml' ? 
+              <CircularProgress size={18} sx={{ color: '#5f6b7c' }} /> : 
+              <YamlIcon fontSize="small" sx={{ color: '#5f6b7c' }} />
+            }
+          </ListItemIcon>
+          <ListItemText primary="Export Configuration (YAML)" />
+        </MenuItem>
+        
+        <MenuItem 
+          onClick={() => { handleExportPdf(); handleMenuClose(); }}
+          sx={{ py: 1.25, fontSize: '0.875rem' }}
+          disabled={!!actionLoading}
+        >
+          <ListItemIcon>
+            {actionLoading === 'export-pdf' ? 
+              <CircularProgress size={18} sx={{ color: '#5f6b7c' }} /> : 
+              <PdfIcon fontSize="small" sx={{ color: '#5f6b7c' }} />
+            }
+          </ListItemIcon>
+          <ListItemText primary="Export Preview (PDF)" />
         </MenuItem>
         
         <Divider sx={{ my: 0.5 }} />
