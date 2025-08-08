@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useRef } from 'react';
 import {
   Box,
   Typography,
@@ -241,6 +241,10 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
   // State for API key management
   const [apiKeysSectionExpanded, setApiKeysSectionExpanded] = useState(false);
 
+  // Refs for scrolling to selected modules
+  const previewContainerRef = useRef<HTMLDivElement>(null);
+  const moduleRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
   // State for space module editor
   const [spaceModuleEditorOpen, setSpaceModuleEditorOpen] = useState(false);
   const [editingSpaceModule, setEditingSpaceModule] = useState<SpaceModule | undefined>(undefined);
@@ -474,6 +478,57 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
     window.addEventListener('beforeunload', handleBeforeUnload);
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [hasUnsavedChanges]);
+
+  // Auto-select first module when component mounts or when modules change
+  useEffect(() => {
+    // Only auto-select if no module is currently selected and we have modules
+    if (!selectedModuleId && deliberationData.modules.length > 0) {
+      const firstModule = deliberationData.modules
+        .filter(m => m.pageIndex === selectedPageIndex)
+        .sort((a, b) => (a.id || '').localeCompare(b.id || ''))[0]; // Sort by ID for consistency
+      
+      if (firstModule) {
+        setSelectedModuleId(firstModule.id);
+        setSelectedType('module');
+        setSelectedPageId(null);
+        setSelectedSpaceModuleId(null);
+        
+        // Auto-expand the page containing this module
+        setExpandedPages(prev => new Set([...Array.from(prev), selectedPageIndex]));
+      }
+    }
+  }, [deliberationData.modules, selectedPageIndex, selectedModuleId]);
+
+  // Scroll to selected module in preview
+  const scrollToSelectedModule = useCallback(() => {
+    if (selectedModuleId && moduleRefs.current[selectedModuleId] && previewContainerRef.current) {
+      const moduleElement = moduleRefs.current[selectedModuleId];
+      const containerElement = previewContainerRef.current;
+      
+      // Calculate the position to scroll to
+      const moduleTop = moduleElement.offsetTop;
+      const containerTop = containerElement.offsetTop;
+      const containerHeight = containerElement.clientHeight;
+      const moduleHeight = moduleElement.clientHeight;
+      
+      // Center the module in the viewport if possible
+      const scrollTop = moduleTop - containerTop - (containerHeight / 2) + (moduleHeight / 2);
+      
+      containerElement.scrollTo({
+        top: Math.max(0, scrollTop),
+        behavior: 'smooth'
+      });
+    }
+  }, [selectedModuleId]);
+
+  // Trigger scroll when module selection changes
+  useEffect(() => {
+    if (selectedModuleId && selectedType === 'module') {
+      // Small delay to ensure the DOM has updated
+      const timeoutId = setTimeout(scrollToSelectedModule, 100);
+      return () => clearTimeout(timeoutId);
+    }
+  }, [selectedModuleId, selectedType, scrollToSelectedModule]);
 
   // Helper functions
   const getCurrentPageModules = () => {
@@ -886,11 +941,12 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
       setSelectedModuleId(updatedModule.id);
     }
 
-    setFeedback({
-      open: true,
-      message: `Module "${updatedModule.title}" updated successfully`,
-      type: 'success',
-    });
+    // Module update notification disabled
+    // setFeedback({
+    //   open: true,
+    //   message: `Module "${updatedModule.title}" updated successfully`,
+    //   type: 'success',
+    // });
   };
 
   const handleUpdateModules = (updatedModules: Module[]) => {
@@ -2076,7 +2132,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
               </Typography>
             </Box>
 
-            <Box sx={{ flex: 1, overflow: 'auto', p: 2 }}>
+            <Box ref={previewContainerRef} sx={{ flex: 1, overflow: 'auto', p: 2 }}>
               {/* Space Preview */}
               {leftPanelTab === 'space' && (
                 <SpacePreview
@@ -2223,6 +2279,13 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
                       {getCurrentPageModules().map((module) => (
                         <Box 
                           key={module.id}
+                          ref={(el: HTMLDivElement | null) => {
+                            if (el) {
+                              moduleRefs.current[module.id] = el;
+                            } else {
+                              delete moduleRefs.current[module.id];
+                            }
+                          }}
                           sx={{
                             border: selectedModuleId === module.id 
                               ? `2px solid ${theme.palette.secondary.main}` 
