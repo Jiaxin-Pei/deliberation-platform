@@ -192,7 +192,13 @@ const Participate: React.FC = () => {
 
   // Calculate progress percentage
   const totalPages = deliberation?.config.totalPages || 1;
-  const progressPercentage = ((currentPage + 1) / (totalPages + 1)) * 100;
+  const isReviewPage = currentPage === totalPages;
+  
+  // For progress calculation, don't include the review/submission page
+  // Regular pages: 0 to totalPages-1, Review page: totalPages
+  const progressPercentage = isReviewPage 
+    ? 100  // Show 100% on review/submission page
+    : ((currentPage + 1) / totalPages) * 100;
 
   // Track page visits with timestamps
   useEffect(() => {
@@ -1047,9 +1053,6 @@ const Participate: React.FC = () => {
   // Get modules for the current page
   const currentPageModules = 
     deliberation.config.modules.filter(module => module.pageIndex === currentPage);
-  
-  // If we're on the review page (after all regular pages)
-  const isReviewPage = currentPage === deliberation.config.totalPages;
 
   // Update the renderCurrentPage function to pass module responses to FaceOfCrowdModule components
   // Inside renderCurrentPage, add a _responses object to the moduleValues prop
@@ -1105,7 +1108,9 @@ const Participate: React.FC = () => {
               fontSize: { xs: '0.75rem', sm: '0.875rem' }
             }}
           >
-            {`Page ${currentPage + 1} of ${totalPages} (${Math.floor(progressPercentage)}% Complete)`}
+            {isReviewPage 
+              ? `Review & Submit (${Math.floor(progressPercentage)}% Complete)`
+              : `Page ${currentPage + 1} of ${totalPages} (${Math.floor(progressPercentage)}% Complete)`}
           </Typography>
         </Box>
         
