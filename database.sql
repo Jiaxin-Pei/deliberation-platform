@@ -26,7 +26,7 @@ CREATE TABLE deliberations (
     title VARCHAR NOT NULL,
     description TEXT,
     status deliberationstatus DEFAULT 'DRAFT',
-    config JSONB DEFAULT '{"modules": [], "totalPages": 1}'::jsonb,
+    config JSONB DEFAULT '{"modules": [], "pages": [], "totalPages": 1}'::jsonb,
     access_type accesstype DEFAULT 'public',
     access_groups JSONB DEFAULT '[]'::jsonb,
     creator_id INTEGER REFERENCES users(id),

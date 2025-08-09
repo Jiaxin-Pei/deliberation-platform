@@ -85,6 +85,7 @@ interface Page {
   id: string;
   title: string;
   order: number;
+  modules: string[];
 }
 
 interface LandingExitPage {
@@ -179,7 +180,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
     title: initialData.title || '',
     description: initialData.description || '',
     modules: initialData.modules || [],
-    pages: initialData.pages || [{ id: uuidv4(), title: 'Page 1', order: 0 }],
+    pages: initialData.pages || [{ id: uuidv4(), title: 'Page 1', order: 0, modules: [] }],
     totalPages: initialData.totalPages || 1,
     landingPage: initialData.landingPage || defaultLandingPage,
     exitPage: initialData.exitPage || defaultExitPage,
@@ -194,7 +195,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
     title: '',
     description: '',
     modules: [],
-    pages: [{ id: uuidv4(), title: 'Page 1', order: 0 }],
+    pages: [{ id: uuidv4(), title: 'Page 1', order: 0, modules: [] }],
     totalPages: 1,
     landingPage: defaultLandingPage,
     exitPage: defaultExitPage,
@@ -293,6 +294,16 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
     const pageIndices = new Set(deliberationData.modules.map(module => module.pageIndex));
     if (pageIndices.size < deliberationData.totalPages) {
       errors.pages = 'Each page must have at least one module';
+      isValid = false;
+    }
+
+    // Page order validation - check for duplicate orders and ensure sequential ordering
+    const pageOrders = deliberationData.pages.map(p => p.order).sort((a, b) => a - b);
+    const expectedOrders = Array.from({ length: deliberationData.totalPages }, (_, i) => i);
+    if (JSON.stringify(pageOrders) !== JSON.stringify(expectedOrders)) {
+      errors.pages = errors.pages 
+        ? `${errors.pages}. Page orders must be sequential starting from 0.`
+        : 'Page orders must be sequential starting from 0 with no duplicates';
       isValid = false;
     }
 
@@ -513,8 +524,8 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
         setSelectedPageId(null);
         setSelectedSpaceModuleId(null);
         
-        // Auto-expand the page containing this module
-        setExpandedPages(prev => new Set([...Array.from(prev), selectedPageIndex]));
+        // Don't auto-expand the page - let users manually expand pages as needed
+        // setExpandedPages(prev => new Set([...Array.from(prev), selectedPageIndex]));
       }
     }
   }, [deliberationData.modules, selectedPageIndex, selectedModuleId, selectedType]);
@@ -573,6 +584,21 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
   // Helper functions
   const getCurrentPageModules = () => {
     return deliberationData.modules.filter(m => m.pageIndex === selectedPageIndex);
+  };
+
+  // Helper function to sync page modules arrays with module pageIndex values
+  const syncPageModules = (data: DeliberationData): DeliberationData => {
+    const updatedPages = data.pages.map(page => ({
+      ...page,
+      modules: data.modules
+        .filter(module => module.pageIndex === page.order)
+        .map(module => module.id)
+    }));
+    
+    return {
+      ...data,
+      pages: updatedPages
+    };
   };
 
   const getSelectedModule = () => {
@@ -822,6 +848,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
       id: uuidv4(),
       title: `Page ${newPageOrder + 1}`,
       order: newPageOrder,
+      modules: [],
     };
 
     setDeliberationData(prev => ({
@@ -864,7 +891,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
         title: p.order > pageIndex ? `Page ${p.order}` : p.title,
       }));
 
-    setDeliberationData(prev => ({
+    setDeliberationData(prev => syncPageModules({
       ...prev,
       modules: adjustedModules,
       pages: updatedPages,
@@ -900,12 +927,88 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
   };
 
   const handleUpdatePage = (updatedPage: Page) => {
-    setDeliberationData(prev => ({
-      ...prev,
-      pages: prev.pages.map(p => 
-        p.id === updatedPage.id ? updatedPage : p
-      ),
-    }));
+    setDeliberationData(prev => {
+      const oldPage = prev.pages.find(p => p.id === updatedPage.id);
+      const oldOrder = oldPage?.order;
+      const newOrder = updatedPage.order;
+      
+      console.log(`📄 Page order change: "${oldPage?.title}" from ${oldOrder} to ${newOrder}`);
+      
+      // Ensure newOrder is within valid bounds
+      const clampedNewOrder = Math.max(0, Math.min(newOrder, prev.totalPages - 1));
+      const finalUpdatedPage = { ...updatedPage, order: clampedNewOrder };
+      
+      let updatedPages = [...prev.pages];
+      let updatedModules = [...prev.modules];
+      
+      // If the page order changed, handle the reordering
+      if (oldOrder !== undefined && clampedNewOrder !== oldOrder) {
+        // Find if there's already a page at the new order
+        const conflictingPageIndex = updatedPages.findIndex(p => p.order === clampedNewOrder && p.id !== updatedPage.id);
+        
+        if (conflictingPageIndex >= 0) {
+          // Swap orders: move the conflicting page to the old order
+          updatedPages[conflictingPageIndex] = {
+            ...updatedPages[conflictingPageIndex],
+            order: oldOrder
+          };
+          
+          // Update modules that were on the conflicting page
+          updatedModules = updatedModules.map(module => {
+            if (module.pageIndex === clampedNewOrder) {
+              console.log(`🔄 Moving module "${module.title}" from page ${clampedNewOrder} to page ${oldOrder} (swap)`);
+              return { ...module, pageIndex: oldOrder };
+            } else if (module.pageIndex === oldOrder) {
+              console.log(`🔄 Moving module "${module.title}" from page ${oldOrder} to page ${clampedNewOrder} (swap)`);
+              return { ...module, pageIndex: clampedNewOrder };
+            }
+            return module;
+          });
+        } else {
+          // No conflict, just shift other pages as needed
+          updatedModules = updatedModules.map(module => {
+            if (module.pageIndex === oldOrder) {
+              // Move modules from old page order to new page order
+              console.log(`🔄 Moving module "${module.title}" from page ${oldOrder} to page ${clampedNewOrder}`);
+              return { ...module, pageIndex: clampedNewOrder };
+            } else if (oldOrder < clampedNewOrder) {
+              // Page moved forward: shift modules in between backward
+              if (module.pageIndex > oldOrder && module.pageIndex <= clampedNewOrder) {
+                console.log(`⬅️ Shifting module "${module.title}" from page ${module.pageIndex} to page ${module.pageIndex - 1}`);
+                return { ...module, pageIndex: module.pageIndex - 1 };
+              }
+            } else {
+              // Page moved backward: shift modules in between forward
+              if (module.pageIndex >= clampedNewOrder && module.pageIndex < oldOrder) {
+                console.log(`➡️ Shifting module "${module.title}" from page ${module.pageIndex} to page ${module.pageIndex + 1}`);
+                return { ...module, pageIndex: module.pageIndex + 1 };
+              }
+            }
+            return module;
+          });
+        }
+      }
+      
+      // Update the target page
+      const pageIndex = updatedPages.findIndex(p => p.id === updatedPage.id);
+      if (pageIndex >= 0) {
+        updatedPages[pageIndex] = finalUpdatedPage;
+      }
+      
+      const result = syncPageModules({
+        ...prev,
+        pages: updatedPages,
+        modules: updatedModules,
+      });
+      
+      console.log('📊 Final page-module mapping after order change:');
+      result.pages.forEach(page => {
+        const moduleCount = result.modules.filter(m => m.pageIndex === page.order).length;
+        console.log(`  Page ${page.order} ("${page.title}"): ${moduleCount} modules`);
+      });
+      
+      return result;
+    });
   };
 
   // Module management
@@ -915,7 +1018,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
       pageIndex: selectedPageIndex,
     };
 
-    setDeliberationData(prev => ({
+    setDeliberationData(prev => syncPageModules({
       ...prev,
       modules: [...prev.modules, newModule],
     }));
@@ -965,7 +1068,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
   };
 
   const handleUpdateModule = (updatedModule: Module) => {
-    setDeliberationData(prev => ({
+    setDeliberationData(prev => syncPageModules({
       ...prev,
       modules: prev.modules.map(m => {
         // Only update the module that matches the currently selected module ID
@@ -991,7 +1094,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
   };
 
   const handleUpdateModules = (updatedModules: Module[]) => {
-    setDeliberationData(prev => ({
+    setDeliberationData(prev => syncPageModules({
       ...prev,
       modules: updatedModules,
     }));
@@ -1007,7 +1110,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
       title: `${originalModule.title} (Copy)`,
     };
 
-    setDeliberationData(prev => ({
+    setDeliberationData(prev => syncPageModules({
       ...prev,
       modules: [...prev.modules, duplicatedModule],
     }));
@@ -1052,11 +1155,17 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
       // Update module page indices to match new page order
       const updatedModules = deliberationData.modules.map(module => {
         const oldPageIndex = module.pageIndex;
-        const newPageIndex = reorderedPages.findIndex(p => p.order === oldPageIndex);
-        return { ...module, pageIndex: newPageIndex >= 0 ? newPageIndex : oldPageIndex };
+        // Find the page that was originally at this index
+        const originalPage = deliberationData.pages.find(p => p.order === oldPageIndex);
+        if (originalPage) {
+          // Find where this page ended up after reordering
+          const newPageIndex = reorderedPages.findIndex(p => p.id === originalPage.id);
+          return { ...module, pageIndex: newPageIndex >= 0 ? newPageIndex : oldPageIndex };
+        }
+        return module;
       });
 
-      setDeliberationData(prev => ({
+      setDeliberationData(prev => syncPageModules({
         ...prev,
         pages: reorderedPages,
         modules: updatedModules,
@@ -1091,7 +1200,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
         // Combine all modules back together
         const updatedModules = [...otherModules, ...pageModules];
         
-        setDeliberationData(prev => ({
+        setDeliberationData(prev => syncPageModules({
           ...prev,
           modules: updatedModules,
         }));
@@ -1124,7 +1233,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
         const otherPagesModules = modulesWithoutMoved.filter(m => m.pageIndex !== destinationPageIndex);
         const updatedModules = [...otherPagesModules, ...destinationPageModules];
 
-        setDeliberationData(prev => ({
+        setDeliberationData(prev => syncPageModules({
           ...prev,
           modules: updatedModules,
         }));

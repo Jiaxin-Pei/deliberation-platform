@@ -40,6 +40,7 @@ interface Page {
   id: string;
   title: string;
   order: number;
+  modules: string[];
 }
 
 interface PageConfigPanelProps {

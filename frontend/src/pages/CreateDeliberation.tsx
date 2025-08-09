@@ -17,6 +17,7 @@ interface Page {
   id: string;
   title: string;
   order: number;
+  modules: string[];
 }
 
 interface LandingExitPage {
@@ -112,12 +113,18 @@ const CreateDeliberation: React.FC = () => {
           let pages = [];
           
           if (deliberationData.config.pages && deliberationData.config.pages.length) {
-            pages = deliberationData.config.pages;
+            pages = deliberationData.config.pages.map((page: any) => ({
+              id: page.id || uuidv4(),
+              title: page.title || `Page ${page.order + 1}`,
+              order: page.order || 0,
+              modules: page.modules || []
+            }));
           } else {
             pages = Array.from({ length: totalPages }, (_, i) => ({
               id: uuidv4(),
               title: `Page ${i + 1}`,
-              order: i
+              order: i,
+              modules: []
             }));
           }
           
@@ -128,7 +135,8 @@ const CreateDeliberation: React.FC = () => {
               pages.push({
                 id: uuidv4(),
                 title: `Page ${i + 1}`,
-                order: i
+                order: i,
+                modules: []
               });
             }
           }
@@ -142,6 +150,15 @@ const CreateDeliberation: React.FC = () => {
                   pageIndex: typeof module.pageIndex === 'number' ? module.pageIndex : 0
               }))
             : [];
+
+          // If pages don't have modules populated, populate them based on module pageIndex
+          pages.forEach((page: any) => {
+            if (!page.modules || page.modules.length === 0) {
+              page.modules = modules
+                .filter((module: any) => module.pageIndex === page.order)
+                .map((module: any) => module.id);
+            }
+          });
           
           setInitialData({
             title: deliberationData.title || '',
@@ -228,12 +245,20 @@ const CreateDeliberation: React.FC = () => {
         return serializedModule;
       });
 
-      // Serialize pages
-      const serializedPages = data.pages.map(page => ({
-        id: page.id,
-        title: page.title,
-        order: page.order
-      }));
+      // Serialize pages with modules
+      const serializedPages = data.pages.map(page => {
+        // Find all modules that belong to this page
+        const pageModules = data.modules
+          .filter(module => module.pageIndex === page.order)
+          .map(module => module.id);
+        
+        return {
+          id: page.id,
+          title: page.title,
+          order: page.order,
+          modules: pageModules
+        };
+      });
 
       let requestData;
       

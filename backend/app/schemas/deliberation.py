@@ -112,6 +112,7 @@ Module = Union[
 
 class DeliberationConfig(BaseModel):
     modules: List[Dict[str, Any]] = Field(default_factory=list)
+    pages: List[Dict[str, Any]] = Field(default_factory=list)
     totalPages: int = 1
     landingPage: Optional[Dict[str, Any]] = Field(default_factory=lambda: {
         "title": "Welcome to the Deliberation",

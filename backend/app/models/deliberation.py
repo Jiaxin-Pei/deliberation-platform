@@ -21,7 +21,7 @@ class Deliberation(BaseModel):
     title = Column(String, nullable=False)
     description = Column(String)
     status = Column(Enum(DeliberationStatus), default=DeliberationStatus.DRAFT)
-    config = Column(JSON, default={"modules": [], "totalPages": 1})
+    config = Column(JSON, default={"modules": [], "pages": [], "totalPages": 1})
     access_type = Column(Enum('public', 'group_code', 'individual_participation_code', name='accesstype'), default='public')
     access_groups = Column(JSON, default=[])
     

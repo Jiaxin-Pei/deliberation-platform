@@ -49,6 +49,12 @@ interface SpaceModule {
 
 interface DeliberationConfig {
   modules: Module[];
+  pages?: Array<{
+    id: string;
+    title: string;
+    order: number;
+    modules: string[];
+  }>;
   totalPages: number;
   landingPage?: {
     title: string;
@@ -98,6 +104,18 @@ interface Deliberation {
   status: 'draft' | 'active' | 'paused' | 'completed';
   config: DeliberationConfig;
 }
+
+// Helper function to get page title
+const getPageTitle = (pageIndex: number, deliberationConfig: DeliberationConfig): string => {
+  if (deliberationConfig.pages && deliberationConfig.pages.length > pageIndex) {
+    const page = deliberationConfig.pages.find(p => p.order === pageIndex);
+    if (page && page.title) {
+      return page.title;
+    }
+  }
+  // Fallback to generic page title
+  return `Page ${pageIndex + 1}`;
+};
 
 const Participate: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -1150,7 +1168,7 @@ const Participate: React.FC = () => {
                         borderBottom: `1px dashed ${theme.palette.divider}`
                       }}
                     >
-                      Page {module.pageIndex + 1}
+{getPageTitle(module.pageIndex, deliberation.config)}
                     </Typography>
                   ) : null;
                   
@@ -1239,7 +1257,7 @@ const Participate: React.FC = () => {
                   justifyContent: 'space-between'
                 }}
               >
-                Page {currentPage + 1}
+{getPageTitle(currentPage, deliberation.config)}
                 <Typography 
                   variant="body2" 
                   color="text.secondary"
