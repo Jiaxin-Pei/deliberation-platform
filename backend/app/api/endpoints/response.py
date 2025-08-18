@@ -370,7 +370,7 @@ def export_responses(
         'ID', 'Session ID', 'Vote', 'Opinion Text', 'Submitted At',
         'Is Flagged', 'Flagged By', 'Flagged At', 'Flag Reason',
         'Access Type', 'Group/Participant Name', 'Participation Code', 'Access Granted At',
-        'Page Visit Timestamps'
+        'Participation URL', 'Page Visit Timestamps'
     ]
     
     # Add individual module columns
@@ -409,6 +409,9 @@ def export_responses(
             access_control.get('group_name', access_control.get('participant_name', '')),
             access_control.get('participation_code', ''),
             access_control.get('access_granted_at', ''),
+            
+            # Participation URL
+            metadata.get('_participation_url', ''),
             
             # Page visit timestamps
             _format_page_visits(metadata.get('_page_visits', {}))

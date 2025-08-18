@@ -559,6 +559,9 @@ const Participate: React.FC = () => {
       // Add page visit timestamps to metadata
       responseMetadata._page_visits = pageVisitTimestamps;
       
+      // Add participation URL to metadata
+      responseMetadata._participation_url = window.location.href;
+      
       // Add access control information to metadata
       // Note: The backend will set the proper access control metadata, 
       // including group name, since it has access to the real codes

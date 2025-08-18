@@ -138,14 +138,14 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
   const availableTextModules = useMemo(() => {
     return existingModules
       ? existingModules
-          .filter(m => m.type === 'text' && (m.pageIndex || 0) <= pageIndex)
+          .filter(m => m.type === 'text')
           .map(m => ({
             id: m.id,
             title: m.title || m.id,
             type: m.type
           }))
       : [];
-  }, [existingModules, pageIndex]);
+  }, [existingModules]);
 
   // Handle JSON validation for initial distribution data
   let initialDistribution: Record<string, number> | undefined;

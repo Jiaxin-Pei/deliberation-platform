@@ -14,6 +14,7 @@ class ResponseBase(BaseModel):
         Contains module responses and tracking data:
         - {module_id}: Module response values
         - _page_visits: Dict[int, str] - Page visit timestamps (page_index -> ISO timestamp)
+        - _participation_url: str - Full URL where participant accessed the deliberation
         - AI chatbot messages include timestamp field for each message
         """
     )

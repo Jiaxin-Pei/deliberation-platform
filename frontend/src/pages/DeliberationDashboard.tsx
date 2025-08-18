@@ -2127,6 +2127,7 @@ const DeliberationDashboard: React.FC = () => {
                           <TableCell sx={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>Access Type</TableCell>
                           <TableCell sx={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>Group/Participant</TableCell>
                           <TableCell sx={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>Code</TableCell>
+                          <TableCell sx={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>Participation URL</TableCell>
                           <TableCell sx={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>Status</TableCell>
                           <TableCell sx={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>Flag Reason</TableCell>
                           {/* Dynamic columns for each module */}
@@ -2221,6 +2222,41 @@ const DeliberationDashboard: React.FC = () => {
                                 <Typography variant="body2" sx={{ fontFamily: 'monospace', fontSize: '0.875rem' }}>
                                   {response.response_metadata._access_control.participation_code}
                                 </Typography>
+                              ) : (
+                                <Typography variant="body2" color="text.secondary">-</Typography>
+                              )}
+                            </TableCell>
+
+                            {/* Participation URL */}
+                            <TableCell sx={{ whiteSpace: 'nowrap', maxWidth: '200px' }}>
+                              {response.response_metadata?._participation_url ? (
+                                <Tooltip title={response.response_metadata._participation_url} arrow>
+                                  <Typography 
+                                    variant="body2" 
+                                    sx={{ 
+                                      fontFamily: 'monospace', 
+                                      fontSize: '0.75rem',
+                                      overflow: 'hidden',
+                                      textOverflow: 'ellipsis',
+                                      whiteSpace: 'nowrap',
+                                      cursor: 'pointer',
+                                      color: 'primary.main',
+                                      '&:hover': { textDecoration: 'underline' }
+                                    }}
+                                    onClick={() => window.open(response.response_metadata._participation_url, '_blank')}
+                                  >
+                                    {(() => {
+                                      try {
+                                        const url = new URL(response.response_metadata._participation_url);
+                                        return url.pathname + url.search;
+                                      } catch {
+                                        return response.response_metadata._participation_url.length > 30 
+                                          ? response.response_metadata._participation_url.substring(0, 30) + '...'
+                                          : response.response_metadata._participation_url;
+                                      }
+                                    })()}
+                                  </Typography>
+                                </Tooltip>
                               ) : (
                                 <Typography variant="body2" color="text.secondary">-</Typography>
                               )}

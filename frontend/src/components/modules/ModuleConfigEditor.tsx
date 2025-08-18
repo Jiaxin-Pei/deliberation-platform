@@ -838,7 +838,7 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
                     <em>None</em>
                   </MenuItem>
                   {moduleOptions
-                    .filter(mod => mod.type === 'text' && (mod.pageIndex || 0) <= pageIndex)
+                    .filter(mod => mod.type === 'text')
                     .map((mod, idx) => (
                       <MenuItem key={idx} value={mod.id}>
                         {mod.title || `Text Module ${idx + 1}`}

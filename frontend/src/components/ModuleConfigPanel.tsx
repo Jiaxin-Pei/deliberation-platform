@@ -760,7 +760,7 @@ const ModuleConfigPanel: React.FC<ModuleConfigPanelProps> = ({
     const commentVotingModule = module as CommentVotingModule;
 
     const availableTextModules = existingModules
-      .filter(m => m.type === 'text' && (m.pageIndex || 0) <= pageIndex)
+      .filter(m => m.type === 'text')
       .map(m => ({ id: m.id, title: m.title || m.id }));
 
     const availableLikertModules = existingModules
