@@ -20,6 +20,12 @@ interface Page {
   modules: string[];
 }
 
+interface UrlArgument {
+  id: string;
+  name: string;
+  variable: string;
+}
+
 interface LandingExitPage {
   title: string;
   content: string;
@@ -27,6 +33,7 @@ interface LandingExitPage {
   buttonText?: string;
   buttonUrl?: string;
   buttonEnabled?: boolean;
+  buttonUrlArgs?: UrlArgument[];
 }
 
 interface AccessControl {

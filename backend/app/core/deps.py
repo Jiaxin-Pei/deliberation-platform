@@ -61,7 +61,12 @@ def get_optional_user(
 
 def get_session_id(request: Request) -> str:
     """Get or create a session ID for anonymous users."""
-    session_id = request.cookies.get("session_id")
+    # First try to get from X-Session-ID header (sent by frontend)
+    session_id = request.headers.get("X-Session-ID")
     if not session_id:
+        # Fallback to cookies
+        session_id = request.cookies.get("session_id")
+    if not session_id:
+        # Generate new UUID as fallback
         session_id = str(uuid.uuid4())
     return session_id 

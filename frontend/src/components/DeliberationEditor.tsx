@@ -88,6 +88,12 @@ interface Page {
   modules: string[];
 }
 
+interface UrlArgument {
+  id: string;
+  name: string;
+  variable: string;
+}
+
 interface LandingExitPage {
   title: string;
   content: string;
@@ -95,6 +101,7 @@ interface LandingExitPage {
   buttonText?: string;
   buttonUrl?: string;
   buttonEnabled?: boolean;
+  buttonUrlArgs?: UrlArgument[];
 }
 
 interface AccessControlGroup {
@@ -161,6 +168,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
     buttonText: '',
     buttonUrl: '',
     buttonEnabled: false,
+    buttonUrlArgs: [],
   };
 
   const defaultAccessControl = {
@@ -264,6 +272,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
     exitPage?: {
       title?: string;
       content?: string;
+      urlArgs?: string;
     };
   }>({});
 
@@ -376,6 +385,39 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
         errors.exitPage = errors.exitPage || {};
         errors.exitPage.content = 'Exit page content is required when enabled';
         isValid = false;
+      }
+      
+      // URL Arguments validation
+      if (deliberationData.exitPage.buttonEnabled && deliberationData.exitPage.buttonUrlArgs) {
+        const urlArgs = deliberationData.exitPage.buttonUrlArgs;
+        const emptyNames = urlArgs.filter(arg => !arg.name || !arg.name.trim());
+        
+        if (emptyNames.length > 0) {
+          errors.exitPage = errors.exitPage || {};
+          errors.exitPage.urlArgs = 'All URL argument names must be provided';
+          isValid = false;
+        }
+        
+        // Check for invalid parameter names
+        const invalidNames = urlArgs.filter(arg => 
+          arg.name && !/^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(arg.name)
+        );
+        
+        if (invalidNames.length > 0) {
+          errors.exitPage = errors.exitPage || {};
+          errors.exitPage.urlArgs = 'URL argument names can only contain letters, numbers, underscores, and hyphens';
+          isValid = false;
+        }
+        
+        // Check for duplicate parameter names
+        const names = urlArgs.map(arg => arg.name).filter(name => name);
+        const duplicates = names.filter((name, index) => names.indexOf(name) !== index);
+        
+        if (duplicates.length > 0) {
+          errors.exitPage = errors.exitPage || {};
+          errors.exitPage.urlArgs = 'URL argument names must be unique';
+          isValid = false;
+        }
       }
     }
 
@@ -1591,7 +1633,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
                       )}
                       {validationErrors.exitPage && (
                         <Typography variant="body2" color="error" sx={{ mt: 0.5, fontSize: '0.75rem' }}>
-                          • Exit page: {validationErrors.exitPage.title || validationErrors.exitPage.content}
+                          • Exit page: {validationErrors.exitPage.title || validationErrors.exitPage.content || validationErrors.exitPage.urlArgs}
                         </Typography>
                       )}
                     </Box>
@@ -2542,6 +2584,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
                 onUpdateExit={handleUpdateExitPage}
                 onUpdateAccessControl={handleUpdateAccessControl}
                 selectedPageType={selectedType}
+                modules={deliberationData.modules}
               />
             ) : (
               <Box sx={{ 

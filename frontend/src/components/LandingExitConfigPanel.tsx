@@ -49,6 +49,12 @@ import {
 } from '@mui/icons-material';
 import { v4 as uuidv4 } from 'uuid';
 
+interface UrlArgument {
+  id: string;
+  name: string;
+  variable: string;
+}
+
 interface LandingExitPage {
   title: string;
   content: string;
@@ -56,6 +62,7 @@ interface LandingExitPage {
   buttonText?: string;
   buttonUrl?: string;
   buttonEnabled?: boolean;
+  buttonUrlArgs?: UrlArgument[];
 }
 
 interface AccessControlGroup {
@@ -77,6 +84,7 @@ interface LandingExitConfigPanelProps {
   onUpdateExit: (exitPage: LandingExitPage) => void;
   onUpdateAccessControl: (accessControl: AccessControl) => void;
   selectedPageType?: 'landing' | 'exit';
+  modules?: any[];
 }
 
 const LandingExitConfigPanel: React.FC<LandingExitConfigPanelProps> = ({
@@ -87,6 +95,7 @@ const LandingExitConfigPanel: React.FC<LandingExitConfigPanelProps> = ({
   onUpdateExit,
   onUpdateAccessControl,
   selectedPageType,
+  modules = [],
 }) => {
   const theme = useTheme();
   
@@ -127,6 +136,92 @@ const LandingExitConfigPanel: React.FC<LandingExitConfigPanelProps> = ({
   const handleExitFieldChange = (field: string, value: any) => {
     const updatedExitPage = { ...exitPage, [field]: value };
     onUpdateExit(updatedExitPage);
+  };
+
+  // URL Arguments management
+  const handleAddUrlArgument = () => {
+    const newArg: UrlArgument = {
+      id: uuidv4(),
+      name: '',
+      variable: 'session_id'
+    };
+    const updatedArgs = [...(exitPage.buttonUrlArgs || []), newArg];
+    handleExitFieldChange('buttonUrlArgs', updatedArgs);
+  };
+
+  const handleUpdateUrlArgument = (id: string, field: 'name' | 'variable', value: string) => {
+    // Validate URL parameter name format
+    if (field === 'name') {
+      // Replace spaces with underscores
+      value = value.replace(/\s+/g, '_');
+      // Allow only alphanumeric characters, underscores, and hyphens
+      // Remove any invalid characters
+      value = value.replace(/[^a-zA-Z0-9_-]/g, '');
+      // Ensure it doesn't start with a number
+      if (value && /^[0-9]/.test(value)) {
+        value = '_' + value;
+      }
+      // Limit length to prevent overly long parameter names
+      if (value.length > 50) {
+        value = value.substring(0, 50);
+      }
+    }
+    
+    const updatedArgs = (exitPage.buttonUrlArgs || []).map(arg =>
+      arg.id === id ? { ...arg, [field]: value } : arg
+    );
+    handleExitFieldChange('buttonUrlArgs', updatedArgs);
+  };
+
+  // Check for duplicate parameter names
+  const getDuplicateParameterNames = (): string[] => {
+    const args = exitPage.buttonUrlArgs || [];
+    const names = args.map(arg => arg.name).filter(name => name);
+    const duplicates: string[] = [];
+    const seen = new Set<string>();
+    
+    names.forEach(name => {
+      if (seen.has(name) && !duplicates.includes(name)) {
+        duplicates.push(name);
+      }
+      seen.add(name);
+    });
+    
+    return duplicates;
+  };
+
+  const handleRemoveUrlArgument = (id: string) => {
+    const updatedArgs = (exitPage.buttonUrlArgs || []).filter(arg => arg.id !== id);
+    handleExitFieldChange('buttonUrlArgs', updatedArgs);
+  };
+
+  // Validate URL parameter name
+  const isValidParameterName = (name: string): boolean => {
+    return /^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(name) && name.length <= 50;
+  };
+
+  // Available variables for URL arguments
+  const getAvailableVariables = () => {
+    const baseVariables = [
+      { value: 'session_id', label: 'Session ID', description: 'Unique participant session identifier (e.g., sess_12345)' },
+      { value: 'vote', label: 'Final Vote', description: 'Participant\'s final vote choice (e.g., agree, disagree)' },
+      { value: 'opinion_text', label: 'Opinion Text', description: 'Open-text response from participant' },
+      { value: 'created_at', label: 'Submission Time', description: 'ISO timestamp when response was submitted' },
+      { value: 'participation_url', label: 'Participation URL', description: 'Full URL where participant accessed the deliberation' },
+      { value: 'access_type', label: 'Access Type', description: 'Access method: public, group_code, or individual_participation_code' },
+      { value: 'group_name', label: 'Group Code', description: 'Access code entered by participant (if using group access)' },
+      { value: 'participation_code', label: 'Participation Code', description: 'Individual participation code (if applicable)' },
+      { value: 'page_visits', label: 'Page Visits', description: 'JSON data of page visit timestamps' },
+    ];
+
+    // Add module-specific variables
+    const moduleVariables = modules.map((module) => ({
+      value: `module_${module.id}`,
+      label: `${module.title || module.question || 'Module'} Response`,
+      description: `Participant's response to: ${module.title || module.question || module.id} (${module.type} module)`,
+    }));
+
+    return [...baseVariables, ...moduleVariables];
   };
 
   const handleAccessControlFieldChange = (field: string, value: any) => {
@@ -546,6 +641,135 @@ const LandingExitConfigPanel: React.FC<LandingExitConfigPanelProps> = ({
                       helperText="URL to redirect to when button is clicked"
                       placeholder="https://example.com/survey"
                     />
+
+                    {/* URL Arguments Configuration */}
+                    <Box>
+                      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
+                        <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
+                          URL Arguments
+                        </Typography>
+                        <Button
+                          size="small"
+                          startIcon={<AddIcon />}
+                          onClick={handleAddUrlArgument}
+                          variant="outlined"
+                        >
+                          Add Argument
+                        </Button>
+                      </Box>
+                      
+                      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                        Add URL parameters that will be populated with participant data when redirecting. 
+                        Empty values will be replaced with "unknown".
+                      </Typography>
+
+                      {(exitPage.buttonUrlArgs || []).length === 0 ? (
+                        <Alert severity="info" sx={{ mb: 2 }}>
+                          No URL arguments configured. Click "Add Argument" to add parameters to your redirect URL.
+                        </Alert>
+                      ) : (
+                        <>
+                          {(exitPage.buttonUrlArgs || []).some(arg => !arg.name || !arg.name.trim()) && (
+                            <Alert severity="error" sx={{ mb: 2 }}>
+                              <Typography variant="body2">
+                                <strong>Required:</strong> All URL arguments must have a parameter name before you can save.
+                              </Typography>
+                            </Alert>
+                          )}
+                          <Stack spacing={2}>
+                          {(exitPage.buttonUrlArgs || []).map((arg) => (
+                            <Paper key={arg.id} sx={{ p: 2, border: `1px solid ${theme.palette.divider}` }}>
+                              <Stack spacing={2}>
+                                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                                  <Typography variant="subtitle2">URL Argument</Typography>
+                                  <IconButton
+                                    size="small"
+                                    onClick={() => handleRemoveUrlArgument(arg.id)}
+                                    color="error"
+                                  >
+                                    <DeleteIcon />
+                                  </IconButton>
+                                </Box>
+                                
+                                <TextField
+                                  fullWidth
+                                  label="Parameter Name"
+                                  value={arg.name}
+                                  onChange={(e) => handleUpdateUrlArgument(arg.id, 'name', e.target.value)}
+                                  size="small"
+                                  helperText="Letters, numbers, underscores, and hyphens only (e.g., 'userId', 'response_data')"
+                                  placeholder="e.g., user_id"
+                                  error={arg.name ? !isValidParameterName(arg.name) || getDuplicateParameterNames().includes(arg.name) : false}
+                                />
+                                
+                                <FormControl fullWidth size="small">
+                                  <InputLabel>Variable</InputLabel>
+                                  <Select
+                                    value={arg.variable}
+                                    onChange={(e) => handleUpdateUrlArgument(arg.id, 'variable', e.target.value)}
+                                    label="Variable"
+                                  >
+                                    {getAvailableVariables().map((variable) => (
+                                      <MenuItem key={variable.value} value={variable.value}>
+                                        <Box>
+                                          <Typography variant="body2">{variable.label}</Typography>
+                                          <Typography variant="caption" color="text.secondary">
+                                            {variable.description}
+                                          </Typography>
+                                        </Box>
+                                      </MenuItem>
+                                    ))}
+                                  </Select>
+                                </FormControl>
+                              </Stack>
+                            </Paper>
+                          ))}
+                        </Stack>
+                        </>
+                      )}
+
+                      {(exitPage.buttonUrlArgs || []).length > 0 && (
+                        <>
+                          <Alert severity="info" sx={{ mt: 2 }}>
+                            <Typography variant="body2" sx={{ mb: 1 }}>
+                              <strong>Example URL:</strong>
+                            </Typography>
+                            <Typography variant="body2" sx={{ fontFamily: 'monospace', fontSize: '0.875rem' }}>
+                              {exitPage.buttonUrl || 'https://example.com/survey'}
+                              {(exitPage.buttonUrlArgs || []).some(arg => arg.name && isValidParameterName(arg.name)) && '?'}
+                              {(exitPage.buttonUrlArgs || [])
+                                .filter(arg => arg.name && isValidParameterName(arg.name))
+                                .reduce((acc: string[], arg, index, array) => {
+                                  // Only include the first occurrence of each parameter name
+                                  const isFirstOccurrence = array.findIndex(a => a.name === arg.name) === index;
+                                  if (isFirstOccurrence) {
+                                    acc.push(`${acc.length > 0 ? '&' : ''}${arg.name}={${arg.variable || 'unknown'}}`);
+                                  }
+                                  return acc;
+                                }, [])
+                                .join('')}
+                            </Typography>
+                          </Alert>
+                          
+                          {(exitPage.buttonUrlArgs || []).some(arg => arg.name && !isValidParameterName(arg.name)) && (
+                            <Alert severity="warning" sx={{ mt: 1 }}>
+                              <Typography variant="body2">
+                                <strong>Warning:</strong> Some parameter names contain invalid characters and will be excluded from the URL.
+                              </Typography>
+                            </Alert>
+                          )}
+                          
+                          {getDuplicateParameterNames().length > 0 && (
+                            <Alert severity="error" sx={{ mt: 1 }}>
+                              <Typography variant="body2">
+                                <strong>Error:</strong> Duplicate parameter names detected: {getDuplicateParameterNames().join(', ')}. 
+                                Only the first occurrence of each name will be used.
+                              </Typography>
+                            </Alert>
+                          )}
+                        </>
+                      )}
+                    </Box>
                   </Stack>
                 )}
               </>
@@ -653,6 +877,135 @@ const LandingExitConfigPanel: React.FC<LandingExitConfigPanelProps> = ({
                       helperText="URL to redirect to when button is clicked"
                       placeholder="https://example.com/survey"
                     />
+
+                    {/* URL Arguments Configuration */}
+                    <Box>
+                      <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
+                        <Typography variant="subtitle2" sx={{ fontWeight: 600 }}>
+                          URL Arguments
+                        </Typography>
+                        <Button
+                          size="small"
+                          startIcon={<AddIcon />}
+                          onClick={handleAddUrlArgument}
+                          variant="outlined"
+                        >
+                          Add Argument
+                        </Button>
+                      </Box>
+                      
+                      <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                        Add URL parameters that will be populated with participant data when redirecting. 
+                        Empty values will be replaced with "unknown".
+                      </Typography>
+
+                      {(exitPage.buttonUrlArgs || []).length === 0 ? (
+                        <Alert severity="info" sx={{ mb: 2 }}>
+                          No URL arguments configured. Click "Add Argument" to add parameters to your redirect URL.
+                        </Alert>
+                      ) : (
+                        <>
+                          {(exitPage.buttonUrlArgs || []).some(arg => !arg.name || !arg.name.trim()) && (
+                            <Alert severity="error" sx={{ mb: 2 }}>
+                              <Typography variant="body2">
+                                <strong>Required:</strong> All URL arguments must have a parameter name before you can save.
+                              </Typography>
+                            </Alert>
+                          )}
+                          <Stack spacing={2}>
+                          {(exitPage.buttonUrlArgs || []).map((arg) => (
+                            <Paper key={arg.id} sx={{ p: 2, border: `1px solid ${theme.palette.divider}` }}>
+                              <Stack spacing={2}>
+                                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                                  <Typography variant="subtitle2">URL Argument</Typography>
+                                  <IconButton
+                                    size="small"
+                                    onClick={() => handleRemoveUrlArgument(arg.id)}
+                                    color="error"
+                                  >
+                                    <DeleteIcon />
+                                  </IconButton>
+                                </Box>
+                                
+                                <TextField
+                                  fullWidth
+                                  label="Parameter Name"
+                                  value={arg.name}
+                                  onChange={(e) => handleUpdateUrlArgument(arg.id, 'name', e.target.value)}
+                                  size="small"
+                                  helperText="Letters, numbers, underscores, and hyphens only (e.g., 'userId', 'response_data')"
+                                  placeholder="e.g., user_id"
+                                  error={arg.name ? !isValidParameterName(arg.name) || getDuplicateParameterNames().includes(arg.name) : false}
+                                />
+                                
+                                <FormControl fullWidth size="small">
+                                  <InputLabel>Variable</InputLabel>
+                                  <Select
+                                    value={arg.variable}
+                                    onChange={(e) => handleUpdateUrlArgument(arg.id, 'variable', e.target.value)}
+                                    label="Variable"
+                                  >
+                                    {getAvailableVariables().map((variable) => (
+                                      <MenuItem key={variable.value} value={variable.value}>
+                                        <Box>
+                                          <Typography variant="body2">{variable.label}</Typography>
+                                          <Typography variant="caption" color="text.secondary">
+                                            {variable.description}
+                                          </Typography>
+                                        </Box>
+                                      </MenuItem>
+                                    ))}
+                                  </Select>
+                                </FormControl>
+                              </Stack>
+                            </Paper>
+                          ))}
+                        </Stack>
+                        </>
+                      )}
+
+                      {(exitPage.buttonUrlArgs || []).length > 0 && (
+                        <>
+                          <Alert severity="info" sx={{ mt: 2 }}>
+                            <Typography variant="body2" sx={{ mb: 1 }}>
+                              <strong>Example URL:</strong>
+                            </Typography>
+                            <Typography variant="body2" sx={{ fontFamily: 'monospace', fontSize: '0.875rem' }}>
+                              {exitPage.buttonUrl || 'https://example.com/survey'}
+                              {(exitPage.buttonUrlArgs || []).some(arg => arg.name && isValidParameterName(arg.name)) && '?'}
+                              {(exitPage.buttonUrlArgs || [])
+                                .filter(arg => arg.name && isValidParameterName(arg.name))
+                                .reduce((acc: string[], arg, index, array) => {
+                                  // Only include the first occurrence of each parameter name
+                                  const isFirstOccurrence = array.findIndex(a => a.name === arg.name) === index;
+                                  if (isFirstOccurrence) {
+                                    acc.push(`${acc.length > 0 ? '&' : ''}${arg.name}={${arg.variable || 'unknown'}}`);
+                                  }
+                                  return acc;
+                                }, [])
+                                .join('')}
+                            </Typography>
+                          </Alert>
+                          
+                          {(exitPage.buttonUrlArgs || []).some(arg => arg.name && !isValidParameterName(arg.name)) && (
+                            <Alert severity="warning" sx={{ mt: 1 }}>
+                              <Typography variant="body2">
+                                <strong>Warning:</strong> Some parameter names contain invalid characters and will be excluded from the URL.
+                              </Typography>
+                            </Alert>
+                          )}
+                          
+                          {getDuplicateParameterNames().length > 0 && (
+                            <Alert severity="error" sx={{ mt: 1 }}>
+                              <Typography variant="body2">
+                                <strong>Error:</strong> Duplicate parameter names detected: {getDuplicateParameterNames().join(', ')}. 
+                                Only the first occurrence of each name will be used.
+                              </Typography>
+                            </Alert>
+                          )}
+                        </>
+                      )}
+                    </Box>
                   </Stack>
                 )}
               </>

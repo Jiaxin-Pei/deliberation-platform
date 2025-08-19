@@ -113,14 +113,7 @@ def create_response(
         if not participant or not participant.is_active:
             raise HTTPException(status_code=403, detail="Invalid participation code")
     
-    # Check if response already exists for this session
-    existing_response = response_crud.get_response_by_session(
-        db=db, 
-        deliberation_id=deliberation_id, 
-        session_id=session_id
-    )
-    if existing_response:
-        raise HTTPException(status_code=400, detail="Response already exists for this session")
+    # Allow multiple responses - each submission gets a new session ID
     
     # Create a copy of the response metadata to avoid modifying the original
     response_metadata = response.response_metadata.copy() if response.response_metadata else {}

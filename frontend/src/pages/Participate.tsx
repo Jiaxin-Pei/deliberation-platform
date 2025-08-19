@@ -210,6 +210,115 @@ const Participate: React.FC = () => {
       }));
     }
   }, [currentPage, deliberation, pageVisitTimestamps]);
+
+  // Build URL with arguments for exit page redirect
+  const buildExitRedirectUrl = (baseUrl: string, urlArgs: any[] = []) => {
+    if (!urlArgs || urlArgs.length === 0) {
+      return baseUrl;
+    }
+
+    const url = new URL(baseUrl);
+    
+    // Get the same vote and opinion values that would be submitted
+    let defaultVote = "";
+    const firstVoteModule = deliberation?.config.modules.find(m => 
+      m.type === 'likert' || m.type === 'select');
+    if (firstVoteModule && moduleValues[firstVoteModule.id]) {
+      defaultVote = String(moduleValues[firstVoteModule.id].value);
+    }
+
+    let defaultOpinion = "";
+    const firstTextModule = deliberation?.config.modules.find(m => m.type === 'text');
+    if (firstTextModule && moduleValues[firstTextModule.id]) {
+      defaultOpinion = String(moduleValues[firstTextModule.id].value || moduleValues[firstTextModule.id]);
+    }
+
+    // Get the most current session ID (in case it was refreshed during submission)
+    const currentSessionId = localStorage.getItem(`deliberation_session_${id}`) || sessionId;
+    
+    // Prepare available variables from response data
+    const availableVariables: Record<string, any> = {
+      session_id: currentSessionId,
+      vote: defaultVote || "no-vote",
+      opinion_text: defaultOpinion || null, // Will be converted to 'unknown' if empty
+      created_at: new Date().toISOString(),
+      participation_url: window.location.href,
+      access_type: deliberation?.config.accessControl?.type || 'public',
+      group_name: enteredAccessCode || null, // Will be converted to 'unknown' if empty
+      participation_code: enteredAccessCode || null, // Will be converted to 'unknown' if empty
+      page_visits: JSON.stringify(pageVisitTimestamps),
+    };
+
+    // Add module responses (extract only the response values)
+    Object.keys(moduleValues).forEach((moduleId) => {
+      const moduleValue = moduleValues[moduleId];
+      let responseValue = moduleValue;
+      
+      if (moduleValue && typeof moduleValue === 'object') {
+        // For modules that store value in a 'value' property
+        if ('value' in moduleValue) {
+          responseValue = moduleValue.value;
+        }
+        // For select modules with multiple selections, get the selected options
+        else if (Array.isArray(moduleValue)) {
+          responseValue = moduleValue.length === 0 ? null : moduleValue;
+        }
+        // For comment voting, AI chat, and other complex modules, serialize appropriately
+        else if ('messages' in moduleValue || 'vote' in moduleValue) {
+          responseValue = JSON.stringify(moduleValue);
+        }
+        // For other object types, try to extract meaningful data
+        else {
+          responseValue = JSON.stringify(moduleValue);
+        }
+      }
+      
+      // Handle empty or null values
+      if (responseValue === null || responseValue === undefined || responseValue === '') {
+        responseValue = null; // Will be converted to 'unknown' later
+      }
+      
+      // Use the module ID as the key to avoid conflicts with base variables
+      availableVariables[`module_${moduleId}`] = responseValue;
+    });
+
+    // Add URL parameters based on configured arguments
+    const addedParams = new Set<string>();
+    
+    urlArgs.forEach((arg: any) => {
+      if (arg.name && arg.variable && availableVariables[arg.variable] !== undefined) {
+        // Validate parameter name format
+        const isValidName = /^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(arg.name) && arg.name.length <= 50;
+        
+        // Skip invalid names or duplicates
+        if (!isValidName || addedParams.has(arg.name)) {
+          return;
+        }
+        
+        const value = availableVariables[arg.variable];
+        
+        // Handle different value types appropriately
+        let paramValue: string;
+        if (value === null || value === undefined || value === '') {
+          paramValue = 'unknown';
+        } else if (typeof value === 'object') {
+          // For objects, convert to JSON string, but check if it's empty
+          const jsonValue = JSON.stringify(value);
+          paramValue = jsonValue === '{}' || jsonValue === '[]' || jsonValue === 'null' ? 'unknown' : jsonValue;
+        } else {
+          // For primitives, convert to string
+          const stringValue = String(value).trim();
+          paramValue = stringValue === '' ? 'unknown' : stringValue;
+        }
+        
+        // Always add the parameter (now with 'unknown' as fallback)
+        url.searchParams.set(arg.name, paramValue);
+        addedParams.add(arg.name);
+      }
+    });
+
+    return url.toString();
+  };
   
   useEffect(() => {
     // Generate or retrieve session ID
@@ -535,6 +644,10 @@ const Participate: React.FC = () => {
 
     setSubmitting(true);
     try {
+      // Generate a new session ID for each submission to allow multiple responses
+      const newSessionId = generateSessionId();
+      localStorage.setItem(`deliberation_session_${id}`, newSessionId);
+      setSessionId(newSessionId);
       // Get a default vote value from the first likert or select module if available
       let defaultVote = "";
       const firstVoteModule = deliberation.config.modules.find(m => 
@@ -587,7 +700,7 @@ const Participate: React.FC = () => {
       // Use apiService to submit the response consistently
       await apiService.submitResponse(id, {
         deliberation_id: id,
-        session_id: sessionId,
+        session_id: newSessionId,
         vote: defaultVote || "no-vote", // Vote is required
         opinion_text: defaultOpinion || "", // Opinion text is optional
         response_metadata: responseMetadata  // This matches what the backend model expects
@@ -944,7 +1057,13 @@ const Participate: React.FC = () => {
                   variant="contained" 
                   color="primary"
                   size="large"
-                  onClick={() => window.open(exitPageConfig.buttonUrl, '_blank')}
+                  onClick={() => {
+                    const redirectUrl = buildExitRedirectUrl(
+                      exitPageConfig.buttonUrl!, 
+                      (exitPageConfig as any).buttonUrlArgs || []
+                    );
+                    window.open(redirectUrl, '_blank');
+                  }}
                   sx={{ mt: 2 }}
                 >
                   {exitPageConfig.buttonText}
