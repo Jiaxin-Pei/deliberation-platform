@@ -66,7 +66,7 @@ interface RealDataState {
 const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#9370DB', '#FF6B6B'];
 
 // Process module responses to create analytics data
-const processModuleResponsesForAnalytics = (responses: any[]) => {
+const processModuleResponsesForAnalytics = (responses: any[], moduleType?: string) => {
   if (!responses || responses.length === 0) {
     return {
       vote_counts: {},
@@ -77,37 +77,51 @@ const processModuleResponsesForAnalytics = (responses: any[]) => {
 
   // Count responses by value
   const voteCounts: Record<string, number> = {};
-  const totalResponses = responses.length;
+  let totalSelections = 0; // For multi-select, this tracks total selections, not responses
 
   responses.forEach(response => {
-    let value = response;
-    
-    // Handle different response formats
-    if (typeof response === 'object' && response !== null) {
-      if ('value' in response) {
-        value = response.value;
-      } else if ('rating' in response) {
-        value = response.rating;
-      } else if ('selected' in response) {
-        value = response.selected;
+    if (moduleType === 'select' && Array.isArray(response)) {
+      // Handle multi-select responses - each selected option counts as a selection
+      response.forEach((option: string) => {
+        const key = String(option);
+        voteCounts[key] = (voteCounts[key] || 0) + 1;
+        totalSelections++;
+      });
+    } else {
+      // Handle single-value responses (likert, single-select, etc.)
+      let value = response;
+      
+      // Handle different response formats
+      if (typeof response === 'object' && response !== null) {
+        if ('value' in response) {
+          value = response.value;
+        } else if ('rating' in response) {
+          value = response.rating;
+        } else if ('selected' in response) {
+          value = response.selected;
+        }
+      }
+      
+      if (value !== null && value !== undefined && value !== '') {
+        const key = String(value);
+        voteCounts[key] = (voteCounts[key] || 0) + 1;
+        totalSelections++;
       }
     }
-    
-    // Convert value to string for consistent keys
-    const key = String(value);
-    voteCounts[key] = (voteCounts[key] || 0) + 1;
   });
 
-  // Calculate percentages
+  // Calculate percentages based on total selections (for multi-select) or responses (for single-select)
   const votePercentages: Record<string, number> = {};
+  const denominator = totalSelections > 0 ? totalSelections : responses.length;
   Object.entries(voteCounts).forEach(([key, count]) => {
-    votePercentages[key] = (count / totalResponses) * 100;
+    votePercentages[key] = denominator > 0 ? (count / denominator) * 100 : 0;
   });
 
   return {
     vote_counts: voteCounts,
     vote_percentages: votePercentages,
-    total_responses: totalResponses,
+    total_responses: responses.length,
+    total_selections: totalSelections, // Additional info for multi-select modules
   };
 };
 
@@ -213,8 +227,12 @@ const SpacePreview: React.FC<SpacePreviewProps> = ({
                try {
                  const responsesResponse = await apiService.getModuleResponses(deliberationId, sourceModuleId);
                  
+                 // Find the source module to get its type
+                 const sourceModule = deliberationModules?.find((m: any) => m.id === sourceModuleId);
+                 const sourceModuleType = sourceModule?.type;
+                 
                  // Process responses to create analytics data
-                 const processedAnalytics = processModuleResponsesForAnalytics(responsesResponse.data);
+                 const processedAnalytics = processModuleResponsesForAnalytics(responsesResponse.data, sourceModuleType);
                  
                  moduleAnalytics[spaceModule.id] = processedAnalytics;
                } catch (error) {

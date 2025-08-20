@@ -99,6 +99,18 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
     module.type === 'distribution' && module.initialDistribution ? 
     JSON.stringify(module.initialDistribution, null, 2) : ''
   );
+  const [distributionChartType, setDistributionChartType] = useState(
+    module.type === 'distribution' ? (module as DistributionModule).chartType || 'bar' : 'bar'
+  );
+  const [distributionShowLegend, setDistributionShowLegend] = useState(
+    module.type === 'distribution' ? (module as DistributionModule).showLegend !== false : true
+  );
+  const [distributionResponseThreshold, setDistributionResponseThreshold] = useState(
+    module.type === 'distribution' ? (module as DistributionModule).responseThreshold || 5 : 5
+  );
+  const [distributionFallbackBehavior, setDistributionFallbackBehavior] = useState(
+    module.type === 'distribution' ? (module as DistributionModule).fallbackBehavior || 'hide' : 'hide'
+  );
   
   // Plaintext module settings
   const [content, setContent] = useState(
@@ -330,6 +342,10 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
         const distributionModule = updatedModule as any;
         distributionModule.sourceLikertModule = sourceLikertModule || undefined;
         distributionModule.showDistributionPlot = showDistributionPlot === false ? false : undefined;
+        distributionModule.chartType = distributionChartType;
+        distributionModule.showLegend = distributionShowLegend === false ? false : undefined;
+        distributionModule.responseThreshold = distributionResponseThreshold;
+        distributionModule.fallbackBehavior = distributionFallbackBehavior;
         
         // Parse and validate the initialDistribution
         let initialDistribution: Record<string, number> | undefined;
@@ -617,7 +633,7 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
 
           {module.type === 'distribution' && (
             <Stack spacing={2}>
-              <Typography variant="subtitle1">Distribution Settings</Typography>
+              <Typography variant="subtitle1">Opinion Distribution Settings</Typography>
               
               {/* Source Likert Module Selection */}
               <FormControl fullWidth>
@@ -631,7 +647,7 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
                     <em>None</em>
                   </MenuItem>
                   {moduleOptions
-                    .filter(mod => mod.type === 'likert' && (mod.pageIndex || 0) <= pageIndex)
+                    .filter(mod => mod.type === 'likert')
                     .map((mod, idx) => (
                       <MenuItem key={idx} value={mod.id}>
                         {mod.title || `Likert Module ${idx + 1}`}
@@ -639,7 +655,51 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
                     ))}
                 </Select>
                 <FormHelperText>
-                  Select a Likert module from this or previous pages to display its distribution
+                  Select a Likert module to display its opinion distribution
+                </FormHelperText>
+              </FormControl>
+              
+              {/* Chart Type */}
+              <FormControl fullWidth>
+                <InputLabel>Chart Type</InputLabel>
+                <Select
+                  value={distributionChartType}
+                  onChange={(e) => setDistributionChartType(e.target.value as 'bar' | 'pie' | 'line' | 'area')}
+                  label="Chart Type"
+                >
+                  <MenuItem value="bar">Bar Chart</MenuItem>
+                  <MenuItem value="pie">Pie Chart</MenuItem>
+                  <MenuItem value="line">Line Chart</MenuItem>
+                  <MenuItem value="area">Area Chart</MenuItem>
+                </Select>
+                <FormHelperText>
+                  Choose the visualization style for the opinion distribution
+                </FormHelperText>
+              </FormControl>
+              
+              {/* Response Threshold */}
+              <TextField
+                type="number"
+                label="Response Threshold"
+                value={distributionResponseThreshold}
+                onChange={(e) => setDistributionResponseThreshold(parseInt(e.target.value) || 5)}
+                InputProps={{ inputProps: { min: 1 } }}
+                helperText="Minimum responses needed before showing real data"
+              />
+              
+              {/* Fallback Behavior */}
+              <FormControl fullWidth>
+                <InputLabel>Fallback Behavior</InputLabel>
+                <Select
+                  value={distributionFallbackBehavior}
+                  onChange={(e) => setDistributionFallbackBehavior(e.target.value as 'hide' | 'normal')}
+                  label="Fallback Behavior"
+                >
+                  <MenuItem value="hide">Hide Distribution (Show Message)</MenuItem>
+                  <MenuItem value="normal">Show Normal Distribution</MenuItem>
+                </Select>
+                <FormHelperText>
+                  What to display when response count is below threshold
                 </FormHelperText>
               </FormControl>
               
@@ -651,7 +711,7 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
                 multiline
                 rows={3}
                 moduleOptions={moduleOptions}
-                helperText="JSON format with step numbers as keys and counts as values. Example: {'1': 5, '2': 10, '3': 7, '4': 3, '5': 2}"
+                helperText="JSON format with step numbers as keys and counts as values. Example: {'1': 5, '2': 10, '3': 7, '4': 3, '5': 2} - Used as fallback data"
               />
               
               <FormControlLabel
@@ -662,6 +722,16 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
                   />
                 }
                 label="Show Distribution Plot"
+              />
+              
+              <FormControlLabel
+                control={
+                  <Switch
+                    checked={distributionShowLegend}
+                    onChange={(e) => setDistributionShowLegend(e.target.checked)}
+                  />
+                }
+                label="Show Legend"
               />
             </Stack>
           )}
@@ -750,7 +820,7 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
                     <em>None</em>
                   </MenuItem>
                   {moduleOptions
-                    .filter(mod => mod.type === 'likert' && (mod.pageIndex || 0) <= module.pageIndex)
+                    .filter(mod => mod.type === 'likert')
                     .map((mod, idx) => (
                       <MenuItem key={idx} value={mod.id}>
                         {mod.title || `Likert Module ${idx + 1}`}

@@ -557,6 +557,10 @@ const Space: React.FC = () => {
       );
     }
 
+    // Find the source module to determine its type
+    const sourceModule = (deliberation?.config as any)?.modules?.find((m: any) => m.id === sourceModuleId);
+    const sourceModuleType = sourceModule?.type || 'unknown';
+
     // Get module-specific data
     const moduleData = moduleResponses[sourceModuleId] || [];
     
@@ -568,22 +572,48 @@ const Space: React.FC = () => {
       const counts: Record<string, number> = {};
       
       moduleData.forEach((response: any) => {
-        let value = response;
-        if (typeof response === 'object' && response !== null) {
-          value = response.value || response.text || response;
+        if (sourceModuleType === 'select') {
+          // Handle select module responses (can be single value or array for multi-select)
+          if (Array.isArray(response)) {
+            // Multi-select: count each selected option
+            response.forEach((option: string) => {
+              const key = String(option);
+              counts[key] = (counts[key] || 0) + 1;
+            });
+          } else {
+            // Single select or wrapped value
+            let value = response;
+            if (typeof response === 'object' && response !== null) {
+              value = response.value || response.selected || response;
+            }
+            if (value !== null && value !== undefined && value !== '') {
+              const key = String(value);
+              counts[key] = (counts[key] || 0) + 1;
+            }
+          }
+        } else {
+          // Handle other module types (likert, etc.)
+          let value = response;
+          if (typeof response === 'object' && response !== null) {
+            value = response.value || response.text || response;
+          }
+          
+          if (value !== null && value !== undefined && value !== '') {
+            const key = String(value);
+            counts[key] = (counts[key] || 0) + 1;
+          }
         }
-        
-        const key = String(value);
-        counts[key] = (counts[key] || 0) + 1;
       });
       
       const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
       
-      pieData = Object.entries(counts).map(([key, value]) => ({
-        name: key,
-        value,
-        percentage: total > 0 ? (value / total) * 100 : 0
-      }));
+      pieData = Object.entries(counts)
+        .map(([key, value]) => ({
+          name: key,
+          value,
+          percentage: total > 0 ? (value / total) * 100 : 0
+        }))
+        .sort((a, b) => b.value - a.value); // Sort by count descending
     } else {
       // Show loading or no data state
       return (

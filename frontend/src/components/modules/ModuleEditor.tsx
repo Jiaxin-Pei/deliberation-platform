@@ -89,6 +89,8 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
   const [sourceLikertModule, setSourceLikertModule] = useState<string>('');
   const [showDistributionPlot, setShowDistributionPlot] = useState(true);
   const [initialDistributionString, setInitialDistributionString] = useState('');
+  const [distributionResponseThreshold, setDistributionResponseThreshold] = useState<number>(5);
+  const [distributionFallbackBehavior, setDistributionFallbackBehavior] = useState<'hide' | 'normal'>('hide');
 
   // Add new state for face_of_crowd module
   const [chartType, setChartType] = useState<string>('bar');
@@ -125,14 +127,14 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
   const availableLikertModules = useMemo(() => {
     return existingModules
       ? existingModules
-          .filter(m => m.type === 'likert' && (m.pageIndex || 0) <= pageIndex)
+          .filter(m => m.type === 'likert')
           .map(m => ({
             id: m.id,
             title: m.title || m.id,
             type: m.type
           }))
       : [];
-  }, [existingModules, pageIndex]);
+  }, [existingModules]);
 
   // Calculate available Text modules for comment voting module
   const availableTextModules = useMemo(() => {
@@ -293,7 +295,11 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
           type: 'distribution',
           sourceLikertModule: sourceLikertModule || undefined,
           showDistributionPlot: showDistributionPlot === false ? false : undefined,
-          initialDistribution
+          initialDistribution,
+          chartType: chartType as 'bar' | 'pie' | 'line' | 'area',
+          showLegend,
+          responseThreshold: distributionResponseThreshold,
+          fallbackBehavior: distributionFallbackBehavior
         };
         break;
 
@@ -375,6 +381,8 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
     setSourceLikertModule('');
     setShowDistributionPlot(true);
     setInitialDistributionString('');
+    setDistributionResponseThreshold(5);
+    setDistributionFallbackBehavior('hide');
     setChartType('bar');
     setShowLegend(true);
     setSourceTextModule('');
@@ -652,6 +660,50 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
                 </Typography>
               </FormControl>
               
+              {/* Chart Type */}
+              <FormControl fullWidth>
+                <InputLabel>Chart Type</InputLabel>
+                <Select
+                  value={chartType}
+                  onChange={(e) => setChartType(e.target.value)}
+                  label="Chart Type"
+                >
+                  <MenuItem value="bar">Bar Chart</MenuItem>
+                  <MenuItem value="pie">Pie Chart</MenuItem>
+                  <MenuItem value="line">Line Chart</MenuItem>
+                  <MenuItem value="area">Area Chart</MenuItem>
+                </Select>
+                <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5 }}>
+                  Choose the visualization style for the opinion distribution
+                </Typography>
+              </FormControl>
+              
+              {/* Response Threshold */}
+              <TextField
+                type="number"
+                label="Response Threshold"
+                value={distributionResponseThreshold}
+                onChange={(e) => setDistributionResponseThreshold(parseInt(e.target.value) || 5)}
+                InputProps={{ inputProps: { min: 1 } }}
+                helperText="Minimum responses needed before showing real data"
+              />
+              
+              {/* Fallback Behavior */}
+              <FormControl fullWidth>
+                <InputLabel>Fallback Behavior</InputLabel>
+                <Select
+                  value={distributionFallbackBehavior}
+                  onChange={(e) => setDistributionFallbackBehavior(e.target.value as 'hide' | 'normal')}
+                  label="Fallback Behavior"
+                >
+                  <MenuItem value="hide">Hide Distribution (Show Message)</MenuItem>
+                  <MenuItem value="normal">Show Normal Distribution</MenuItem>
+                </Select>
+                <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5 }}>
+                  What to display when response count is below threshold
+                </Typography>
+              </FormControl>
+              
               {/* Initial Distribution Data */}
               <TextField
                 label="Initial Distribution Data"
@@ -663,12 +715,9 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
                 helperText={
                   initialDistributionError 
                     ? "Invalid JSON format. Expected format: {'1': 5, '2': 10, '3': 7}" 
-                    : "JSON format with step numbers as keys and counts as values. Example: {'1': 5, '2': 10, '3': 7, '4': 3, '5': 2}"
+                    : "JSON format with step numbers as keys and counts as values. Example: {'1': 5, '2': 10, '3': 7, '4': 3, '5': 2} - Used as fallback data"
                 }
               />
-              <Typography variant="caption" sx={{ mt: -1 }}>
-                This will be shown when not enough real responses are available
-              </Typography>
               
               <FormControlLabel
                 control={
@@ -678,6 +727,16 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
                   />
                 }
                 label="Show Distribution Plot"
+              />
+              
+              <FormControlLabel
+                control={
+                  <Switch
+                    checked={showLegend}
+                    onChange={(e) => setShowLegend(e.target.checked)}
+                  />
+                }
+                label="Show Legend"
               />
             </Stack>
           )}

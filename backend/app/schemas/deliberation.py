@@ -57,6 +57,11 @@ class DistributionModule(ModuleBase):
     sourceLikertModule: Optional[str] = None
     showDistributionPlot: Optional[bool] = None
     initialDistribution: Optional[Dict[str, int]] = None
+    chartType: Optional[str] = "bar"
+    showLegend: Optional[bool] = True
+    responseThreshold: Optional[int] = 5
+    fallbackBehavior: Optional[str] = "hide"
+    sourceSelectModule: Optional[str] = None  # For future extensibility to support select modules
 
 class PlainTextModule(ModuleBase):
     type: Literal[ModuleType.PLAINTEXT] = ModuleType.PLAINTEXT

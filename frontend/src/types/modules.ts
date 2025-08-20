@@ -36,6 +36,11 @@ export interface DistributionModule extends ModuleBase {
   sourceLikertModule?: string;
   showDistributionPlot?: boolean;
   initialDistribution?: Record<string, number>;
+  chartType?: 'bar' | 'pie' | 'line' | 'area';
+  showLegend?: boolean;
+  responseThreshold?: number;
+  fallbackBehavior?: 'hide' | 'normal';
+  sourceSelectModule?: string; // For future extensibility to support select modules
 }
 
 export interface PlainTextModule extends ModuleBase {

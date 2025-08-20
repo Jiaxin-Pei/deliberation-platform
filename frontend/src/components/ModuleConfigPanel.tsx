@@ -478,7 +478,7 @@ const ModuleConfigPanel: React.FC<ModuleConfigPanelProps> = ({
     const distributionModule = module as DistributionModule;
 
     const availableLikertModules = existingModules
-      .filter(m => m.type === 'likert' && (m.pageIndex || 0) <= pageIndex)
+      .filter(m => m.type === 'likert')
       .map(m => ({ id: m.id, title: m.title || m.id }));
 
     return (
@@ -488,7 +488,7 @@ const ModuleConfigPanel: React.FC<ModuleConfigPanelProps> = ({
       >
         <AccordionSummary expandIcon={<ExpandMoreIcon />}>
           <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
-            Distribution Settings
+            Opinion Distribution Settings
           </Typography>
         </AccordionSummary>
         <AccordionDetails>
@@ -509,6 +509,42 @@ const ModuleConfigPanel: React.FC<ModuleConfigPanelProps> = ({
               </Select>
             </FormControl>
             
+            <FormControl fullWidth size="small">
+              <InputLabel>Chart Type</InputLabel>
+              <Select
+                value={distributionModule.chartType || 'bar'}
+                onChange={(e) => handleFieldChange('chartType', e.target.value)}
+                label="Chart Type"
+              >
+                <MenuItem value="bar">Bar Chart</MenuItem>
+                <MenuItem value="pie">Pie Chart</MenuItem>
+                <MenuItem value="line">Line Chart</MenuItem>
+                <MenuItem value="area">Area Chart</MenuItem>
+              </Select>
+            </FormControl>
+            
+            <TextField
+              fullWidth
+              label="Response Threshold"
+              type="number"
+              value={distributionModule.responseThreshold || 5}
+              onChange={(e) => handleFieldChange('responseThreshold', parseInt(e.target.value) || 5)}
+              size="small"
+              helperText="Minimum responses needed before showing real data"
+            />
+            
+            <FormControl fullWidth size="small">
+              <InputLabel>Fallback Behavior</InputLabel>
+              <Select
+                value={distributionModule.fallbackBehavior || 'hide'}
+                onChange={(e) => handleFieldChange('fallbackBehavior', e.target.value)}
+                label="Fallback Behavior"
+              >
+                <MenuItem value="hide">Hide Distribution (Show Message)</MenuItem>
+                <MenuItem value="normal">Show Normal Distribution</MenuItem>
+              </Select>
+            </FormControl>
+            
             <FormControlLabel
               control={
                 <Switch
@@ -519,7 +555,15 @@ const ModuleConfigPanel: React.FC<ModuleConfigPanelProps> = ({
               label="Show Distribution Plot"
             />
             
-
+            <FormControlLabel
+              control={
+                <Switch
+                  checked={distributionModule.showLegend !== false}
+                  onChange={(e) => handleFieldChange('showLegend', e.target.checked)}
+                />
+              }
+              label="Show Legend"
+            />
             
             <TextField
               fullWidth
@@ -537,7 +581,7 @@ const ModuleConfigPanel: React.FC<ModuleConfigPanelProps> = ({
               multiline
               rows={3}
               size="small"
-              helperText="JSON format: {'1': 5, '2': 10, '3': 7, '4': 3, '5': 2}"
+              helperText="JSON format: {'1': 5, '2': 10, '3': 7, '4': 3, '5': 2} - Used as fallback data"
             />
           </Stack>
         </AccordionDetails>
@@ -673,7 +717,7 @@ const ModuleConfigPanel: React.FC<ModuleConfigPanelProps> = ({
     const faceOfCrowdModule = module as FaceOfCrowdModule;
 
     const availableLikertModules = existingModules
-      .filter(m => m.type === 'likert' && (m.pageIndex || 0) <= pageIndex)
+      .filter(m => m.type === 'likert')
       .map(m => ({ id: m.id, title: m.title || m.id }));
 
     return (
