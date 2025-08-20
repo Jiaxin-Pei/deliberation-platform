@@ -35,13 +35,7 @@ import {
   Save as SaveIcon,
   Refresh as ResetIcon,
 } from '@mui/icons-material';
-
-interface Page {
-  id: string;
-  title: string;
-  order: number;
-  modules: string[];
-}
+import { Page } from '../types/modules';
 
 interface PageConfigPanelProps {
   page: Page;
@@ -139,6 +133,24 @@ const PageConfigPanel: React.FC<PageConfigPanelProps> = ({
             size="small"
             helperText="The order in which this page appears in the sequence"
             inputProps={{ min: 0, max: 100 }}
+          />
+          
+          <FormControlLabel
+            control={
+              <Switch
+                checked={page.randomizeModules || false}
+                onChange={(e) => handleFieldChange('randomizeModules', e.target.checked)}
+              />
+            }
+            label={
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Typography variant="body2">Randomize Module Order</Typography>
+                <Tooltip title="When enabled, the modules on this page will be displayed in a random order for each participant">
+                  <InfoIcon color="info" sx={{ fontSize: '1rem', cursor: 'help' }} />
+                </Tooltip>
+              </Box>
+            }
+            sx={{ mt: 1 }}
           />
         </Stack>
       </AccordionDetails>

@@ -38,6 +38,16 @@ const generateSessionId = (): string => {
   return `${timestamp}-${randomStr}`;
 };
 
+// Fisher-Yates shuffle algorithm for randomizing arrays
+const shuffleArray = (array: string[]): string[] => {
+  const shuffled = [...array];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  return shuffled;
+};
+
 interface SpaceModule {
   id: string;
   type: 'response_status' | 'comments' | 'opinion_distribution' | 'response_timeline';
@@ -54,6 +64,7 @@ interface DeliberationConfig {
     title: string;
     order: number;
     modules: string[];
+    randomizeModules?: boolean;
   }>;
   totalPages: number;
   landingPage?: {
@@ -135,6 +146,9 @@ const Participate: React.FC = () => {
   const [moduleErrors, setModuleErrors] = useState<Record<string, string>>({});
   const [pageVisitTimestamps, setPageVisitTimestamps] = useState<Record<number, string>>({});
   
+  // Add state for module randomization per page
+  const [randomizedModuleOrders, setRandomizedModuleOrders] = useState<Record<number, string[]>>({});
+  
   // Add state for participation flow phases
   const [participationPhase, setParticipationPhase] = useState<'landing' | 'deliberation' | 'exit'>('landing');
   
@@ -145,6 +159,80 @@ const Participate: React.FC = () => {
   const [enteredAccessCode, setEnteredAccessCode] = useState('');
   
   const theme = useTheme();
+
+  // Function to initialize randomized module orders
+  const initializeRandomizedOrders = (config: DeliberationConfig, currentSessionId: string) => {
+    const randomizedOrders: Record<number, string[]> = {};
+    const sessionKey = `randomized_orders_${id}_${currentSessionId}`;
+    
+    // Try to load existing randomized orders from localStorage
+    const storedOrders = localStorage.getItem(sessionKey);
+    if (storedOrders) {
+      try {
+        Object.assign(randomizedOrders, JSON.parse(storedOrders));
+      } catch (e) {
+        console.warn('Failed to parse stored randomized orders:', e);
+      }
+    }
+    
+    // Generate randomized orders for pages that need them
+    for (let pageIndex = 0; pageIndex < config.totalPages; pageIndex++) {
+      const pageConfig = config.pages?.find(p => p.order === pageIndex);
+      const shouldRandomize = pageConfig?.randomizeModules === true;
+      
+      if (shouldRandomize && (!randomizedOrders[pageIndex] || randomizedOrders[pageIndex].length === 0)) {
+        // Get modules for this page - they're stored in pageConfig.modules
+        const moduleIds = pageConfig?.modules || [];
+        
+        if (moduleIds.length > 0) {
+          // Create randomized order
+          randomizedOrders[pageIndex] = shuffleArray(moduleIds);
+        }
+      }
+    }
+    
+    // Store randomized orders in localStorage and state
+    localStorage.setItem(sessionKey, JSON.stringify(randomizedOrders));
+    setRandomizedModuleOrders(randomizedOrders);
+  };
+
+  // Function to get ordered modules for a page (with randomization if enabled)
+  const getOrderedModulesForPage = (pageIndex: number): Module[] => {
+    if (!deliberation?.config) return [];
+    
+    // Get all modules for this page by pageIndex
+    const allPageModules = deliberation.config.modules.filter(m => m.pageIndex === pageIndex);
+    
+    // Check if this page has randomization enabled
+    const pageConfig = deliberation.config.pages?.find(p => p.order === pageIndex);
+    const shouldRandomize = pageConfig?.randomizeModules === true;
+    
+    if (shouldRandomize && randomizedModuleOrders[pageIndex]) {
+      // Use randomized order
+      const randomOrder = randomizedModuleOrders[pageIndex];
+      const orderedModules: Module[] = [];
+      
+      // Add modules in the randomized order
+      randomOrder.forEach(moduleId => {
+        const module = allPageModules.find(m => m.id === moduleId);
+        if (module) {
+          orderedModules.push(module);
+        }
+      });
+      
+      // Add any modules that weren't in the randomized order (fallback)
+      allPageModules.forEach(module => {
+        if (!orderedModules.find(m => m.id === module.id)) {
+          orderedModules.push(module);
+        }
+      });
+      
+      return orderedModules;
+    } else {
+      // Use original order
+      return allPageModules;
+    }
+  };
   
   // Define module highlight animation styles
   const moduleHighlightStyles = `
@@ -330,6 +418,16 @@ const Participate: React.FC = () => {
       localStorage.setItem(`deliberation_session_${id}`, newSessionId);
       setSessionId(newSessionId);
     }
+  }, [id]);
+
+  // Initialize randomized orders when both deliberation and sessionId are available
+  useEffect(() => {
+    if (deliberation?.config && sessionId) {
+      initializeRandomizedOrders(deliberation.config, sessionId);
+    }
+  }, [deliberation, sessionId, id]);
+
+  useEffect(() => {
 
     const fetchDeliberation = async () => {
       setLoading(true);
@@ -491,9 +589,7 @@ const Participate: React.FC = () => {
   const validateCurrentPage = (): { isValid: boolean; incompleteModuleId: string } => {
     if (!deliberation?.config) return { isValid: false, incompleteModuleId: '' };
 
-    const currentPageModules = deliberation.config.modules.filter(
-      m => m.pageIndex === currentPage
-    );
+    const currentPageModules = getOrderedModulesForPage(currentPage);
 
     let valid = true;
     let firstIncompleteModuleId = '';
@@ -1172,9 +1268,8 @@ const Participate: React.FC = () => {
     return null; // This shouldn't happen with the above logic, but just in case
   }
 
-  // Get modules for the current page
-  const currentPageModules = 
-    deliberation.config.modules.filter(module => module.pageIndex === currentPage);
+  // Get modules for the current page (with randomization if enabled)
+  const currentPageModules = getOrderedModulesForPage(currentPage);
 
   // Update the renderCurrentPage function to pass module responses to FaceOfCrowdModule components
   // Inside renderCurrentPage, add a _responses object to the moduleValues prop

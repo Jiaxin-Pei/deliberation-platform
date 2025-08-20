@@ -8,17 +8,10 @@ import {
   Alert,
 } from '@mui/material';
 import { useAuth } from '../hooks/useAuth';
-import { Module, ModuleBase } from '../types/modules';
+import { Module, ModuleBase, Page } from '../types/modules';
 import DeliberationEditor from '../components/DeliberationEditor';
 import { v4 as uuidv4 } from 'uuid';
 import { apiService } from '../utils/api';
-
-interface Page {
-  id: string;
-  title: string;
-  order: number;
-  modules: string[];
-}
 
 interface UrlArgument {
   id: string;
@@ -124,14 +117,16 @@ const CreateDeliberation: React.FC = () => {
               id: page.id || uuidv4(),
               title: page.title || `Page ${page.order + 1}`,
               order: page.order || 0,
-              modules: page.modules || []
+              modules: page.modules || [],
+              randomizeModules: page.randomizeModules || false
             }));
           } else {
             pages = Array.from({ length: totalPages }, (_, i) => ({
               id: uuidv4(),
               title: `Page ${i + 1}`,
               order: i,
-              modules: []
+              modules: [],
+              randomizeModules: false
             }));
           }
           
@@ -143,7 +138,8 @@ const CreateDeliberation: React.FC = () => {
                 id: uuidv4(),
                 title: `Page ${i + 1}`,
                 order: i,
-                modules: []
+                modules: [],
+                randomizeModules: false
               });
             }
           }
@@ -259,12 +255,13 @@ const CreateDeliberation: React.FC = () => {
           .filter(module => module.pageIndex === page.order)
           .map(module => module.id);
         
-        return {
-          id: page.id,
-          title: page.title,
-          order: page.order,
-          modules: pageModules
-        };
+                  return {
+            id: page.id,
+            title: page.title,
+            order: page.order,
+            modules: pageModules,
+            randomizeModules: page.randomizeModules || false
+          };
       });
 
       let requestData;

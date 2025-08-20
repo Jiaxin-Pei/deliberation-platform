@@ -69,7 +69,7 @@ import {
 
 } from '@mui/icons-material';
 import { DragDropContext, Droppable, Draggable, DropResult } from 'react-beautiful-dnd';
-import { Module, ModuleBase, ModuleType, SpaceModule } from '../types/modules';
+import { Module, ModuleBase, ModuleType, SpaceModule, Page } from '../types/modules';
 import ModuleFactory from './modules/ModuleFactory';
 import ModuleEditor from './modules/ModuleEditor';
 import ModuleConfigPanel from './ModuleConfigPanel';
@@ -81,12 +81,7 @@ import SpaceModuleConfigPanel from './SpaceModuleConfigPanel';
 import SpacePreview from './SpacePreview';
 import { v4 as uuidv4 } from 'uuid';
 
-interface Page {
-  id: string;
-  title: string;
-  order: number;
-  modules: string[];
-}
+
 
 interface UrlArgument {
   id: string;
@@ -891,6 +886,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
       title: `Page ${newPageOrder + 1}`,
       order: newPageOrder,
       modules: [],
+      randomizeModules: false,
     };
 
     setDeliberationData(prev => ({

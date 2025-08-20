@@ -269,7 +269,11 @@ class DeliberationCreate(DeliberationBase):
                     print(f"Error serializing module: {e}")
                     continue
             
-            data["config"] = {"modules": serialized_modules, "totalPages": self.totalPages}
+            # Preserve existing config data and add/update modules and totalPages
+            existing_config = data.get("config", {})
+            existing_config["modules"] = serialized_modules
+            existing_config["totalPages"] = self.totalPages
+            data["config"] = existing_config
             # Remove the extra fields that were just for convenience
             data.pop("modules", None)
             data.pop("totalPages", None)

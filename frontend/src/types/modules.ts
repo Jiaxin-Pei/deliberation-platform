@@ -1,5 +1,13 @@
 export type ModuleType = 'text' | 'likert' | 'select' | 'distribution' | 'plaintext' | 'ai_chatbot' | 'face_of_crowd' | 'comment_voting';
 
+export interface Page {
+  id: string;
+  title: string;
+  order: number;
+  modules: string[];
+  randomizeModules?: boolean;
+}
+
 export interface ModuleBase {
   id: string;
   type: ModuleType;
@@ -102,6 +110,7 @@ export type Module =
 
 export interface DeliberationConfig {
   modules: Module[];
+  pages?: Page[];
   totalPages: number;
   apiKeys?: Record<string, string>;
   space?: {
