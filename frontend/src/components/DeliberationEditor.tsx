@@ -80,6 +80,7 @@ import SpaceModuleEditor from './SpaceModuleEditor';
 import SpaceModuleConfigPanel from './SpaceModuleConfigPanel';
 import SpacePreview from './SpacePreview';
 import { v4 as uuidv4 } from 'uuid';
+import { applyConditionsToModules } from '../utils/conditionEvaluator';
 
 
 
@@ -221,6 +222,10 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
   const [selectedModuleId, setSelectedModuleId] = useState<string | null>(null);
   const [moduleEditorOpen, setModuleEditorOpen] = useState(false);
   const [previewModuleValues, setPreviewModuleValues] = useState<Record<string, any>>({});
+  
+  // State for module conditions
+  const [moduleVisibility, setModuleVisibility] = useState<Record<string, boolean>>({});
+  const [moduleDisabledState, setModuleDisabledState] = useState<Record<string, boolean>>({});
 
   const [leftPanelWidth, setLeftPanelWidth] = useState(400);
   const [feedback, setFeedback] = useState<{
@@ -618,9 +623,31 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
     // Note: space tab handling is already correct as it has its own preview logic
   }, [leftPanelTab]);
 
+  // Evaluate module conditions whenever modules or preview values change
+  useEffect(() => {
+    const moduleValues: Record<string, any> = {};
+    Object.keys(previewModuleValues).forEach(moduleId => {
+      moduleValues[moduleId] = previewModuleValues[moduleId]?.value;
+    });
+
+    // Generate a consistent preview session ID for deterministic randomization in preview
+    const previewSessionId = 'preview-session-' + deliberationData.title.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase();
+    
+    const { moduleVisibility: newVisibility, moduleDisabledState: newDisabledState } = 
+      applyConditionsToModules(deliberationData.modules, moduleValues, undefined, previewSessionId);
+
+    setModuleVisibility(newVisibility);
+    setModuleDisabledState(newDisabledState);
+  }, [deliberationData.modules, previewModuleValues]);
+
   // Helper functions
   const getCurrentPageModules = () => {
     return deliberationData.modules.filter(m => m.pageIndex === selectedPageIndex);
+  };
+
+  // Get visible modules for current page (applying conditions)
+  const getVisibleCurrentPageModules = () => {
+    return getCurrentPageModules().filter(m => moduleVisibility[m.id] !== false);
   };
 
   // Helper function to sync page modules arrays with module pageIndex values
@@ -1451,7 +1478,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
             onClick={handleCancel}
             disabled={isLoading}
           >
-            Cancel
+            Go Back
           </Button>
           <Tooltip title="Save all changes to the database permanently">
             <Button 
@@ -2464,7 +2491,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
                     </Box>
                   ) : (
                     <Stack spacing={3}>
-                      {getCurrentPageModules().map((module) => (
+                      {getVisibleCurrentPageModules().map((module) => (
                         <Box 
                           key={module.id}
                           ref={(el: HTMLDivElement | null) => {
@@ -2486,6 +2513,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
                             module={module}
                             onDelete={() => {}}
                             isEditing={false}
+                            isDisabled={moduleDisabledState[module.id] === true}
                             value={previewModuleValues[module.id]?.value || getDefaultValueForModule(module)}
                             onChange={(value) => handlePreviewValueChange(module.id, value)}
                             moduleValues={getCompleteModuleValues()}

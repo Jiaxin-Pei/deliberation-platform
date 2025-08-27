@@ -21,6 +21,7 @@ interface TextModuleProps {
   onUpdateModule?: (updatedModule: ModuleBase) => void;
   isEditing?: boolean;
   isDragging?: boolean;
+  isDisabled?: boolean;
   value?: string;
   onChange?: (value: string) => void;
   existingModuleIds?: string[];
@@ -36,6 +37,7 @@ const TextModule: React.FC<TextModuleProps> = ({
   onUpdateModule,
   isEditing = false,
   isDragging = false,
+  isDisabled = false,
   value = '',
   onChange,
   existingModuleIds = [],
@@ -144,7 +146,7 @@ const TextModule: React.FC<TextModuleProps> = ({
           value={value || ''}
           onChange={handleChange}
           placeholder={processedPlaceholder}
-          disabled={isEditing}
+          disabled={isEditing || isDisabled}
           InputProps={{
             sx: {
               bgcolor: 'background.paper',

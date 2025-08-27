@@ -652,6 +652,29 @@ const DeliberationDashboard: React.FC = () => {
     }));
   };
   
+  // Function to format module status information
+  const formatModuleStatus = (moduleStatus: Record<string, any>): string => {
+    if (!moduleStatus) return 'No status data';
+    
+    const statusSummary: string[] = [];
+    
+    Object.values(moduleStatus).forEach((status: any) => {
+      if (status && typeof status === 'object') {
+        const moduleTitle = status.title || status.id || 'Unknown';
+        
+        if (!status.isVisible) {
+          statusSummary.push(`${moduleTitle}: Hidden`);
+        } else if (status.isDisabled) {
+          statusSummary.push(`${moduleTitle}: Disabled`);
+        } else {
+          statusSummary.push(`${moduleTitle}: Visible`);
+        }
+      }
+    });
+    
+    return statusSummary.length > 0 ? statusSummary.join('; ') : 'All modules visible';
+  };
+  
   // Helper function to render different types of module values
   const renderModuleValue = (value: any, moduleType: string): React.ReactNode => {
     if (value === undefined || value === null) {
@@ -2130,6 +2153,7 @@ const DeliberationDashboard: React.FC = () => {
                           <TableCell sx={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>Participation URL</TableCell>
                           <TableCell sx={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>Status</TableCell>
                           <TableCell sx={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>Flag Reason</TableCell>
+                          <TableCell sx={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>Module Status</TableCell>
                           {/* Dynamic columns for each module */}
                           {deliberation?.config?.modules && 
                             deliberation.config.modules
@@ -2306,6 +2330,26 @@ const DeliberationDashboard: React.FC = () => {
                                 </Tooltip>
                               ) : (
                                 <Typography variant="body2" color="text.secondary">-</Typography>
+                              )}
+                            </TableCell>
+
+                            {/* Module Status */}
+                            <TableCell sx={{ maxWidth: '300px' }}>
+                              {response.response_metadata?._module_status ? (
+                                <Tooltip title={formatModuleStatus(response.response_metadata._module_status)} arrow>
+                                  <Typography 
+                                    variant="body2" 
+                                    sx={{ 
+                                      overflow: 'hidden',
+                                      textOverflow: 'ellipsis',
+                                      whiteSpace: 'nowrap'
+                                    }}
+                                  >
+                                    {formatModuleStatus(response.response_metadata._module_status)}
+                                  </Typography>
+                                </Tooltip>
+                              ) : (
+                                <Typography variant="body2" color="text.secondary">No status data</Typography>
                               )}
                             </TableCell>
                             

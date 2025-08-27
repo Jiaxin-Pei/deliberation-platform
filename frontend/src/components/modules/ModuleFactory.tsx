@@ -16,6 +16,7 @@ interface ModuleFactoryProps {
   onUpdateModule?: (updatedModule: ModuleBase) => void;
   isEditing?: boolean;
   isDragging?: boolean;
+  isDisabled?: boolean;
   value?: any;
   onChange?: (value: any) => void;
   comments?: any[];
@@ -35,6 +36,7 @@ const ModuleFactory: React.FC<ModuleFactoryProps> = ({
   onUpdateModule,
   isEditing,
   isDragging = false,
+  isDisabled = false,
   value,
   onChange,
   comments,
@@ -53,6 +55,7 @@ const ModuleFactory: React.FC<ModuleFactoryProps> = ({
     onUpdateModule,
     isEditing,
     isDragging,
+    isDisabled,
     moduleValues: moduleReferences || moduleValues,
     existingModuleIds,
     existingModules,

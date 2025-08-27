@@ -1,5 +1,43 @@
 export type ModuleType = 'text' | 'likert' | 'select' | 'distribution' | 'plaintext' | 'ai_chatbot' | 'face_of_crowd' | 'comment_voting';
 
+// Action condition types
+export type ActionConditionType = 'random_seed' | 'module_state' | 'always' | 'never';
+export type ActionType = 'hidden' | 'disabled' | 'display';
+
+export interface BaseActionCondition {
+  id: string;
+  type: ActionConditionType;
+  action: ActionType;
+  elseAction?: ActionType; // Optional else action when condition is false
+}
+
+export interface RandomSeedCondition extends BaseActionCondition {
+  type: 'random_seed';
+  probability: number; // 0-1, probability of condition being true
+}
+
+
+
+export interface ModuleStateCondition extends BaseActionCondition {
+  type: 'module_state';
+  targetModuleId: string;
+  expectedState: 'displayed' | 'hidden' | 'disabled' | 'completed' | 'has_value';
+}
+
+export interface AlwaysCondition extends BaseActionCondition {
+  type: 'always';
+}
+
+export interface NeverCondition extends BaseActionCondition {
+  type: 'never';
+}
+
+export type ActionCondition = 
+  | RandomSeedCondition 
+  | ModuleStateCondition 
+  | AlwaysCondition 
+  | NeverCondition;
+
 export interface Page {
   id: string;
   title: string;
@@ -15,6 +53,7 @@ export interface ModuleBase {
   description?: string;
   required: boolean;
   pageIndex: number;
+  actionConditions?: ActionCondition[];
 }
 
 export interface TextModule extends ModuleBase {

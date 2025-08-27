@@ -22,6 +22,7 @@ interface LikertModuleProps {
   onUpdateModule?: (updatedModule: ModuleBase) => void;
   isEditing?: boolean;
   isDragging?: boolean;
+  isDisabled?: boolean;
   value?: any;
   onChange?: (value: any) => void;
   existingModuleIds?: string[];
@@ -37,6 +38,7 @@ const LikertModule: React.FC<LikertModuleProps> = ({
   onUpdateModule,
   isEditing = false,
   isDragging = false,
+  isDisabled = false,
   value = '',
   onChange,
   existingModuleIds = [],
@@ -101,7 +103,7 @@ const LikertModule: React.FC<LikertModuleProps> = ({
                 value={scaleValue}
                 control={
                   <Radio 
-                    disabled={isEditing}
+                    disabled={isEditing || isDisabled}
                     sx={{
                       color: theme.palette.text.secondary,
                       '&.Mui-checked': {
@@ -124,7 +126,7 @@ const LikertModule: React.FC<LikertModuleProps> = ({
                   </Typography>
                 }
                 labelPlacement="bottom"
-                disabled={isEditing}
+                disabled={isEditing || isDisabled}
                 sx={{
                   margin: 0,
                   flexDirection: 'column',

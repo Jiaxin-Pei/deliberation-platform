@@ -38,6 +38,7 @@ import {
 import { Module, ModuleBase, TextModule, LikertModule, SelectModule, PlainTextModule, DistributionModule, AIChatbotModule, FaceOfCrowdModule, CommentVotingModule, SeedComment } from '../types/modules';
 import ModuleReferenceInput, { ModuleOption } from './common/ModuleReferenceInput';
 import TextFieldWithPopupEditor from './common/TextFieldWithPopupEditor';
+import ActionConditionConfig from './ActionConditionConfig';
 
 interface ModuleConfigPanelProps {
   module: Module;
@@ -64,7 +65,8 @@ const ModuleConfigPanel: React.FC<ModuleConfigPanelProps> = ({
     'distribution', 
     'ai_chatbot', 
     'face_of_crowd', 
-    'comment_voting'
+    'comment_voting',
+    'action_conditions'
   ]);
   const [newOption, setNewOption] = useState('');
   const [newSeedComment, setNewSeedComment] = useState('');
@@ -1048,6 +1050,16 @@ const ModuleConfigPanel: React.FC<ModuleConfigPanelProps> = ({
     );
   };
 
+  const renderActionConditions = () => (
+    <ActionConditionConfig
+      conditions={module.actionConditions || []}
+      onChange={(conditions) => handleFieldChange('actionConditions', conditions)}
+      availableModules={existingModules.filter(m => m.id !== module.id)} // Exclude current module
+      expanded={expandedSections.includes('action_conditions')}
+      onToggle={() => handleSectionToggle('action_conditions')}
+    />
+  );
+
   return (
     <Box sx={{ p: 2 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
@@ -1074,6 +1086,7 @@ const ModuleConfigPanel: React.FC<ModuleConfigPanelProps> = ({
         {renderAIChatbotModuleConfig()}
         {renderFaceOfCrowdModuleConfig()}
         {renderCommentVotingModuleConfig()}
+        {renderActionConditions()}
       </Stack>
     </Box>
   );

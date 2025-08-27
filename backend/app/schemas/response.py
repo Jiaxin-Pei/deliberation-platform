@@ -15,6 +15,14 @@ class ResponseBase(BaseModel):
         - {module_id}: Module response values
         - _page_visits: Dict[int, str] - Page visit timestamps (page_index -> ISO timestamp)
         - _participation_url: str - Full URL where participant accessed the deliberation
+        - _session_id: str - Participant session identifier
+        - _module_status: Dict[str, Any] - Complete module status information including:
+          - id, type, title, pageIndex: Basic module info
+          - isVisible, isDisabled, hasValue, isCompleted: Module state flags
+          - conditions: Array of condition evaluation results with applied actions
+        - _random_condition_results: Dict[str, bool] - Cached random condition results
+        - _randomized_module_orders: Dict[int, List[str]] - Randomized module orders per page
+        - _access_control: Dict[str, Any] - Access control information
         - AI chatbot messages include timestamp field for each message
         """
     )

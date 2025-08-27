@@ -99,10 +99,13 @@ def get_deliberation(
                     'pageIndex': module.get('pageIndex', 0),
                     'steps': module.get('steps', 5),
                     'minLabel': module.get('minLabel', ''),
-                    'maxLabel': module.get('maxLabel', '')
+                    'maxLabel': module.get('maxLabel', ''),
+                    'actionConditions': module.get('actionConditions')
                 }
                 # Remove any None values
                 filtered_module = {k: v for k, v in filtered_module.items() if v is not None}
+                if filtered_module.get('actionConditions'):
+                    print(f"[DEBUG] Preserved actionConditions for {module_type} module {filtered_module.get('id')}: {len(filtered_module.get('actionConditions', []))} conditions")
                 processed_modules.append(filtered_module)
                 # print(f"[DEBUG] Processed likert module: {filtered_module}")
             
@@ -118,7 +121,8 @@ def get_deliberation(
                     'options': module.get('options', []),
                     'multiple': module.get('multiple', False),
                     'maxSelections': module.get('maxSelections'),
-                    'randomizeOptions': module.get('randomizeOptions', False)
+                    'randomizeOptions': module.get('randomizeOptions', False),
+                    'actionConditions': module.get('actionConditions')
                 }
                 # Remove any None values
                 filtered_module = {k: v for k, v in filtered_module.items() if v is not None}
@@ -136,10 +140,13 @@ def get_deliberation(
                     'pageIndex': module.get('pageIndex', 0),
                     'minLength': module.get('minLength'),
                     'maxLength': module.get('maxLength'),
-                    'placeholder': module.get('placeholder')
+                    'placeholder': module.get('placeholder'),
+                    'actionConditions': module.get('actionConditions')
                 }
                 # Remove any None values
                 filtered_module = {k: v for k, v in filtered_module.items() if v is not None}
+                if filtered_module.get('actionConditions'):
+                    print(f"[DEBUG] Preserved actionConditions for {module_type} module {filtered_module.get('id')}: {len(filtered_module.get('actionConditions', []))} conditions")
                 processed_modules.append(filtered_module)
                 # print(f"[DEBUG] Processed text module: {filtered_module}")
             
@@ -160,16 +167,95 @@ def get_deliberation(
                     'disapproveLabel': module.get('disapproveLabel', 'Disapprove'),
                     'passLabel': module.get('passLabel', 'Pass'),
                     'commentsPerPage': module.get('commentsPerPage', 5),
-                    'seedComments': module.get('seedComments', [])
+                    'seedComments': module.get('seedComments', []),
+                    'actionConditions': module.get('actionConditions')
                 }
                 # Remove any None values
                 filtered_module = {k: v for k, v in filtered_module.items() if v is not None}
                 processed_modules.append(filtered_module)
                 # print(f"[DEBUG] Processed comment_voting module: {filtered_module}")
             
+            elif module_type == 'plaintext':
+                # For plaintext modules
+                filtered_module = {
+                    'id': module.get('id', ''),
+                    'type': module_type,
+                    'title': module.get('title', ''),
+                    'description': module.get('description'),
+                    'required': module.get('required', False),
+                    'pageIndex': module.get('pageIndex', 0),
+                    'content': module.get('content', ''),
+                    'variant': module.get('variant'),
+                    'actionConditions': module.get('actionConditions')
+                }
+                filtered_module = {k: v for k, v in filtered_module.items() if v is not None}
+                processed_modules.append(filtered_module)
+            
+            elif module_type == 'distribution':
+                # For distribution modules
+                filtered_module = {
+                    'id': module.get('id', ''),
+                    'type': module_type,
+                    'title': module.get('title', ''),
+                    'description': module.get('description'),
+                    'required': module.get('required', False),
+                    'pageIndex': module.get('pageIndex', 0),
+                    'sourceLikertModule': module.get('sourceLikertModule'),
+                    'showDistributionPlot': module.get('showDistributionPlot'),
+                    'initialDistribution': module.get('initialDistribution'),
+                    'chartType': module.get('chartType', 'bar'),
+                    'showLegend': module.get('showLegend', True),
+                    'responseThreshold': module.get('responseThreshold', 5),
+                    'fallbackBehavior': module.get('fallbackBehavior', 'hide'),
+                    'sourceSelectModule': module.get('sourceSelectModule'),
+                    'actionConditions': module.get('actionConditions')
+                }
+                filtered_module = {k: v for k, v in filtered_module.items() if v is not None}
+                processed_modules.append(filtered_module)
+            
+            elif module_type == 'ai_chatbot':
+                # For AI chatbot modules
+                filtered_module = {
+                    'id': module.get('id', ''),
+                    'type': module_type,
+                    'title': module.get('title', ''),
+                    'description': module.get('description'),
+                    'required': module.get('required', False),
+                    'pageIndex': module.get('pageIndex', 0),
+                    'systemPrompt': module.get('systemPrompt', 'You are a helpful assistant.'),
+                    'maxRounds': module.get('maxRounds', 5),
+                    'minRounds': module.get('minRounds', 0),
+                    'modelType': module.get('modelType', 'gpt-3.5-turbo'),
+                    'apiKeyField': module.get('apiKeyField'),
+                    'useGlobalApiKey': module.get('useGlobalApiKey'),
+                    'actionConditions': module.get('actionConditions')
+                }
+                filtered_module = {k: v for k, v in filtered_module.items() if v is not None}
+                processed_modules.append(filtered_module)
+            
+            elif module_type == 'face_of_crowd':
+                # For face of crowd modules
+                filtered_module = {
+                    'id': module.get('id', ''),
+                    'type': module_type,
+                    'title': module.get('title', ''),
+                    'description': module.get('description'),
+                    'required': module.get('required', False),
+                    'pageIndex': module.get('pageIndex', 0),
+                    'sourceLikertModule': module.get('sourceLikertModule', ''),
+                    'showLegend': module.get('showLegend'),
+                    'chartType': module.get('chartType'),
+                    'responseThreshold': module.get('responseThreshold', 5),
+                    'fallbackBehavior': module.get('fallbackBehavior', 'hide'),
+                    'actionConditions': module.get('actionConditions')
+                }
+                filtered_module = {k: v for k, v in filtered_module.items() if v is not None}
+                processed_modules.append(filtered_module)
+            
             else:
-                # For other module types, keep as is
-                processed_modules.append(module)
+                # For any other module types, keep as is but ensure actionConditions is preserved
+                module_copy = dict(module)
+                processed_modules.append(module_copy)
         
         # Update deliberation config with processed modules
         deliberation.config['modules'] = processed_modules

@@ -25,6 +25,43 @@ class ModuleType(str, Enum):
     FACE_OF_CROWD = "face_of_crowd"
     COMMENT_VOTING = "comment_voting"
 
+class ActionConditionType(str, Enum):
+    RANDOM_SEED = "random_seed"
+    MODULE_STATE = "module_state"
+    ALWAYS = "always"
+    NEVER = "never"
+
+class ActionType(str, Enum):
+    HIDDEN = "hidden"
+    DISABLED = "disabled"
+    DISPLAY = "display"
+
+class BaseActionCondition(BaseModel):
+    id: str
+    type: ActionConditionType
+    action: ActionType
+    elseAction: Optional[ActionType] = None  # Optional else action when condition is false
+
+class RandomSeedCondition(BaseActionCondition):
+    type: Literal[ActionConditionType.RANDOM_SEED] = ActionConditionType.RANDOM_SEED
+    probability: float  # 0-1, probability of condition being true
+
+
+
+class ModuleStateCondition(BaseActionCondition):
+    type: Literal[ActionConditionType.MODULE_STATE] = ActionConditionType.MODULE_STATE
+    targetModuleId: str
+    expectedState: Literal["displayed", "hidden", "disabled", "completed", "has_value"]
+
+class AlwaysCondition(BaseActionCondition):
+    type: Literal[ActionConditionType.ALWAYS] = ActionConditionType.ALWAYS
+
+class NeverCondition(BaseActionCondition):
+    type: Literal[ActionConditionType.NEVER] = ActionConditionType.NEVER
+
+# Union type for all action conditions
+ActionCondition = Union[RandomSeedCondition, ModuleStateCondition, AlwaysCondition, NeverCondition]
+
 class ModuleBase(BaseModel):
     id: str
     type: ModuleType
@@ -32,6 +69,7 @@ class ModuleBase(BaseModel):
     description: Optional[str] = None
     required: bool = False
     pageIndex: int = 0
+    actionConditions: Optional[List[ActionCondition]] = None
 
 class TextModule(ModuleBase):
     type: Literal[ModuleType.TEXT] = ModuleType.TEXT

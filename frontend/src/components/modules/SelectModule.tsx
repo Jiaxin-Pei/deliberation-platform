@@ -26,6 +26,7 @@ interface SelectModuleProps {
   onUpdateModule?: (updatedModule: ModuleBase) => void;
   isEditing?: boolean;
   isDragging?: boolean;
+  isDisabled?: boolean;
   value?: any;
   onChange?: (value: any) => void;
   existingModuleIds?: string[];
@@ -41,6 +42,7 @@ const SelectModule: React.FC<SelectModuleProps> = ({
   onUpdateModule,
   isEditing = false,
   isDragging = false,
+  isDisabled = false,
   value = module.multiple ? [] : '',
   onChange,
   existingModuleIds = [],
@@ -134,7 +136,7 @@ const SelectModule: React.FC<SelectModuleProps> = ({
       moduleValues={moduleValues}
       existingModules={existingModules}
     >
-      <FormControl component="fieldset" fullWidth disabled={isEditing}>
+      <FormControl component="fieldset" fullWidth disabled={isEditing || isDisabled}>
         {module.multiple ? (
           <FormGroup>
             {processedOptions.map((option, index) => {
@@ -148,7 +150,7 @@ const SelectModule: React.FC<SelectModuleProps> = ({
                       onChange={handleMultipleChange}
                       value={originalOption}
                       disabled={
-                        isEditing || Boolean(
+                        isEditing || isDisabled || Boolean(
                           module.maxSelections && 
                           Array.isArray(value) && 
                           value.length >= module.maxSelections && 

@@ -363,7 +363,7 @@ def export_responses(
         'ID', 'Session ID', 'Vote', 'Opinion Text', 'Submitted At',
         'Is Flagged', 'Flagged By', 'Flagged At', 'Flag Reason',
         'Access Type', 'Group/Participant Name', 'Participation Code', 'Access Granted At',
-        'Participation URL', 'Page Visit Timestamps'
+        'Participation URL', 'Page Visit Timestamps', 'Module Status'
     ]
     
     # Add individual module columns
@@ -407,7 +407,10 @@ def export_responses(
             metadata.get('_participation_url', ''),
             
             # Page visit timestamps
-            _format_page_visits(metadata.get('_page_visits', {}))
+            _format_page_visits(metadata.get('_page_visits', {})),
+            
+            # Module status
+            _format_module_status(metadata.get('_module_status', {}))
         ]
         
         # Add module response columns
@@ -557,4 +560,25 @@ def _format_ai_chatbot_timestamps(response_data: any) -> str:
                 icon = '👤' if role == 'user' else '🤖'
                 formatted_timestamps.append(f"{icon} {timestamp}")
     
-    return '; '.join(formatted_timestamps) 
+    return '; '.join(formatted_timestamps)
+
+
+def _format_module_status(module_status: dict) -> str:
+    """Format module status information for CSV display."""
+    if not module_status:
+        return "No status data"
+    
+    status_summary = []
+    
+    for module_id, status in module_status.items():
+        if isinstance(status, dict):
+            module_title = status.get('title', status.get('id', 'Unknown'))
+            
+            if not status.get('isVisible', True):
+                status_summary.append(f"{module_title}: Hidden")
+            elif status.get('isDisabled', False):
+                status_summary.append(f"{module_title}: Disabled")
+            else:
+                status_summary.append(f"{module_title}: Visible")
+    
+    return "; ".join(status_summary) if status_summary else "All modules visible" 

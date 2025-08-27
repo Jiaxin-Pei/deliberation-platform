@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   Box,
@@ -19,6 +19,7 @@ import {
   TextField,
   useTheme,
   alpha,
+  Tooltip,
 } from '@mui/material';
 import axios from 'axios';
 import ModuleFactory from '../components/modules/ModuleFactory';
@@ -26,6 +27,7 @@ import { Module } from '../types/modules';
 import { processModuleReferences } from '../utils/moduleReferences';
 import api from '../utils/api';  // Import our API utility
 import { apiService } from '../utils/api';  // Import apiService explicitly
+import { applyConditionsToModules, SeededRandom } from '../utils/conditionEvaluator';
 import { useAuth } from '../hooks/useAuth';  // Import useAuth hook
 import ThumbUpIcon from '@mui/icons-material/ThumbUp';
 import ThumbDownIcon from '@mui/icons-material/ThumbDown';
@@ -38,11 +40,15 @@ const generateSessionId = (): string => {
   return `${timestamp}-${randomStr}`;
 };
 
-// Fisher-Yates shuffle algorithm for randomizing arrays
-const shuffleArray = (array: string[]): string[] => {
+
+
+// Seeded Fisher-Yates shuffle algorithm for deterministic randomizing arrays
+const shuffleArrayWithSeed = (array: string[], seed: string): string[] => {
   const shuffled = [...array];
+  const rng = new SeededRandom(seed);
+  
   for (let i = shuffled.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(rng.next() * (i + 1));
     [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
   }
   return shuffled;
@@ -145,6 +151,8 @@ const Participate: React.FC = () => {
   const [firstIncompleteModuleId, setFirstIncompleteModuleId] = useState<string>('');
   const [moduleErrors, setModuleErrors] = useState<Record<string, string>>({});
   const [pageVisitTimestamps, setPageVisitTimestamps] = useState<Record<number, string>>({});
+  const [moduleDisabledState, setModuleDisabledState] = useState<Record<string, boolean>>({});
+  const [randomConditionResults, setRandomConditionResults] = useState<Record<string, boolean>>({});
   
   // Add state for module randomization per page
   const [randomizedModuleOrders, setRandomizedModuleOrders] = useState<Record<number, string[]>>({});
@@ -159,6 +167,36 @@ const Participate: React.FC = () => {
   const [enteredAccessCode, setEnteredAccessCode] = useState('');
   
   const theme = useTheme();
+
+  // Function to evaluate random conditions once and cache results
+  const evaluateAndCacheRandomConditions = (modules: Module[], sessionId: string) => {
+    const randomResults: Record<string, boolean> = {};
+    
+    modules.forEach(module => {
+      if (module.actionConditions) {
+        module.actionConditions.forEach(condition => {
+          if (condition.type === 'random_seed') {
+            const conditionKey = `${module.id}_${condition.id}`;
+            
+            // Only evaluate if not already cached
+            if (!(conditionKey in randomConditionResults)) {
+              const randomCondition = condition as any; // RandomSeedCondition
+              
+              // Use seeded random based on sessionId, moduleId, and condition id
+              const seedString = `${sessionId}_${module.id}_${condition.id}`;
+              const seededRandom = new SeededRandom(seedString);
+              randomResults[conditionKey] = seededRandom.next() < randomCondition.probability;
+            }
+          }
+        });
+      }
+    });
+    
+    // Update cached results
+    if (Object.keys(randomResults).length > 0) {
+      setRandomConditionResults(prev => ({ ...prev, ...randomResults }));
+    }
+  };
 
   // Function to initialize randomized module orders
   const initializeRandomizedOrders = (config: DeliberationConfig, currentSessionId: string) => {
@@ -185,8 +223,9 @@ const Participate: React.FC = () => {
         const moduleIds = pageConfig?.modules || [];
         
         if (moduleIds.length > 0) {
-          // Create randomized order
-          randomizedOrders[pageIndex] = shuffleArray(moduleIds);
+          // Create deterministic randomized order using session ID as seed
+          const seedForPage = `${currentSessionId}_page_${pageIndex}`;
+          randomizedOrders[pageIndex] = shuffleArrayWithSeed(moduleIds, seedForPage);
         }
       }
     }
@@ -196,12 +235,112 @@ const Participate: React.FC = () => {
     setRandomizedModuleOrders(randomizedOrders);
   };
 
+  // Function to evaluate conditions with cached random results
+  const evaluateConditionsWithCache = (
+    modules: Module[],
+    moduleValues: Record<string, any>,
+    sessionId: string
+  ) => {
+    const moduleVisibility: Record<string, boolean> = {};
+    const moduleDisabledState: Record<string, boolean> = {};
+
+    // Initialize all modules as visible and enabled
+    modules.forEach(module => {
+      moduleVisibility[module.id] = true;
+      moduleDisabledState[module.id] = false;
+    });
+
+    // Apply conditions for each module
+    modules.forEach(module => {
+      if (module.actionConditions) {
+        for (const condition of module.actionConditions) {
+          let conditionResult = false;
+
+          // Handle different condition types
+          if (condition.type === 'random_seed') {
+            // Use cached random result
+            const conditionKey = `${module.id}_${condition.id}`;
+            conditionResult = randomConditionResults[conditionKey] || false;
+          } else if (condition.type === 'always') {
+            conditionResult = true;
+          } else if (condition.type === 'never') {
+            conditionResult = false;
+
+          } else if (condition.type === 'module_state') {
+            // Evaluate module state conditions dynamically
+            const moduleCondition = condition as any; // ModuleStateCondition
+            const targetModule = modules.find(m => m.id === moduleCondition.targetModuleId);
+            
+            if (targetModule) {
+              const targetValue = moduleValues[moduleCondition.targetModuleId];
+              
+              switch (moduleCondition.expectedState) {
+                case 'displayed':
+                  conditionResult = moduleVisibility[moduleCondition.targetModuleId] !== false;
+                  break;
+                case 'hidden':
+                  conditionResult = moduleVisibility[moduleCondition.targetModuleId] === false;
+                  break;
+                case 'disabled':
+                  conditionResult = moduleDisabledState[moduleCondition.targetModuleId] === true;
+                  break;
+                case 'completed':
+                  conditionResult = targetValue !== undefined && targetValue !== null && targetValue !== '';
+                  break;
+                case 'has_value':
+                  conditionResult = targetValue !== undefined && targetValue !== null && targetValue !== '';
+                  break;
+                default:
+                  conditionResult = false;
+              }
+            }
+          }
+
+          // Apply the action based on condition result
+          const actionToApply = conditionResult ? condition.action : condition.elseAction;
+          
+          if (actionToApply) {
+            switch (actionToApply) {
+              case 'hidden':
+                moduleVisibility[module.id] = false;
+                break;
+              case 'disabled':
+                moduleDisabledState[module.id] = true;
+                break;
+              case 'display':
+                moduleVisibility[module.id] = true;
+                moduleDisabledState[module.id] = false;
+                break;
+            }
+          }
+        }
+      }
+    });
+
+    return { moduleVisibility, moduleDisabledState };
+  };
+
   // Function to get ordered modules for a page (with randomization if enabled)
   const getOrderedModulesForPage = (pageIndex: number): Module[] => {
     if (!deliberation?.config) return [];
     
     // Get all modules for this page by pageIndex
     const allPageModules = deliberation.config.modules.filter(m => m.pageIndex === pageIndex);
+    
+    // Apply action conditions to determine module visibility (but don't update state during render)
+    // Only apply conditions if sessionId is available to prevent issues during initialization
+    let visiblePageModules = allPageModules;
+    
+    if (sessionId) {
+      const { moduleVisibility } = evaluateConditionsWithCache(
+        deliberation.config.modules,
+        currentModuleValues,
+        sessionId
+      );
+      
+      // Filter out hidden modules
+      visiblePageModules = allPageModules.filter(m => moduleVisibility[m.id] !== false);
+    }
     
     // Check if this page has randomization enabled
     const pageConfig = deliberation.config.pages?.find(p => p.order === pageIndex);
@@ -212,16 +351,16 @@ const Participate: React.FC = () => {
       const randomOrder = randomizedModuleOrders[pageIndex];
       const orderedModules: Module[] = [];
       
-      // Add modules in the randomized order
+      // Add modules in the randomized order (only visible ones)
       randomOrder.forEach(moduleId => {
-        const module = allPageModules.find(m => m.id === moduleId);
+        const module = visiblePageModules.find(m => m.id === moduleId);
         if (module) {
           orderedModules.push(module);
         }
       });
       
-      // Add any modules that weren't in the randomized order (fallback)
-      allPageModules.forEach(module => {
+      // Add any visible modules that weren't in the randomized order (fallback)
+      visiblePageModules.forEach(module => {
         if (!orderedModules.find(m => m.id === module.id)) {
           orderedModules.push(module);
         }
@@ -229,8 +368,8 @@ const Participate: React.FC = () => {
       
       return orderedModules;
     } else {
-      // Use original order
-      return allPageModules;
+      // Use original order (only visible modules)
+      return visiblePageModules;
     }
   };
   
@@ -420,12 +559,43 @@ const Participate: React.FC = () => {
     }
   }, [id]);
 
-  // Initialize randomized orders when both deliberation and sessionId are available
+  // Initialize randomized orders and random conditions when both deliberation and sessionId are available
   useEffect(() => {
     if (deliberation?.config && sessionId) {
       initializeRandomizedOrders(deliberation.config, sessionId);
+      evaluateAndCacheRandomConditions(deliberation.config.modules, sessionId);
     }
-  }, [deliberation, sessionId, id]);
+  }, [deliberation, sessionId, id, randomConditionResults]);
+
+  // Memoize current module values to prevent unnecessary re-evaluations
+  const currentModuleValues = useMemo(() => {
+    const values: Record<string, any> = {};
+    Object.keys(moduleValues).forEach(moduleId => {
+      values[moduleId] = moduleValues[moduleId]?.value;
+    });
+    return values;
+  }, [moduleValues]);
+
+  // Re-evaluate action conditions when module values change (using cached random results)
+  useEffect(() => {
+    if (!deliberation?.config || !sessionId) return;
+
+    const { moduleDisabledState: newDisabledState } = evaluateConditionsWithCache(
+      deliberation.config.modules,
+      currentModuleValues,
+      sessionId
+    );
+
+    // Only update state if it actually changed to prevent unnecessary re-renders
+    setModuleDisabledState(prevState => {
+      // Check if the new state is different from the previous state
+      const hasChanged = Object.keys(newDisabledState).some(
+        moduleId => prevState[moduleId] !== newDisabledState[moduleId]
+      ) || Object.keys(prevState).length !== Object.keys(newDisabledState).length;
+      
+      return hasChanged ? newDisabledState : prevState;
+    });
+  }, [deliberation, currentModuleValues, sessionId, randomConditionResults]);
 
   useEffect(() => {
 
@@ -770,6 +940,86 @@ const Participate: React.FC = () => {
       
       // Add participation URL to metadata
       responseMetadata._participation_url = window.location.href;
+
+      // Add module status information to metadata
+      if (sessionId && deliberation.config.modules) {
+        const { moduleVisibility, moduleDisabledState } = evaluateConditionsWithCache(
+          deliberation.config.modules,
+          currentModuleValues,
+          sessionId
+        );
+
+        // Create comprehensive module status metadata
+        const moduleStatusMetadata: Record<string, any> = {};
+        
+        deliberation.config.modules.forEach(module => {
+          const moduleStatus = {
+            id: module.id,
+            type: module.type,
+            title: module.title,
+            pageIndex: module.pageIndex,
+            isVisible: moduleVisibility[module.id] !== false,
+            isDisabled: moduleDisabledState[module.id] === true,
+            hasValue: moduleValues[module.id]?.value !== undefined && 
+                     moduleValues[module.id]?.value !== null && 
+                     moduleValues[module.id]?.value !== '',
+            isCompleted: (moduleValues[module.id]?.value !== undefined && 
+                         moduleValues[module.id]?.value !== null && 
+                         moduleValues[module.id]?.value !== '') || !module.required,
+            conditions: module.actionConditions ? module.actionConditions.map(condition => {
+              // Evaluate each condition and record the result
+              let conditionResult = false;
+              if (condition.type === 'random_seed') {
+                const conditionKey = `${module.id}_${condition.id}`;
+                conditionResult = randomConditionResults[conditionKey] || false;
+              } else if (condition.type === 'always') {
+                conditionResult = true;
+              } else if (condition.type === 'never') {
+                conditionResult = false;
+              } else if (condition.type === 'module_state') {
+                const moduleCondition = condition as any;
+                const targetModule = deliberation.config.modules.find(m => m.id === moduleCondition.targetModuleId);
+                if (targetModule) {
+                  const targetValue = currentModuleValues[moduleCondition.targetModuleId];
+                  switch (moduleCondition.expectedState) {
+                    case 'displayed':
+                      conditionResult = moduleVisibility[moduleCondition.targetModuleId] !== false;
+                      break;
+                    case 'hidden':
+                      conditionResult = moduleVisibility[moduleCondition.targetModuleId] === false;
+                      break;
+                    case 'disabled':
+                      conditionResult = moduleDisabledState[moduleCondition.targetModuleId] === true;
+                      break;
+                    case 'completed':
+                    case 'has_value':
+                      conditionResult = targetValue !== undefined && targetValue !== null && targetValue !== '';
+                      break;
+                    default:
+                      conditionResult = false;
+                  }
+                }
+              }
+
+              return {
+                id: condition.id,
+                type: condition.type,
+                action: condition.action,
+                elseAction: condition.elseAction,
+                result: conditionResult,
+                appliedAction: conditionResult ? condition.action : condition.elseAction
+              };
+            }) : []
+          };
+          
+          moduleStatusMetadata[module.id] = moduleStatus;
+        });
+
+        responseMetadata._module_status = moduleStatusMetadata;
+        responseMetadata._session_id = sessionId;
+        responseMetadata._random_condition_results = randomConditionResults;
+        responseMetadata._randomized_module_orders = randomizedModuleOrders;
+      }
       
       // Add access control information to metadata
       // Note: The backend will set the proper access control metadata, 
@@ -1309,14 +1559,36 @@ const Participate: React.FC = () => {
           }} 
         />
         
-        {/* Mobile-friendly progress indicator */}
+        {/* Mobile-friendly progress indicator with session ID */}
         <Box sx={{ 
           display: 'flex', 
-          justifyContent: 'flex-end', 
+          justifyContent: 'space-between', 
+          alignItems: 'center',
           px: 3, 
           py: 1,
           borderBottom: `1px solid ${alpha(theme.palette.divider, 0.1)}`
         }}>
+          {/* Session ID display */}
+          <Tooltip 
+            title="Unique identifier for this participation session. Used for randomization and condition evaluation."
+            arrow
+            placement="bottom-start"
+          >
+            <Typography 
+              variant="body2" 
+              sx={{ 
+                fontWeight: 400,
+                color: 'text.secondary',
+                fontSize: { xs: '0.7rem', sm: '0.75rem' },
+                fontFamily: 'monospace',
+                cursor: 'help'
+              }}
+            >
+              Session: {sessionId || 'Loading...'}
+            </Typography>
+          </Tooltip>
+          
+          {/* Progress indicator */}
           <Typography 
             variant="body2" 
             sx={{ 
@@ -1365,8 +1637,22 @@ const Participate: React.FC = () => {
               </Typography>
               
               {(() => {
+                // Apply visibility filtering before sorting - only show modules that were visible to the user
+                let modulesToShow = deliberation.config.modules;
+                
+                if (sessionId) {
+                  const { moduleVisibility } = evaluateConditionsWithCache(
+                    deliberation.config.modules,
+                    currentModuleValues,
+                    sessionId
+                  );
+                  
+                  // Filter out hidden modules
+                  modulesToShow = deliberation.config.modules.filter(m => moduleVisibility[m.id] !== false);
+                }
+                
                 // Sort modules by pageIndex first, maintaining original order within pages
-                const sortedModules = [...deliberation.config.modules].sort(
+                const sortedModules = [...modulesToShow].sort(
                   (a, b) => {
                     if (a.pageIndex !== b.pageIndex) {
                       return a.pageIndex - b.pageIndex;
@@ -1449,6 +1735,7 @@ const Participate: React.FC = () => {
                                 module={module}
                                 onDelete={() => {}}
                                 isEditing={false}
+                                isDisabled={moduleDisabledState[module.id] === true}
                                 value={moduleValues[module.id]?.value}
                                 moduleValues={allModuleValues}
                                 // moduleReferences={moduleValues} // Already included in allModuleValues
@@ -1518,6 +1805,7 @@ const Participate: React.FC = () => {
                         module={module}
                         onDelete={() => {}}
                         isEditing={false}
+                        isDisabled={moduleDisabledState[module.id] === true}
                         value={moduleValues[module.id]?.value}
                         onChange={(value) => handleModuleChange(module.id, value)}
                         moduleValues={allModuleValues}
