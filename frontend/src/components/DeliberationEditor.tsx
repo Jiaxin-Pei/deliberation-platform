@@ -117,6 +117,7 @@ interface DeliberationData {
   modules: Module[];
   pages: Page[];
   totalPages: number;
+  showReview?: boolean;
   landingPage: LandingExitPage;
   exitPage: LandingExitPage;
   accessControl: AccessControl;
@@ -186,6 +187,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
     modules: initialData.modules || [],
     pages: initialData.pages || [{ id: uuidv4(), title: 'Page 1', order: 0, modules: [] }],
     totalPages: initialData.totalPages || 1,
+    showReview: initialData.showReview !== undefined ? initialData.showReview : true,
     landingPage: initialData.landingPage || defaultLandingPage,
     exitPage: initialData.exitPage || defaultExitPage,
     accessControl: initialData.accessControl || defaultAccessControl,
@@ -201,6 +203,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
     modules: [],
     pages: [{ id: uuidv4(), title: 'Page 1', order: 0, modules: [] }],
     totalPages: 1,
+    showReview: true,
     landingPage: defaultLandingPage,
     exitPage: defaultExitPage,
     accessControl: defaultAccessControl,
@@ -1769,6 +1772,28 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
                     modules={deliberationData.modules}
                     onUpdateModules={handleUpdateModules}
                   />
+
+                  <Divider sx={{ my: 2 }} />
+
+                  {/* Review Page Configuration */}
+                  <FormControlLabel
+                    control={
+                      <Switch
+                        checked={deliberationData.showReview ?? true}
+                        onChange={(e) => {
+                          setDeliberationData(prev => ({ 
+                            ...prev, 
+                            showReview: e.target.checked 
+                          }));
+                        }}
+                      />
+                    }
+                    label="Show review page"
+                    sx={{ mt: 1 }}
+                  />
+                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 2, fontSize: '0.875rem' }}>
+                    When enabled, participants will see a review page with their responses before final submission. When disabled, participants will see a completion message instead.
+                  </Typography>
                 </Stack>
               </Box>
             )}

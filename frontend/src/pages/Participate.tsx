@@ -73,6 +73,7 @@ interface DeliberationConfig {
     randomizeModules?: boolean;
   }>;
   totalPages: number;
+  showReview?: boolean;
   landingPage?: {
     title: string;
     content: string;
@@ -419,11 +420,13 @@ const Participate: React.FC = () => {
 
   // Calculate progress percentage
   const totalPages = deliberation?.config.totalPages || 1;
-  const isReviewPage = currentPage === totalPages;
+  const showReview = deliberation?.config.showReview ?? true;
+  const isReviewPage = showReview && currentPage === totalPages;
+  const isCompletionPage = !showReview && currentPage === totalPages;
   
   // For progress calculation, don't include the review/submission page
   // Regular pages: 0 to totalPages-1, Review page: totalPages
-  const progressPercentage = isReviewPage 
+  const progressPercentage = (isReviewPage || isCompletionPage)
     ? 100  // Show 100% on review/submission page
     : ((currentPage + 1) / totalPages) * 100;
 
@@ -1599,7 +1602,9 @@ const Participate: React.FC = () => {
           >
             {isReviewPage 
               ? `Review & Submit (${Math.floor(progressPercentage)}% Complete)`
-              : `Page ${currentPage + 1} of ${totalPages} (${Math.floor(progressPercentage)}% Complete)`}
+              : isCompletionPage
+                ? `Ready to Submit (${Math.floor(progressPercentage)}% Complete)`
+                : `Page ${currentPage + 1} of ${totalPages} (${Math.floor(progressPercentage)}% Complete)`}
           </Typography>
         </Box>
         
@@ -1612,7 +1617,7 @@ const Participate: React.FC = () => {
             {deliberation.title}
           </Typography>
           
-          {!isReviewPage && (
+          {!isReviewPage && !isCompletionPage && (
             <Typography 
               variant="body1" 
               color="text.secondary" 
@@ -1754,6 +1759,51 @@ const Participate: React.FC = () => {
                 });
               })()}
             </Box>
+          ) : isCompletionPage ? (
+            // Completion page when review is disabled
+            <Box sx={{ textAlign: 'center', py: 6 }}>
+              <Typography 
+                variant="h5" 
+                sx={{ 
+                  mb: 3, 
+                  color: 'success.main',
+                  fontWeight: 600
+                }}
+              >
+                🎉 All Steps Complete!
+              </Typography>
+              
+              <Typography 
+                variant="body1" 
+                color="text.secondary" 
+                sx={{ 
+                  mb: 4,
+                  maxWidth: 600,
+                  mx: 'auto',
+                  lineHeight: 1.6
+                }}
+              >
+                You have now finished all the steps. Please click the submit button to submit your response.
+              </Typography>
+
+              <Box 
+                sx={{ 
+                  p: 3,
+                  bgcolor: alpha(theme.palette.success.main, 0.1),
+                  borderRadius: 2,
+                  border: `1px solid ${alpha(theme.palette.success.main, 0.3)}`,
+                  maxWidth: 500,
+                  mx: 'auto'
+                }}
+              >
+                <Typography variant="body2" color="success.dark" sx={{ fontWeight: 500 }}>
+                  Ready to Submit
+                </Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                  Your responses will be saved once you click the submit button below.
+                </Typography>
+              </Box>
+            </Box>
           ) : (
             // Regular module page
             <Box>
@@ -1779,7 +1829,7 @@ const Participate: React.FC = () => {
                 </Typography>
               </Typography>
               
-              {!isReviewPage && (
+              {!isReviewPage && !isCompletionPage && (
                 <Box>
                   {currentPageModules.map((module, index) => (
                     <Box 
@@ -1818,7 +1868,7 @@ const Participate: React.FC = () => {
                 </Box>
               )}
 
-              {!isReviewPage && currentPageModules.length === 0 && (
+              {!isReviewPage && !isCompletionPage && currentPageModules.length === 0 && (
                 <Alert 
                   severity="info" 
                   variant="outlined"
@@ -1855,7 +1905,7 @@ const Participate: React.FC = () => {
               Back
             </Button>
             
-            {isReviewPage ? (
+            {isReviewPage || isCompletionPage ? (
               <Button
                 variant="contained"
                 onClick={handleSubmit}

@@ -44,6 +44,7 @@ interface DeliberationData {
   modules: Module[];
   pages: Page[];
   totalPages: number;
+  showReview?: boolean;
   landingPage: LandingExitPage;
   exitPage: LandingExitPage;
   accessControl: AccessControl;
@@ -178,6 +179,7 @@ const CreateDeliberation: React.FC = () => {
             modules: modules,
             pages: pages,
             totalPages: totalPages,
+            showReview: deliberationData.config.showReview !== undefined ? deliberationData.config.showReview : true,
             landingPage: deliberationData.config.landingPage || {
               title: 'Welcome to the Deliberation',
               content: 'Thank you for participating in this deliberation. Please read the following information carefully before proceeding.',
@@ -289,6 +291,7 @@ const CreateDeliberation: React.FC = () => {
             modules: serializedModules,
             pages: serializedPages,
             totalPages: data.totalPages,
+            showReview: data.showReview ?? true,
             landingPage: data.landingPage,
             finishingPage: data.exitPage, // Backend uses finishingPage instead of exitPage
             accessControl: data.accessControl,
@@ -314,6 +317,7 @@ const CreateDeliberation: React.FC = () => {
             modules: serializedModules,
             pages: serializedPages,
             totalPages: data.totalPages,
+            showReview: data.showReview ?? true,
             landingPage: data.landingPage,
             finishingPage: data.exitPage, // Backend uses finishingPage instead of exitPage
             accessControl: data.accessControl,

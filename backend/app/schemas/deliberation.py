@@ -158,6 +158,7 @@ class DeliberationConfig(BaseModel):
     modules: List[Dict[str, Any]] = Field(default_factory=list)
     pages: List[Dict[str, Any]] = Field(default_factory=list)
     totalPages: int = 1
+    showReview: Optional[bool] = Field(default=True, description="Whether to show the review page before submission")
     landingPage: Optional[Dict[str, Any]] = Field(default_factory=lambda: {
         "title": "Welcome to the Deliberation",
         "content": "Thank you for participating in this deliberation. Please read the following information carefully before proceeding.",

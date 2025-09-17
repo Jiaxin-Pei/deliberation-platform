@@ -152,6 +152,7 @@ export interface DeliberationConfig {
   modules: Module[];
   pages?: Page[];
   totalPages: number;
+  showReview?: boolean;
   apiKeys?: Record<string, string>;
   space?: {
     enabled: boolean;
