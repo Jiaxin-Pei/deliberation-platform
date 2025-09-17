@@ -630,17 +630,17 @@ def export_deliberation_yaml(
         raise HTTPException(status_code=403, detail="Not authorized to export this deliberation")
     
     try:
-        # Create export data structure
+        # Create export data structure with only importable fields
+        # Convert enum values to strings to avoid Python-specific YAML tags
+        status_str = str(deliberation.status) if deliberation.status else 'active'
+        access_type_str = str(deliberation.access_type) if deliberation.access_type else 'public'
+        
         export_data = {
             'deliberation': {
-                'id': str(deliberation.id),
                 'title': deliberation.title,
-                'description': deliberation.description,
-                'status': deliberation.status,
-                'created_at': deliberation.created_at.isoformat() if deliberation.created_at else None,
-                'updated_at': deliberation.updated_at.isoformat() if deliberation.updated_at else None,
-                'access_type': deliberation.access_type,
-                'access_groups': deliberation.access_groups
+                'description': deliberation.description or '',
+                'access_type': access_type_str,
+                'access_groups': deliberation.access_groups or []
             },
             'config': deliberation.config or {},
             'export_metadata': {
@@ -650,8 +650,30 @@ def export_deliberation_yaml(
             }
         }
         
-        # Convert to YAML
-        yaml_content = yaml.dump(export_data, default_flow_style=False, allow_unicode=True, sort_keys=False)
+        # Ensure all values are serializable and language-agnostic
+        def clean_data(obj):
+            """Recursively clean data to ensure it's language-agnostic"""
+            if isinstance(obj, dict):
+                return {k: clean_data(v) for k, v in obj.items()}
+            elif isinstance(obj, list):
+                return [clean_data(item) for item in obj]
+            elif hasattr(obj, '__dict__'):  # Custom objects
+                return str(obj)
+            elif obj is None:
+                return None
+            else:
+                return obj
+        
+        cleaned_data = clean_data(export_data)
+        
+        # Convert to YAML with safe dumper to avoid Python-specific tags
+        yaml_content = yaml.dump(
+            cleaned_data, 
+            default_flow_style=False, 
+            allow_unicode=True, 
+            sort_keys=False,
+            Dumper=yaml.SafeDumper  # Use SafeDumper to avoid Python-specific tags
+        )
         
         # Create filename
         safe_title = "".join(c for c in deliberation.title if c.isalnum() or c in (' ', '-', '_')).rstrip()

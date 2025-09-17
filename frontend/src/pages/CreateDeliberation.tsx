@@ -10,6 +10,7 @@ import {
 import { useAuth } from '../hooks/useAuth';
 import { Module, ModuleBase, Page } from '../types/modules';
 import DeliberationEditor from '../components/DeliberationEditor';
+import CreateDeliberationDialog from '../components/CreateDeliberationDialog';
 import { v4 as uuidv4 } from 'uuid';
 import { apiService } from '../utils/api';
 
@@ -65,6 +66,7 @@ const CreateDeliberation: React.FC = () => {
   const [initialLoading, setInitialLoading] = useState(isEditMode);
   const [initialData, setInitialData] = useState<DeliberationData | undefined>(undefined);
   const [error, setError] = useState<string>('');
+  const [showCreateDialog, setShowCreateDialog] = useState(!isEditMode); // Show dialog for new deliberations
   const navigate = useNavigate();
   const { user } = useAuth();
 
@@ -362,6 +364,21 @@ const CreateDeliberation: React.FC = () => {
     navigate(-1); // Go back to previous page
   };
 
+  const handleCreateFromScratch = () => {
+    setShowCreateDialog(false);
+    // Continue with empty deliberation (initialData remains undefined)
+  };
+
+  const handleLoadFromYaml = (yamlData: DeliberationData) => {
+    setShowCreateDialog(false);
+    setInitialData(yamlData);
+  };
+
+  const handleDialogClose = () => {
+    setShowCreateDialog(false);
+    navigate(-1); // Go back if user cancels
+  };
+
   if (initialLoading) {
     return (
       <Container maxWidth="md">
@@ -394,13 +411,24 @@ const CreateDeliberation: React.FC = () => {
   }
 
   return (
-    <DeliberationEditor
-      initialData={initialData}
-      onSave={handleSave}
-      onCancel={handleCancel}
-      isEditMode={isEditMode}
-      isLoading={loading}
-    />
+    <>
+      <CreateDeliberationDialog
+        open={showCreateDialog}
+        onClose={handleDialogClose}
+        onCreateFromScratch={handleCreateFromScratch}
+        onLoadFromYaml={handleLoadFromYaml}
+      />
+      
+      {!showCreateDialog && (
+        <DeliberationEditor
+          initialData={initialData}
+          onSave={handleSave}
+          onCancel={handleCancel}
+          isEditMode={isEditMode}
+          isLoading={loading}
+        />
+      )}
+    </>
   );
 };
 
