@@ -1367,7 +1367,7 @@ const Participate: React.FC = () => {
               sx={{ mt: 2 }}
               disabled={needsAccessCode && !accessCodeEntry.trim()}
             >
-              {needsAccessCode ? 'Verify Code & Start' : 'Start Deliberation'}
+              {needsAccessCode ? 'Verify Code & Start' : 'Start'}
             </Button>
           </CardContent>
         </Card>

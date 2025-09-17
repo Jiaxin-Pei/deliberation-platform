@@ -199,7 +199,7 @@ const ManageDeliberation: React.FC = () => {
                     color="success"
                     onClick={handleStartDeliberation}
                   >
-                    Start Deliberation
+                    Start
                   </Button>
                 )}
                 {deliberation.status === 'active' && (

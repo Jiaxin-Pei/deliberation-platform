@@ -2418,7 +2418,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
                             {((deliberationData.accessControl.type === 'group_code' && deliberationData.accessControl.groups.length > 0) || 
                               deliberationData.accessControl.type === 'individual_participation_code')
                               ? 'Verify Code & Start' 
-                              : 'Start Deliberation'
+                              : 'Start'
                             }
                           </Button>
                         </>
