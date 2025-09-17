@@ -25,9 +25,11 @@ api.interceptors.request.use(
     const isPublicEndpoint = 
       publicEndpoints.some(endpoint => config.url?.includes(endpoint)) || 
       config.url?.endsWith('/public') ||
+      config.url?.endsWith('/vote-statistics') ||
       (config.url?.includes('/module/') && (
         config.url?.includes('/participate/') || 
-        config.url?.includes('/public')
+        config.url?.includes('/public') ||
+        config.url?.includes('/vote-statistics')
       )) ||
       // Allow public response submission
       (config.url?.includes('/api/responses/deliberation/') && 
@@ -253,6 +255,13 @@ export const apiService = {
       headers['X-Access-Code'] = accessCode;
     }
     return api.get(`/api/responses/deliberation/${deliberationId}/module/${moduleId}/public`, { headers });
+  },
+  getCommentVoteStatistics: (deliberationId: string, moduleId: string, accessCode?: string) => {
+    const headers: Record<string, string> = {};
+    if (accessCode) {
+      headers['X-Access-Code'] = accessCode;
+    }
+    return api.get(`/api/responses/deliberation/${deliberationId}/module/${moduleId}/vote-statistics`, { headers });
   },
   submitResponse: (deliberationId: string, data: any, accessCode?: string) => {
     // Ensure the session ID is included in the headers

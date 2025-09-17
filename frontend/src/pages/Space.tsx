@@ -285,9 +285,7 @@ const Space: React.FC = () => {
         return;
       }
 
-      // Process comments and create a map for vote aggregation
-      const commentMap = new Map<string, any>();
-      
+      // Process comments
       const processedComments = commentsResponse.data.map((item: any, index: number) => {
         let text = '';
         if (typeof item === 'string') {
@@ -301,98 +299,45 @@ const Space: React.FC = () => {
         }
         
         const commentId = item.id || index;
-        const comment = {
+        return {
           id: commentId,
           text: text,
           votes: 0, // Will be updated with real votes
           timestamp: item.created_at || new Date().toISOString(),
+          voteStats: null // Will be updated with vote statistics
         };
-        
-        commentMap.set(commentId.toString(), comment);
-        return comment;
       }).filter(comment => comment.text.trim() !== '');
 
-      // Now get all responses to aggregate votes
+      // Now get vote statistics using the new API
       try {
-        const statsResponse = await apiService.getDeliberationStats(id || '');
         const deliberationResponse = await apiService.getPublicDeliberation(id || '', accessCode);
         
         if (deliberationResponse.data && deliberationResponse.data.config.modules) {
-          const modules = deliberationResponse.data.config.modules;
-          
           // Find comment voting modules that reference this text module
-          const commentVotingModules = modules.filter((module: any) => 
-            module.type === 'comment_voting' && module.sourceTextModule === moduleId
+          const commentVotingModules = deliberationResponse.data.config.modules.filter(
+            (module: any) => module.type === 'comment_voting' && module.sourceTextModule === moduleId
           );
           
-          if (commentVotingModules.length > 0) {
-            // For each comment voting module, get the responses and aggregate votes
-            const votingModuleId = commentVotingModules[0].id; // Use first voting module
-            
+          for (const votingModule of commentVotingModules) {
             try {
-              const votingResponse = await apiService.getPublicModuleResponses(id || '', votingModuleId, accessCode);
+              const statsResponse = await apiService.getCommentVoteStatistics(id || '', votingModule.id, accessCode);
+              const voteStats = statsResponse.data || {};
               
-              if (Array.isArray(votingResponse.data)) {
-                // Debug the voting data structure
-                console.log('Voting response data structure:', votingResponse.data);
-                
-                // Aggregate votes from all responses
-                const voteAggregation = new Map<string, { approve: number, disapprove: number, pass: number, total: number }>();
-                
-                votingResponse.data.forEach((response: any, responseIndex: number) => {
-                  console.log(`Processing voting response ${responseIndex}:`, response);
-                  
-                  if (response && typeof response === 'object') {
-                    // Each response contains vote data for multiple comments
-                    Object.entries(response).forEach(([commentId, voteData]: [string, any]) => {
-                      if (commentId.startsWith('_')) return; // Skip metadata
-                      
-                      console.log(`Found vote for comment ${commentId}:`, voteData);
-                      
-                      if (voteData && typeof voteData === 'object' && voteData.type) {
-                        const currentVotes = voteAggregation.get(commentId) || { approve: 0, disapprove: 0, pass: 0, total: 0 };
-                        
-                        if (voteData.type === 'approve') {
-                          currentVotes.approve += 1;
-                        } else if (voteData.type === 'disapprove') {
-                          currentVotes.disapprove += 1;
-                        } else if (voteData.type === 'pass') {
-                          currentVotes.pass += 1;
-                        }
-                        currentVotes.total += 1;
-                        
-                        voteAggregation.set(commentId, currentVotes);
-                      }
-                    });
-                  }
-                });
-                
-                console.log('Vote aggregation map:', Array.from(voteAggregation.entries()));
-                console.log('Available comment IDs:', processedComments.map(c => c.id));
-                
-                // Update comments with aggregated vote counts (using total votes for now)
-                processedComments.forEach(comment => {
-                  const voteData = voteAggregation.get(comment.id.toString());
-                  if (voteData) {
-                    comment.votes = voteData.total; // Use total votes
-                    console.log(`Updated comment ${comment.id} with ${voteData.total} total votes (${voteData.approve} approve, ${voteData.disapprove} disapprove, ${voteData.pass} pass)`);
-                  } else {
-                    comment.votes = 0;
-                    console.log(`No votes found for comment ${comment.id}`);
-                  }
-                });
-                
-                console.log(`Aggregated votes for ${processedComments.length} comments from ${votingResponse.data.length} voting responses`);
-              }
-            } catch (votingError) {
-              console.warn(`Failed to fetch voting data for module ${votingModuleId}:`, votingError);
-              // Keep comments with zero votes
+              // Update comments with their vote statistics using comment text as key
+              processedComments.forEach(comment => {
+                if (voteStats[comment.text]) {
+                  comment.voteStats = voteStats[comment.text];
+                  comment.votes = voteStats[comment.text].total; // Use total votes for backward compatibility
+                }
+              });
+            } catch (error) {
+              console.error(`Failed to fetch vote statistics for module ${votingModule.id}:`, error);
             }
           }
         }
       } catch (statsError) {
-        console.warn(`Failed to fetch deliberation data for vote aggregation:`, statsError);
-        // Keep comments with zero votes
+        console.warn(`Failed to fetch deliberation data for vote statistics:`, statsError);
+        // Keep comments without vote statistics
       }
       
       setRealComments(prev => ({ ...prev, [moduleId]: processedComments }));
@@ -771,8 +716,34 @@ const Space: React.FC = () => {
     const maxComments = module.config?.maxComments || 10;
 
     let sortedComments = [...commentsToUse];
-    if (sortBy === 'votes') {
-      sortedComments.sort((a, b) => b.votes - a.votes);
+    if (sortBy === 'votes' || sortBy === 'votes_desc') {
+      // Sort by total votes (highest to lowest) - backwards compatible with 'votes'
+      sortedComments.sort((a, b) => {
+        const aTotal = a.voteStats?.total || a.votes || 0;
+        const bTotal = b.voteStats?.total || b.votes || 0;
+        return bTotal - aTotal;
+      });
+    } else if (sortBy === 'votes_asc') {
+      // Sort by total votes (lowest to highest)
+      sortedComments.sort((a, b) => {
+        const aTotal = a.voteStats?.total || a.votes || 0;
+        const bTotal = b.voteStats?.total || b.votes || 0;
+        return aTotal - bTotal;
+      });
+    } else if (sortBy === 'score_desc') {
+      // Sort by score (highest to lowest)
+      sortedComments.sort((a, b) => {
+        const aScore = a.voteStats?.score || 0;
+        const bScore = b.voteStats?.score || 0;
+        return bScore - aScore;
+      });
+    } else if (sortBy === 'score_asc') {
+      // Sort by score (lowest to highest)
+      sortedComments.sort((a, b) => {
+        const aScore = a.voteStats?.score || 0;
+        const bScore = b.voteStats?.score || 0;
+        return aScore - bScore;
+      });
     } else if (sortBy === 'time') {
       sortedComments.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
     } else if (sortBy === 'random') {
@@ -792,7 +763,10 @@ const Space: React.FC = () => {
           </Box>
           
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            {sortBy === 'votes' && 'Sorted by most votes'}
+            {(sortBy === 'votes' || sortBy === 'votes_desc') && 'Sorted by most votes'}
+            {sortBy === 'votes_asc' && 'Sorted by least votes'}
+            {sortBy === 'score_desc' && 'Sorted by highest score'}
+            {sortBy === 'score_asc' && 'Sorted by lowest score'}
             {sortBy === 'time' && 'Sorted by most recent'}
             {sortBy === 'random' && 'Random order'}
             {' • '}
@@ -818,7 +792,64 @@ const Space: React.FC = () => {
                   <Typography variant="body2" sx={{ mb: 1 }}>
                     {comment.text}
                   </Typography>
-                  <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center' }}>
+                  
+                  {/* Display vote statistics if configured and available */}
+                  {module.config?.displayVoteStats && module.config.displayVoteStats.length > 0 && comment.voteStats && (
+                    <Box sx={{ mt: 2, display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+                      {module.config.displayVoteStats.map((statType: string) => {
+                        let label = '';
+                        let value: string | number = '';
+                        let color: 'default' | 'primary' | 'secondary' | 'error' | 'info' | 'success' | 'warning' = 'default';
+                        
+                        switch (statType) {
+                          case 'approve':
+                            label = 'Approve';
+                            value = comment.voteStats.approve;
+                            color = 'success';
+                            break;
+                          case 'disapprove':
+                            label = 'Disapprove';
+                            value = comment.voteStats.disapprove;
+                            color = 'error';
+                            break;
+                          case 'pass':
+                            label = 'Pass';
+                            value = comment.voteStats.pass;
+                            color = 'default';
+                            break;
+                          case 'total':
+                            label = 'Total';
+                            value = comment.voteStats.total;
+                            color = 'primary';
+                            break;
+                          case 'approval_rate':
+                            label = 'Approval Rate';
+                            value = `${Math.round(comment.voteStats.approval_rate * 100)}%`;
+                            color = comment.voteStats.approval_rate > 0.5 ? 'success' : 'warning';
+                            break;
+                          case 'score':
+                            label = 'Score';
+                            value = comment.voteStats.score > 0 ? `+${comment.voteStats.score}` : `${comment.voteStats.score}`;
+                            color = comment.voteStats.score > 0 ? 'success' : comment.voteStats.score < 0 ? 'error' : 'default';
+                            break;
+                          default:
+                            return null;
+                        }
+                        
+                        return (
+                          <Chip
+                            key={statType}
+                            label={`${label}: ${value}`}
+                            size="small"
+                            color={color}
+                            variant="outlined"
+                          />
+                        );
+                      })}
+                    </Box>
+                  )}
+                  
+                  <Box sx={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', mt: 1 }}>
                     <Typography variant="caption" color="text.secondary">
                       {new Date(comment.timestamp).toLocaleDateString()}
                     </Typography>

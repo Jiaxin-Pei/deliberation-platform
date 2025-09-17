@@ -6,6 +6,7 @@ import {
   Button,
   FormControl,
   FormControlLabel,
+  FormHelperText,
   Switch,
   Select,
   MenuItem,
@@ -899,6 +900,10 @@ const ModuleConfigPanel: React.FC<ModuleConfigPanelProps> = ({
                 <MenuItem value="time">Time (Newest First)</MenuItem>
                 <MenuItem value="opinion">Opinion Based</MenuItem>
                 <MenuItem value="random">Random (Shuffled for each user)</MenuItem>
+                <MenuItem value="votes_asc">Total Votes (Lowest to Highest)</MenuItem>
+                <MenuItem value="votes_desc">Total Votes (Highest to Lowest)</MenuItem>
+                <MenuItem value="score_asc">Score (Lowest to Highest)</MenuItem>
+                <MenuItem value="score_desc">Score (Highest to Lowest)</MenuItem>
               </Select>
             </FormControl>
             
@@ -1044,6 +1049,31 @@ const ModuleConfigPanel: React.FC<ModuleConfigPanelProps> = ({
               InputProps={{ inputProps: { min: 1 } }}
               helperText="Number of comments to show per page"
             />
+            
+            <FormControl fullWidth size="small">
+              <InputLabel>Display Vote Statistics</InputLabel>
+              <Select
+                multiple
+                value={commentVotingModule.displayVoteStats || []}
+                onChange={(e) => handleFieldChange('displayVoteStats', e.target.value)}
+                label="Display Vote Statistics"
+                renderValue={(selected) => (
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                    {(selected as string[]).map((value) => (
+                      <Chip key={value} label={value} size="small" />
+                    ))}
+                  </Box>
+                )}
+              >
+                <MenuItem value="approve">Approve Count</MenuItem>
+                <MenuItem value="disapprove">Disapprove Count</MenuItem>
+                <MenuItem value="pass">Pass Count</MenuItem>
+                <MenuItem value="total">Total Votes</MenuItem>
+                <MenuItem value="approval_rate">Approval Rate</MenuItem>
+                <MenuItem value="score">Score (Approve - Disapprove)</MenuItem>
+              </Select>
+              <FormHelperText>Select which vote statistics to display on comments</FormHelperText>
+            </FormControl>
           </Stack>
         </AccordionDetails>
       </Accordion>

@@ -140,6 +140,33 @@ const SpaceModuleEditor: React.FC<SpaceModuleEditorProps> = ({
               inputProps={{ min: 1, max: 50 }}
               helperText="Number of comments to display (1-50)"
             />
+            
+            <FormControl fullWidth size="small">
+              <InputLabel>Display Vote Statistics</InputLabel>
+              <Select
+                multiple
+                value={formData.config?.displayVoteStats || []}
+                onChange={(e) => handleConfigChange('displayVoteStats', e.target.value)}
+                label="Display Vote Statistics"
+                renderValue={(selected) => (
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
+                    {(selected as string[]).map((value) => (
+                      <Chip key={value} label={value} size="small" />
+                    ))}
+                  </Box>
+                )}
+              >
+                <MenuItem value="approve">Approve Count</MenuItem>
+                <MenuItem value="disapprove">Disapprove Count</MenuItem>
+                <MenuItem value="pass">Pass Count</MenuItem>
+                <MenuItem value="total">Total Votes</MenuItem>
+                <MenuItem value="approval_rate">Approval Rate</MenuItem>
+                <MenuItem value="score">Score (Approve - Disapprove)</MenuItem>
+              </Select>
+              <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, mx: 1 }}>
+                Select which vote statistics to display on comments (requires comment voting modules)
+              </Typography>
+            </FormControl>
 
             <FormControl fullWidth size="small">
               <InputLabel>Sort Comments By</InputLabel>
@@ -148,12 +175,16 @@ const SpaceModuleEditor: React.FC<SpaceModuleEditorProps> = ({
                 onChange={(e) => handleConfigChange('sortBy', e.target.value)}
                 label="Sort Comments By"
               >
-                <MenuItem value="votes">Most Voted</MenuItem>
+                <MenuItem value="votes">Most Voted (Total Votes Desc)</MenuItem>
                 <MenuItem value="time">Most Recent</MenuItem>
                 <MenuItem value="random">Random</MenuItem>
+                <MenuItem value="votes_asc">Total Votes (Lowest to Highest)</MenuItem>
+                <MenuItem value="votes_desc">Total Votes (Highest to Lowest)</MenuItem>
+                <MenuItem value="score_asc">Score (Lowest to Highest)</MenuItem>
+                <MenuItem value="score_desc">Score (Highest to Lowest)</MenuItem>
               </Select>
               <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, mx: 1 }}>
-                How to order the comments for display
+                How to order the comments for display (score = approve - disapprove votes)
               </Typography>
             </FormControl>
           </Stack>

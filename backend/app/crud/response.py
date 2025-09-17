@@ -256,4 +256,81 @@ def get_module_responses(
             else:
                 module_responses.append(value)
     
-    return module_responses 
+    return module_responses
+
+def calculate_comment_vote_statistics(
+    db: Session,
+    deliberation_id: int,
+    comment_voting_module_id: str,
+    include_flagged: bool = False
+) -> dict:
+    """Calculate vote statistics for comments using comment text as key"""
+    from . import deliberation as deliberation_crud
+    
+    # Get all responses for the comment voting module
+    responses = get_responses(db, deliberation_id, include_flagged=include_flagged)
+    
+    # Get the deliberation to get module configuration
+    deliberation = deliberation_crud.get_deliberation(db, deliberation_id)
+    module_config = None
+    
+    if deliberation and deliberation.config and 'modules' in deliberation.config:
+        for module in deliberation.config['modules']:
+            if module.get('id') == comment_voting_module_id:
+                module_config = module
+                break
+    
+    if not module_config or module_config.get('type') != 'comment_voting':
+        return {}
+    
+    # Dictionary to store vote statistics by comment text
+    comment_stats = {}
+    
+    # Process each response to extract votes
+    for response in responses:
+        if response.response_metadata and comment_voting_module_id in response.response_metadata:
+            vote_data = response.response_metadata[comment_voting_module_id]
+            
+            if isinstance(vote_data, dict):
+                # Process each vote in the response
+                for comment_id, vote_info in vote_data.items():
+                    # Skip metadata keys
+                    if comment_id.startswith('_'):
+                        continue
+                    
+                    if isinstance(vote_info, dict) and 'commentText' in vote_info and 'type' in vote_info:
+                        comment_text = vote_info['commentText']
+                        vote_type = vote_info['type']
+                        
+                        # Initialize stats for this comment text if not exists
+                        if comment_text not in comment_stats:
+                            comment_stats[comment_text] = {
+                                'approve': 0,
+                                'disapprove': 0,
+                                'pass': 0,
+                                'total': 0,
+                                'approval_rate': 0.0,
+                                'score': 0
+                            }
+                        
+                        # Increment the appropriate vote count
+                        if vote_type in ['approve', 'disapprove', 'pass']:
+                            comment_stats[comment_text][vote_type] += 1
+                            comment_stats[comment_text]['total'] += 1
+    
+    # Calculate derived statistics
+    for comment_text, stats in comment_stats.items():
+        total_votes = stats['total']
+        approve_votes = stats['approve']
+        disapprove_votes = stats['disapprove']
+        
+        # Calculate approval rate (approve / total votes)
+        if total_votes > 0:
+            stats['approval_rate'] = approve_votes / total_votes
+        else:
+            stats['approval_rate'] = 0.0
+        
+        # Calculate score (approve - disapprove)
+        stats['score'] = approve_votes - disapprove_votes
+    
+    return comment_stats

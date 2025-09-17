@@ -128,13 +128,14 @@ export interface CommentVotingModule extends ModuleBase {
   type: 'comment_voting';
   sourceTextModule: string;
   sourceLikertModule?: string;
-  sortOrder?: 'time' | 'opinion' | 'random';
+  sortOrder?: 'time' | 'opinion' | 'random' | 'votes_asc' | 'votes_desc' | 'score_asc' | 'score_desc';
   minCommentsToVote?: number;
   approveLabel?: string;
   disapproveLabel?: string;
   passLabel?: string;
   commentsPerPage?: number;
   seedComments?: SeedComment[];
+  displayVoteStats?: string[]; // Which vote statistics to display: ["approve", "disapprove", "pass", "approval_rate", "score", "total"]
 }
 
 export type Module = 
@@ -178,7 +179,8 @@ export interface SpaceModule {
     // For comments module
     sourceTextModuleId?: string;
     maxComments?: number;
-    sortBy?: 'votes' | 'time' | 'random';
+    sortBy?: 'votes' | 'time' | 'random' | 'votes_asc' | 'votes_desc' | 'score_asc' | 'score_desc';
+    displayVoteStats?: string[]; // Which vote statistics to display: ["approve", "disapprove", "pass", "approval_rate", "score", "total"]
     
     // For opinion_distribution module
     sourceLikertModuleId?: string;

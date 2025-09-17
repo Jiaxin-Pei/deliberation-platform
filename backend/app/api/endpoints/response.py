@@ -328,6 +328,48 @@ def get_public_module_responses(
         include_flagged=include_flagged
     )
 
+@router.get("/deliberation/{deliberation_id}/module/{module_id}/vote-statistics")
+def get_comment_vote_statistics(
+    deliberation_id: UUID,
+    module_id: str,
+    db: Session = Depends(get_db),
+    x_access_code: Optional[str] = Header(None, alias="X-Access-Code"),
+    include_flagged: bool = Query(False, description="Include flagged responses")
+):
+    """Get vote statistics for a comment voting module (public endpoint)."""
+    deliberation = deliberation_crud.get_deliberation(db=db, deliberation_id=deliberation_id)
+    if not deliberation:
+        raise HTTPException(status_code=404, detail="Deliberation not found")
+    
+    if deliberation.status not in [DeliberationStatus.ACTIVE, DeliberationStatus.PAUSED]:
+        raise HTTPException(status_code=400, detail="Deliberation is not active")
+    
+    # Validate access control for protected deliberations
+    if deliberation.access_type == 'group_code':
+        if not x_access_code:
+            raise HTTPException(status_code=401, detail="Access code required for this deliberation")
+        
+        # Check if the provided access code is valid
+        valid_codes = [group.get('code', '') for group in deliberation.access_groups if group.get('code')]
+        if x_access_code not in valid_codes:
+            raise HTTPException(status_code=403, detail="Invalid access code")
+    
+    elif deliberation.access_type == 'individual_participation_code':
+        if not x_access_code:
+            raise HTTPException(status_code=401, detail="Participation code required for this deliberation")
+        
+        # Check if the provided participation code is valid
+        participant = participant_crud.get_participant_by_code(db, deliberation_id, x_access_code)
+        if not participant or not participant.is_active:
+            raise HTTPException(status_code=403, detail="Invalid participation code")
+    
+    return response_crud.calculate_comment_vote_statistics(
+        db=db,
+        deliberation_id=deliberation_id,
+        comment_voting_module_id=module_id,
+        include_flagged=include_flagged
+    )
+
 @router.get("/deliberation/{deliberation_id}/export")
 def export_responses(
     deliberation_id: UUID,

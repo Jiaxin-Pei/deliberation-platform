@@ -141,6 +141,7 @@ class CommentVotingModule(ModuleBase):
     passLabel: Optional[str] = "Pass"  # Label for pass votes
     commentsPerPage: Optional[int] = 5  # Number of comments to show per page
     seedComments: Optional[List[SeedComment]] = None  # Predefined comments for voting
+    displayVoteStats: List[str] = Field(default_factory=list)  # Which vote statistics to display: ["approve", "disapprove", "pass", "approval_rate", "score", "total"]
 
 Module = Union[
     TextModule, 

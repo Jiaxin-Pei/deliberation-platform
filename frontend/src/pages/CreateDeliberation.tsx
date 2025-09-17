@@ -146,12 +146,21 @@ const CreateDeliberation: React.FC = () => {
           
           // Convert modules data
           const modules = deliberationData.config.modules && deliberationData.config.modules.length 
-            ? deliberationData.config.modules.map((module: any) => ({
+            ? deliberationData.config.modules.map((module: any) => {
+                const processedModule = {
                   ...module,
                   type: module.type || 'plaintext',
                   id: module.id || uuidv4(),
                   pageIndex: typeof module.pageIndex === 'number' ? module.pageIndex : 0
-              }))
+                };
+                
+                // Ensure displayVoteStats is an array for comment voting modules
+                if (module.type === 'comment_voting') {
+                  processedModule.displayVoteStats = module.displayVoteStats || [];
+                }
+                
+                return processedModule;
+              })
             : [];
 
           // If pages don't have modules populated, populate them based on module pageIndex
@@ -241,7 +250,12 @@ const CreateDeliberation: React.FC = () => {
         // Remove undefined or null values, but preserve empty arrays
         Object.keys(serializedModule).forEach(key => {
           if (serializedModule[key] === undefined || serializedModule[key] === null) {
-            delete serializedModule[key];
+            // Special handling for displayVoteStats - keep empty arrays
+            if (key === 'displayVoteStats' && module.type === 'comment_voting') {
+              serializedModule[key] = [];
+            } else {
+              delete serializedModule[key];
+            }
           }
         });
         

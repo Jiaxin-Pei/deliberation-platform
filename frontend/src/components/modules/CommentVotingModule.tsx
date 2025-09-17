@@ -49,7 +49,15 @@ interface CommentWithVotes extends Comment {
     approve: number;
     disapprove: number;
     pass: number;
-  }
+  };
+  voteStats?: {
+    approve: number;
+    disapprove: number;
+    pass: number;
+    total: number;
+    approval_rate: number;
+    score: number;
+  };
 }
 
 interface Vote {
@@ -100,6 +108,7 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
   const [votesCompleted, setVotesCompleted] = useState<number>(0);
   const [showValidationError, setShowValidationError] = useState<boolean>(false);
   const [currentPage, setCurrentPage] = useState<number>(0);
+  const [voteStatistics, setVoteStatistics] = useState<Record<string, any>>({});
   const commentsPerPage = module.commentsPerPage || 5;
   
   // Labels for vote buttons
@@ -146,6 +155,45 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
       setVotesCompleted(voteKeys.length);
     }
   }, [value]);
+  
+  // Fetch vote statistics
+  const fetchVoteStatistics = async () => {
+    // Skip if editing, but always fetch if using vote-based sorting even if not displaying stats
+    const needsVoteStats = (module.displayVoteStats && module.displayVoteStats.length > 0) || 
+                          (sortOrder && (sortOrder.includes('votes_') || sortOrder.includes('score_')));
+    
+    if (isEditing || !needsVoteStats) return;
+    
+    const urlParts = window.location.pathname.split('/');
+    const deliberationId = urlParts.find((part, idx) => 
+      urlParts[idx - 1] === 'deliberation' || urlParts[idx - 1] === 'participate'
+    );
+    
+    if (!deliberationId) return;
+    
+    try {
+      const response = await apiService.getCommentVoteStatistics(deliberationId, module.id);
+      const stats = response.data || {};
+      setVoteStatistics(stats);
+      
+      // Update comments with their statistics and re-sort if needed
+      setComments(prevComments => {
+        const updatedComments = prevComments.map(comment => ({
+          ...comment,
+          voteStats: stats[comment.text] || undefined
+        }));
+        
+        // Re-sort comments if using vote-based sorting
+        if (sortOrder && (sortOrder.includes('votes_') || sortOrder.includes('score_'))) {
+          return sortComments(updatedComments, sortOrder);
+        }
+        
+        return updatedComments;
+      });
+    } catch (error) {
+      console.error('Failed to fetch vote statistics:', error);
+    }
+  };
   
     // Fetch comments from the API and include seed comments
   useEffect(() => {
@@ -250,11 +298,18 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
           onChange({ ...userVotes, ...countUpdate });
         }
         
-        // Sort comments based on sortOrder
-        processedComments = sortComments(processedComments, sortOrder);
-        
+        // Set comments first (will be sorted after vote stats if needed)
         setComments(processedComments);
         setCurrentPage(0); // Reset to first page when new comments are loaded
+        
+        // Fetch vote statistics after comments are loaded
+        await fetchVoteStatistics();
+        
+        // If not using vote-based sorting, sort now
+        if (!sortOrder || (!sortOrder.includes('votes_') && !sortOrder.includes('score_'))) {
+          const sortedComments = sortComments(processedComments, sortOrder);
+          setComments(sortedComments);
+        }
         
       } catch (err) {
         console.error(`Unexpected error during comment fetch:`, err);
@@ -275,8 +330,17 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
   // Update comments when sort order changes without re-fetching
   useEffect(() => {
     if (comments.length > 0) {
-      setComments(sortComments([...comments], sortOrder));
-      setCurrentPage(0); // Reset to first page when sort order changes
+      // If switching to vote-based sorting, fetch vote statistics first
+      const needsVoteStats = sortOrder && (sortOrder.includes('votes_') || sortOrder.includes('score_'));
+      
+      if (needsVoteStats && Object.keys(voteStatistics).length === 0) {
+        // Fetch vote statistics first, then sort
+        fetchVoteStatistics();
+      } else {
+        // Sort with existing data
+        setComments(sortComments([...comments], sortOrder));
+        setCurrentPage(0); // Reset to first page when sort order changes
+      }
     }
   }, [sortOrder]);
   
@@ -341,6 +405,34 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
           return b.likertValue - a.likertValue;
         }
         return 0;
+      });
+    } else if (order === 'votes_asc') {
+      // Sort by total votes (lowest to highest)
+      return [...commentsToSort].sort((a, b) => {
+        const aTotal = a.voteStats?.total || 0;
+        const bTotal = b.voteStats?.total || 0;
+        return aTotal - bTotal;
+      });
+    } else if (order === 'votes_desc') {
+      // Sort by total votes (highest to lowest)
+      return [...commentsToSort].sort((a, b) => {
+        const aTotal = a.voteStats?.total || 0;
+        const bTotal = b.voteStats?.total || 0;
+        return bTotal - aTotal;
+      });
+    } else if (order === 'score_asc') {
+      // Sort by score (lowest to highest)
+      return [...commentsToSort].sort((a, b) => {
+        const aScore = a.voteStats?.score || 0;
+        const bScore = b.voteStats?.score || 0;
+        return aScore - bScore;
+      });
+    } else if (order === 'score_desc') {
+      // Sort by score (highest to lowest)
+      return [...commentsToSort].sort((a, b) => {
+        const aScore = a.voteStats?.score || 0;
+        const bScore = b.voteStats?.score || 0;
+        return bScore - aScore;
       });
     } else if (order === 'random') {
       // Use deterministic random shuffle based on user session
@@ -500,6 +592,62 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
               variant="outlined"
               sx={{ mt: 1 }}
             />
+          )}
+          
+          {/* Display vote statistics if configured and available */}
+          {!isPreview && module.displayVoteStats && module.displayVoteStats.length > 0 && comment.voteStats && (
+            <Box sx={{ mt: 2, display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+              {module.displayVoteStats.map(statType => {
+                let label = '';
+                let value: string | number = '';
+                let color: 'default' | 'primary' | 'secondary' | 'error' | 'info' | 'success' | 'warning' = 'default';
+                
+                switch (statType) {
+                  case 'approve':
+                    label = 'Approve';
+                    value = comment.voteStats!.approve;
+                    color = 'success';
+                    break;
+                  case 'disapprove':
+                    label = 'Disapprove';
+                    value = comment.voteStats!.disapprove;
+                    color = 'error';
+                    break;
+                  case 'pass':
+                    label = 'Pass';
+                    value = comment.voteStats!.pass;
+                    color = 'default';
+                    break;
+                  case 'total':
+                    label = 'Total';
+                    value = comment.voteStats!.total;
+                    color = 'primary';
+                    break;
+                  case 'approval_rate':
+                    label = 'Approval Rate';
+                    value = `${Math.round(comment.voteStats!.approval_rate * 100)}%`;
+                    color = comment.voteStats!.approval_rate > 0.5 ? 'success' : 'warning';
+                    break;
+                          case 'score':
+                            label = 'Score';
+                            value = comment.voteStats!.score > 0 ? `+${comment.voteStats!.score}` : `${comment.voteStats!.score}`;
+                            color = comment.voteStats!.score > 0 ? 'success' : comment.voteStats!.score < 0 ? 'error' : 'default';
+                            break;
+                          default:
+                            return null;
+                }
+                
+                return (
+                  <Chip
+                    key={statType}
+                    label={`${label}: ${value}`}
+                    size="small"
+                    color={color}
+                    variant="outlined"
+                  />
+                );
+              })}
+            </Box>
           )}
         </CardContent>
         
@@ -664,10 +812,27 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
             <Button
               startIcon={<SortIcon />}
               size="small"
-              onClick={() => setSortOrder(sortOrder === 'time' ? 'opinion' : 'time')}
-              disabled={!sourceLikertModule || isEditing}
+              onClick={() => {
+                // Cycle through available sort options
+                const sortOptions = ['time', 'opinion', 'votes_desc', 'votes_asc', 'score_desc', 'score_asc', 'random'];
+                const currentIndex = sortOptions.indexOf(sortOrder);
+                const nextIndex = (currentIndex + 1) % sortOptions.length;
+                setSortOrder(sortOptions[nextIndex]);
+              }}
+              disabled={isEditing}
             >
-              Sort by {sortOrder === 'time' ? 'Time' : 'Opinion'}
+              Sort: {(() => {
+                switch(sortOrder) {
+                  case 'time': return 'Time';
+                  case 'opinion': return 'Opinion';
+                  case 'votes_desc': return 'Votes ↓';
+                  case 'votes_asc': return 'Votes ↑';
+                  case 'score_desc': return 'Score ↓';
+                  case 'score_asc': return 'Score ↑';
+                  case 'random': return 'Random';
+                  default: return 'Unknown';
+                }
+              })()}
             </Button>
           )}
         </Box>
@@ -739,7 +904,18 @@ const CommentVotingModule: React.FC<CommentVotingModuleProps> = ({
               Source Likert Module: {sourceLikertModule ? sourceLikertModule.title : 'Not selected'}
             </Typography>
             <Typography variant="body2">
-              Sort Order: {sortOrder === 'time' ? 'By Time' : sortOrder === 'opinion' ? 'By Opinion' : 'Random (Shuffled per user)'}
+              Sort Order: {(() => {
+                switch(sortOrder) {
+                  case 'time': return 'By Time';
+                  case 'opinion': return 'By Opinion';
+                  case 'votes_desc': return 'By Total Votes (High to Low)';
+                  case 'votes_asc': return 'By Total Votes (Low to High)';
+                  case 'score_desc': return 'By Score (High to Low)';
+                  case 'score_asc': return 'By Score (Low to High)';
+                  case 'random': return 'Random (Shuffled per user)';
+                  default: return 'Unknown';
+                }
+              })()}
             </Typography>
             <Typography variant="body2">
               Required Votes: {votesRequired}

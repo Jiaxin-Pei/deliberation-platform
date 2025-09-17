@@ -168,6 +168,7 @@ def get_deliberation(
                     'passLabel': module.get('passLabel', 'Pass'),
                     'commentsPerPage': module.get('commentsPerPage', 5),
                     'seedComments': module.get('seedComments', []),
+                    'displayVoteStats': module.get('displayVoteStats', []),
                     'actionConditions': module.get('actionConditions')
                 }
                 # Remove any None values
