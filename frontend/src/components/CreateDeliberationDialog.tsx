@@ -189,7 +189,8 @@ const CreateDeliberationDialog: React.FC<CreateDeliberationDialogProps> = ({
             title: `Page ${i + 1}`,
             order: i,
             modules: [],
-            randomizeModules: false
+            randomizeModules: false,
+            minimumTimeSeconds: undefined
           }));
         }
 
@@ -240,7 +241,8 @@ const CreateDeliberationDialog: React.FC<CreateDeliberationDialogProps> = ({
           modules: cleanedModules
             .filter((module: any) => module.pageIndex === (pageData.order ?? index))
             .map((module: any) => module.id),
-          randomizeModules: pageData.randomizeModules || false
+          randomizeModules: pageData.randomizeModules || false,
+          minimumTimeSeconds: pageData.minimumTimeSeconds || undefined
         };
       });
 

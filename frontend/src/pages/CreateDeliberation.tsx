@@ -121,7 +121,8 @@ const CreateDeliberation: React.FC = () => {
               title: page.title || `Page ${page.order + 1}`,
               order: page.order || 0,
               modules: page.modules || [],
-              randomizeModules: page.randomizeModules || false
+              randomizeModules: page.randomizeModules || false,
+              minimumTimeSeconds: page.minimumTimeSeconds
             }));
           } else {
             pages = Array.from({ length: totalPages }, (_, i) => ({
@@ -273,13 +274,14 @@ const CreateDeliberation: React.FC = () => {
           .filter(module => module.pageIndex === page.order)
           .map(module => module.id);
         
-                  return {
-            id: page.id,
-            title: page.title,
-            order: page.order,
-            modules: pageModules,
-            randomizeModules: page.randomizeModules || false
-          };
+        return {
+          id: page.id,
+          title: page.title,
+          order: page.order,
+          modules: pageModules,
+          randomizeModules: page.randomizeModules || false,
+          minimumTimeSeconds: page.minimumTimeSeconds
+        };
       });
 
       let requestData;

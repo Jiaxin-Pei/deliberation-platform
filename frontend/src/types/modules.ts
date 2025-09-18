@@ -44,6 +44,7 @@ export interface Page {
   order: number;
   modules: string[];
   randomizeModules?: boolean;
+  minimumTimeSeconds?: number;
 }
 
 export interface ModuleBase {

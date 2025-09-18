@@ -71,6 +71,7 @@ interface DeliberationConfig {
     order: number;
     modules: string[];
     randomizeModules?: boolean;
+    minimumTimeSeconds?: number;
   }>;
   totalPages: number;
   showReview?: boolean;
@@ -167,7 +168,47 @@ const Participate: React.FC = () => {
   const [accessGranted, setAccessGranted] = useState(false);
   const [enteredAccessCode, setEnteredAccessCode] = useState('');
   
+  // Add state for minimum time tracking
+  const [pageStartTime, setPageStartTime] = useState<number | null>(null);
+  const [currentTime, setCurrentTime] = useState<number>(Date.now());
+  
   const theme = useTheme();
+
+  // Track page start time when page changes
+  useEffect(() => {
+    setPageStartTime(Date.now());
+  }, [currentPage]);
+
+  // Update current time every second for timer display
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setCurrentTime(Date.now());
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, []);
+
+  // Helper function to check if minimum time requirement is met
+  const isMinimumTimeMet = (): boolean => {
+    if (!deliberation?.config.pages || !pageStartTime) return true;
+    
+    const currentPageData = deliberation.config.pages.find(p => p.order === currentPage);
+    if (!currentPageData?.minimumTimeSeconds) return true;
+    
+    const timeSpent = Math.floor((currentTime - pageStartTime) / 1000);
+    return timeSpent >= currentPageData.minimumTimeSeconds;
+  };
+
+  // Helper function to get remaining time
+  const getRemainingTime = (): number => {
+    if (!deliberation?.config.pages || !pageStartTime) return 0;
+    
+    const currentPageData = deliberation.config.pages.find(p => p.order === currentPage);
+    if (!currentPageData?.minimumTimeSeconds) return 0;
+    
+    const timeSpent = Math.floor((currentTime - pageStartTime) / 1000);
+    return Math.max(0, currentPageData.minimumTimeSeconds - timeSpent);
+  };
 
   // Function to evaluate random conditions once and cache results
   const evaluateAndCacheRandomConditions = (modules: Module[], sessionId: string) => {
@@ -883,6 +924,19 @@ const Participate: React.FC = () => {
         }
       }, 100);
       
+      return;
+    }
+    
+    // Check minimum time requirement
+    if (!isMinimumTimeMet()) {
+      // Show error message or scroll to timer
+      const remainingTime = getRemainingTime();
+      const minutes = Math.floor(remainingTime / 60);
+      const seconds = remainingTime % 60;
+      const timeText = minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`;
+      
+      // You could show a snackbar or alert here
+      alert(`Please spend at least ${timeText} more on this page before continuing.`);
       return;
     }
     
@@ -1886,6 +1940,49 @@ const Participate: React.FC = () => {
 
           <Divider sx={{ my: 4 }} />
 
+          {/* Minimum Time Timer */}
+          {deliberation?.config.pages && (() => {
+            const currentPageData = deliberation.config.pages.find(p => p.order === currentPage);
+            if (currentPageData?.minimumTimeSeconds && pageStartTime) {
+              const remainingTime = getRemainingTime();
+              const isTimeMet = isMinimumTimeMet();
+              const minutes = Math.floor(remainingTime / 60);
+              const seconds = remainingTime % 60;
+              
+              return (
+                <Box sx={{ mb: 3, textAlign: 'center' }}>
+                  <Alert 
+                    severity={isTimeMet ? "success" : "info"}
+                    sx={{ 
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      maxWidth: 'fit-content',
+                      mx: 'auto'
+                    }}
+                  >
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                      {isTimeMet ? (
+                        <>
+                          <Typography variant="body2" sx={{ fontWeight: 500 }}>
+                            ✓ Minimum time requirement met
+                          </Typography>
+                        </>
+                      ) : (
+                        <>
+                          <Typography variant="body2" sx={{ fontWeight: 500 }}>
+                            Please spend {minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`} more on this page
+                          </Typography>
+                        </>
+                      )}
+                    </Box>
+                  </Alert>
+                </Box>
+              );
+            }
+            return null;
+          })()}
+
           <Box 
             sx={{ 
               display: 'flex', 
@@ -1925,6 +2022,7 @@ const Participate: React.FC = () => {
               <Button
                 variant="contained"
                 onClick={handleNext}
+                disabled={!isMinimumTimeMet()}
                 color="primary"
                 sx={{ 
                   px: 4,

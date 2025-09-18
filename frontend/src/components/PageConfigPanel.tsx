@@ -152,6 +152,24 @@ const PageConfigPanel: React.FC<PageConfigPanelProps> = ({
             }
             sx={{ mt: 1 }}
           />
+          
+          <TextField
+            fullWidth
+            label="Minimum Time on Page (seconds)"
+            type="number"
+            value={page.minimumTimeSeconds || ''}
+            onChange={(e) => handleFieldChange('minimumTimeSeconds', e.target.value ? parseInt(e.target.value) || 0 : undefined)}
+            size="small"
+            helperText="If set, participants must spend at least this many seconds on the page before they can continue. Leave blank for no minimum time requirement."
+            inputProps={{ min: 0, max: 3600 }}
+            InputProps={{
+              endAdornment: (
+                <Tooltip title="Minimum time participants must spend on this page before they can proceed to the next page">
+                  <InfoIcon color="info" sx={{ cursor: 'help', ml: 1 }} />
+                </Tooltip>
+              )
+            }}
+          />
         </Stack>
       </AccordionDetails>
     </Accordion>
@@ -197,6 +215,14 @@ const PageConfigPanel: React.FC<PageConfigPanelProps> = ({
                   {page.id}
                 </Typography>
               </Box>
+              {page.minimumTimeSeconds && (
+                <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <Typography variant="body2">Minimum Time:</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                    {page.minimumTimeSeconds}s ({Math.floor(page.minimumTimeSeconds / 60)}m {page.minimumTimeSeconds % 60}s)
+                  </Typography>
+                </Box>
+              )}
             </Stack>
           </Box>
         </Stack>
