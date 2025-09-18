@@ -2482,14 +2482,14 @@ const DeliberationDashboard: React.FC = () => {
                             <Typography 
                               variant="body2" 
                               color="text.secondary"
+                              component="div"
                               sx={{ 
                                 whiteSpace: 'pre-wrap',
                                 wordBreak: 'break-word',
                                 lineHeight: 1.4
                               }}
-                            >
-                              {module.description}
-                            </Typography>
+                              dangerouslySetInnerHTML={{ __html: module.description }}
+                            />
                           )}
                         </CardContent>
                       </Card>
@@ -2848,16 +2848,16 @@ const DeliberationDashboard: React.FC = () => {
                               {moduleConfig.description && (
                                 <Typography 
                                   variant="body2" 
-                                  color="text.secondary" 
+                                  color="text.secondary"
+                                  component="div"
                                   sx={{ 
                                     mt: 1,
                                     whiteSpace: 'pre-wrap',
                                     wordBreak: 'break-word',
                                     lineHeight: 1.4
                                   }}
-                                >
-                                  {moduleConfig.description}
-                                </Typography>
+                                  dangerouslySetInnerHTML={{ __html: moduleConfig.description }}
+                                />
                               )}
                               
                               <Divider sx={{ my: 2 }} />

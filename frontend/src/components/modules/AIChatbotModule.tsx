@@ -610,16 +610,16 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
           {module.description && (
             <Typography 
               variant="body1" 
-              color="text.secondary" 
+              color="text.secondary"
+              component="div"
               sx={{ 
                 mt: 1,
                 whiteSpace: 'pre-wrap',
                 wordBreak: 'break-word',
                 lineHeight: 1.4
               }}
-            >
-              {module.description}
-            </Typography>
+              dangerouslySetInnerHTML={{ __html: module.description }}
+            />
           )}
           <Divider sx={{ my: 2 }} />
         </Box>

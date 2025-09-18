@@ -1767,16 +1767,16 @@ const Participate: React.FC = () => {
                           {module.description && (
                             <Typography 
                               variant="body2" 
-                              color="text.secondary" 
+                              color="text.secondary"
+                              component="div"
                               sx={{ 
                                 mb: 2,
                                 whiteSpace: 'pre-wrap',
                                 wordBreak: 'break-word',
                                 lineHeight: 1.4
                               }}
-                            >
-                              {module.description}
-                            </Typography>
+                              dangerouslySetInnerHTML={{ __html: module.description }}
+                            />
                           )}
                           
                           <Box 

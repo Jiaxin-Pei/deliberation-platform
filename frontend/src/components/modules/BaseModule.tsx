@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Paper, Typography, Box, IconButton, Stack, useTheme, alpha, Divider, Tooltip, TextField, Chip, Button } from '@mui/material';
 import { Delete as DeleteIcon, DragIndicator as DragIcon, Edit as EditIcon, Check as CheckIcon, Close as CloseIcon, ContentCopy as CopyIcon } from '@mui/icons-material';
 import { ModuleBase, Module } from '../../types/modules';
-import { processModuleReferencesPlainText } from '../../utils/moduleReferences';
+import { processModuleReferencesPlainText, processModuleReferences } from '../../utils/moduleReferences';
 import ModuleConfigEditor from './ModuleConfigEditor';
 
 interface BaseModuleProps {
@@ -41,7 +41,7 @@ const BaseModule: React.FC<BaseModuleProps> = ({
   // Process module references in title and description (always resolve references)
   const processedTitle = isEditing ? module.title : processModuleReferencesPlainText(module.title, moduleValues, module.id);
   const processedDescription = module.description && !isEditing 
-    ? processModuleReferencesPlainText(module.description, moduleValues, module.id) 
+    ? processModuleReferences(module.description, moduleValues, module.id) 
     : module.description;
 
   // Ensure we're not passing raw objects as React children
@@ -263,8 +263,12 @@ const BaseModule: React.FC<BaseModuleProps> = ({
               wordBreak: 'break-word',
               lineHeight: 1.5
             }}
+            {...(!isEditing && {
+              component: 'div',
+              dangerouslySetInnerHTML: { __html: processedDescription }
+            })}
           >
-            {safeGetString(processedDescription)}
+            {isEditing ? safeGetString(processedDescription) : undefined}
           </Typography>
         )}
       </Box>
