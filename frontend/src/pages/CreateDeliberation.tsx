@@ -122,7 +122,8 @@ const CreateDeliberation: React.FC = () => {
               order: page.order || 0,
               modules: page.modules || [],
               randomizeModules: page.randomizeModules || false,
-              minimumTimeSeconds: page.minimumTimeSeconds
+              minimumTimeSeconds: page.minimumTimeSeconds,
+              displayMode: page.displayMode || 'all-at-once'
             }));
           } else {
             pages = Array.from({ length: totalPages }, (_, i) => ({
@@ -130,7 +131,8 @@ const CreateDeliberation: React.FC = () => {
               title: `Page ${i + 1}`,
               order: i,
               modules: [],
-              randomizeModules: false
+              randomizeModules: false,
+              displayMode: 'all-at-once'
             }));
           }
           
@@ -143,7 +145,8 @@ const CreateDeliberation: React.FC = () => {
                 title: `Page ${i + 1}`,
                 order: i,
                 modules: [],
-                randomizeModules: false
+                randomizeModules: false,
+                displayMode: 'all-at-once'
               });
             }
           }
@@ -280,7 +283,8 @@ const CreateDeliberation: React.FC = () => {
           order: page.order,
           modules: pageModules,
           randomizeModules: page.randomizeModules || false,
-          minimumTimeSeconds: page.minimumTimeSeconds
+          minimumTimeSeconds: page.minimumTimeSeconds,
+          displayMode: page.displayMode || 'all-at-once'
         };
       });
 

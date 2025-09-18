@@ -6,6 +6,7 @@ import {
   Button,
   FormControl,
   FormControlLabel,
+  FormHelperText,
   Switch,
   Select,
   MenuItem,
@@ -35,7 +36,7 @@ import {
   Save as SaveIcon,
   Refresh as ResetIcon,
 } from '@mui/icons-material';
-import { Page } from '../types/modules';
+import { Page, PageDisplayMode } from '../types/modules';
 
 interface PageConfigPanelProps {
   page: Page;
@@ -135,6 +136,31 @@ const PageConfigPanel: React.FC<PageConfigPanelProps> = ({
             inputProps={{ min: 0, max: 100 }}
           />
           
+          <FormControl fullWidth size="small" sx={{ mt: 1 }}>
+            <InputLabel>Display Mode</InputLabel>
+            <Select
+              value={page.displayMode || 'all-at-once'}
+              onChange={(e) => handleFieldChange('displayMode', e.target.value as PageDisplayMode)}
+              label="Display Mode"
+            >
+              <MenuItem value="all-at-once">All at Once</MenuItem>
+              <MenuItem value="one-by-one">One by One</MenuItem>
+            </Select>
+            <FormHelperText>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Typography variant="caption">
+                  {page.displayMode === 'one-by-one' 
+                    ? 'Modules will be displayed one at a time with navigation controls'
+                    : 'All modules will be displayed simultaneously on the page'
+                  }
+                </Typography>
+                <Tooltip title="All at Once: Shows all modules on the page at the same time (default). One by One: Shows modules individually with back/next navigation controls to highlight each module.">
+                  <InfoIcon color="info" sx={{ fontSize: '0.875rem', cursor: 'help' }} />
+                </Tooltip>
+              </Box>
+            </FormHelperText>
+          </FormControl>
+
           <FormControlLabel
             control={
               <Switch

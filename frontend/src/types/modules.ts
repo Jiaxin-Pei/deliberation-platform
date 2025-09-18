@@ -1,5 +1,8 @@
 export type ModuleType = 'text' | 'likert' | 'select' | 'distribution' | 'plaintext' | 'ai_chatbot' | 'face_of_crowd' | 'comment_voting';
 
+// Display mode types for pages
+export type PageDisplayMode = 'all-at-once' | 'one-by-one';
+
 // Action condition types
 export type ActionConditionType = 'random_seed' | 'module_state' | 'always' | 'never';
 export type ActionType = 'hidden' | 'disabled' | 'display';
@@ -45,6 +48,7 @@ export interface Page {
   modules: string[];
   randomizeModules?: boolean;
   minimumTimeSeconds?: number;
+  displayMode?: PageDisplayMode; // Default is 'all-at-once'
 }
 
 export interface ModuleBase {

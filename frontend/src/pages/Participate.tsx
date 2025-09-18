@@ -23,7 +23,7 @@ import {
 } from '@mui/material';
 import axios from 'axios';
 import ModuleFactory from '../components/modules/ModuleFactory';
-import { Module } from '../types/modules';
+import { Module, PageDisplayMode } from '../types/modules';
 import { processModuleReferences } from '../utils/moduleReferences';
 import api from '../utils/api';  // Import our API utility
 import { apiService } from '../utils/api';  // Import apiService explicitly
@@ -72,6 +72,7 @@ interface DeliberationConfig {
     modules: string[];
     randomizeModules?: boolean;
     minimumTimeSeconds?: number;
+    displayMode?: PageDisplayMode;
   }>;
   totalPages: number;
   showReview?: boolean;
@@ -172,11 +173,22 @@ const Participate: React.FC = () => {
   const [pageStartTime, setPageStartTime] = useState<number | null>(null);
   const [currentTime, setCurrentTime] = useState<number>(Date.now());
   
+  // Add state for one-by-one module navigation within pages
+  const [currentModuleIndexInPage, setCurrentModuleIndexInPage] = useState<Record<number, number>>({});
+  
   const theme = useTheme();
 
   // Track page start time when page changes
   useEffect(() => {
     setPageStartTime(Date.now());
+    
+    // Reset module index to 0 when page changes
+    if (!(currentPage in currentModuleIndexInPage)) {
+      setCurrentModuleIndexInPage(prev => ({
+        ...prev,
+        [currentPage]: 0
+      }));
+    }
   }, [currentPage]);
 
   // Update current time every second for timer display
@@ -362,6 +374,55 @@ const Participate: React.FC = () => {
     return { moduleVisibility, moduleDisabledState };
   };
 
+  // Function to get page configuration
+  const getPageConfig = (pageIndex: number) => {
+    return deliberation?.config.pages?.find(p => p.order === pageIndex);
+  };
+  
+  // Function to check if a page is in one-by-one display mode
+  const isOneByOneMode = (pageIndex: number): boolean => {
+    const pageConfig = getPageConfig(pageIndex);
+    return pageConfig?.displayMode === 'one-by-one';
+  };
+  
+  // Function to get current module index for a page (default to 0)
+  const getCurrentModuleIndex = (pageIndex: number): number => {
+    return currentModuleIndexInPage[pageIndex] || 0;
+  };
+  
+  // Function to navigate to next module within a page
+  const handleNextModule = (pageIndex: number) => {
+    const pageModules = getOrderedModulesForPage(pageIndex);
+    const currentIndex = getCurrentModuleIndex(pageIndex);
+    if (currentIndex < pageModules.length - 1) {
+      setCurrentModuleIndexInPage(prev => ({
+        ...prev,
+        [pageIndex]: currentIndex + 1
+      }));
+    }
+  };
+  
+  // Function to navigate to previous module within a page
+  const handlePrevModule = (pageIndex: number) => {
+    const currentIndex = getCurrentModuleIndex(pageIndex);
+    if (currentIndex > 0) {
+      setCurrentModuleIndexInPage(prev => ({
+        ...prev,
+        [pageIndex]: currentIndex - 1
+      }));
+    }
+  };
+  
+  // Function to get modules to display for a page (all modules or just current one)
+  const getModulesToDisplay = (pageIndex: number): Module[] => {
+    const allModules = getOrderedModulesForPage(pageIndex);
+    if (isOneByOneMode(pageIndex)) {
+      const currentIndex = getCurrentModuleIndex(pageIndex);
+      return allModules.length > 0 ? [allModules[currentIndex]] : [];
+    }
+    return allModules;
+  };
+  
   // Function to get ordered modules for a page (with randomization if enabled)
   const getOrderedModulesForPage = (pageIndex: number): Module[] => {
     if (!deliberation?.config) return [];
@@ -1577,6 +1638,7 @@ const Participate: React.FC = () => {
 
   // Get modules for the current page (with randomization if enabled)
   const currentPageModules = getOrderedModulesForPage(currentPage);
+  const currentPageModulesToDisplay = getModulesToDisplay(currentPage);
 
   // Update the renderCurrentPage function to pass module responses to FaceOfCrowdModule components
   // Inside renderCurrentPage, add a _responses object to the moduleValues prop
@@ -1879,13 +1941,65 @@ const Participate: React.FC = () => {
                     fontWeight: 'normal' 
                   }}
                 >
-                  {currentPageModules.length} module{currentPageModules.length !== 1 ? 's' : ''}
+                  {isOneByOneMode(currentPage) 
+                    ? `${getCurrentModuleIndex(currentPage) + 1} of ${currentPageModules.length} module${currentPageModules.length !== 1 ? 's' : ''}`
+                    : `${currentPageModules.length} module${currentPageModules.length !== 1 ? 's' : ''}`
+                  }
                 </Typography>
               </Typography>
               
               {!isReviewPage && !isCompletionPage && (
                 <Box>
-                  {currentPageModules.map((module, index) => (
+                  {/* One-by-one navigation controls */}
+                  {isOneByOneMode(currentPage) && currentPageModules.length > 1 && (
+                    <Box sx={{ 
+                      display: 'flex', 
+                      justifyContent: 'space-between', 
+                      alignItems: 'center',
+                      mb: 3,
+                      p: 2,
+                      bgcolor: alpha(theme.palette.primary.main, 0.04),
+                      borderRadius: 2,
+                      border: `1px solid ${alpha(theme.palette.primary.main, 0.12)}`
+                    }}>
+                      <Button
+                        variant="outlined"
+                        onClick={() => handlePrevModule(currentPage)}
+                        disabled={getCurrentModuleIndex(currentPage) === 0}
+                        sx={{ 
+                          px: 3,
+                          borderRadius: 2,
+                          textTransform: 'none'
+                        }}
+                      >
+                        Previous Module
+                      </Button>
+                      
+                      <Box sx={{ textAlign: 'center' }}>
+                        <Typography variant="body2" color="text.secondary">
+                          Module {getCurrentModuleIndex(currentPage) + 1} of {currentPageModules.length}
+                        </Typography>
+                        <Typography variant="h6" sx={{ fontWeight: 600, mt: 0.5 }}>
+                          {currentPageModulesToDisplay[0]?.title}
+                        </Typography>
+                      </Box>
+                      
+                      <Button
+                        variant="outlined"
+                        onClick={() => handleNextModule(currentPage)}
+                        disabled={getCurrentModuleIndex(currentPage) === currentPageModules.length - 1}
+                        sx={{ 
+                          px: 3,
+                          borderRadius: 2,
+                          textTransform: 'none'
+                        }}
+                      >
+                        Next Module
+                      </Button>
+                    </Box>
+                  )}
+                  
+                  {currentPageModulesToDisplay.map((module, index) => (
                     <Box 
                       id={`module-${module.id}`}
                       key={module.id} 
@@ -1922,7 +2036,7 @@ const Participate: React.FC = () => {
                 </Box>
               )}
 
-              {!isReviewPage && !isCompletionPage && currentPageModules.length === 0 && (
+              {!isReviewPage && !isCompletionPage && currentPageModulesToDisplay.length === 0 && (
                 <Alert 
                   severity="info" 
                   variant="outlined"
