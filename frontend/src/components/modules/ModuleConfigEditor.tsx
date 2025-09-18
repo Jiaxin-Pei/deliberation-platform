@@ -784,17 +784,18 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
                 </Select>
               </FormControl>
               
-              <ModuleReferenceInput
+              <TextFieldWithPopupEditor
                 fullWidth
                 label="System Prompt"
                 value={systemPrompt}
-                onChange={setSystemPrompt}
+                onChange={(e) => setSystemPrompt(e.target.value)}
                 multiline
                 rows={4}
                 required
                 error={!!errors.systemPrompt}
                 helperText={errors.systemPrompt || "You can reference other modules using {module_id.property} syntax"}
                 moduleOptions={moduleOptions}
+                supportModuleReferences={true}
               />
               
               <TextField

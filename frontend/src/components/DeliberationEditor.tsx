@@ -77,6 +77,7 @@ import PageConfigPanel from './PageConfigPanel';
 import LandingExitConfigPanel from './LandingExitConfigPanel';
 import ApiKeyManager from './ApiKeyManager';
 import SpaceModuleEditor from './SpaceModuleEditor';
+import TextFieldWithPopupEditor from './common/TextFieldWithPopupEditor';
 import SpaceModuleConfigPanel from './SpaceModuleConfigPanel';
 import SpacePreview from './SpacePreview';
 import { v4 as uuidv4 } from 'uuid';
@@ -1592,7 +1593,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
             {leftPanelTab === 'basic' && (
               <Box sx={{ p: 2 }}>
                 <Stack spacing={3}>
-                  <TextField
+                  <TextFieldWithPopupEditor
                     fullWidth
                     label="Title"
                     value={deliberationData.title}
@@ -1609,7 +1610,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
                     required
                   />
                   
-                  <TextField
+                  <TextFieldWithPopupEditor
                     fullWidth
                     label="Description"
                     value={deliberationData.description}
@@ -1827,7 +1828,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
                   
                   {deliberationData.space?.enabled && (
                     <>
-                      <TextField
+                      <TextFieldWithPopupEditor
                         fullWidth
                         label="Space Title"
                         value={deliberationData.space?.title || ''}
@@ -1844,7 +1845,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
                         required
                       />
                       
-                      <TextField
+                      <TextFieldWithPopupEditor
                         fullWidth
                         label="Space Description"
                         value={deliberationData.space?.description || ''}

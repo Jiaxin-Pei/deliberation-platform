@@ -782,16 +782,17 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
                   <MenuItem value="gpt-5-nano">GPT-5 Nano</MenuItem>
                 </Select>
               </FormControl>
-              <ModuleReferenceInput
+              <TextFieldWithPopupEditor
                 fullWidth
                 label="System Prompt"
                 value={systemPrompt}
-                onChange={setSystemPrompt}
+                onChange={(e) => setSystemPrompt(e.target.value)}
                 multiline
                 rows={3}
                 required
                 moduleOptions={moduleOptions}
                 helperText="Instructions for how the AI should behave and respond. You can use {module_id} placeholders to include user's answers from other modules."
+                supportModuleReferences={true}
               />
               <Typography 
                 variant="caption" 

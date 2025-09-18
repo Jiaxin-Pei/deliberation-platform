@@ -220,7 +220,7 @@ const PopupTextEditor: React.FC<PopupTextEditorProps> = ({
         <TextField
           fullWidth
           multiline={multiline}
-          rows={isFullscreen ? 25 : rows}
+          rows={isFullscreen ? 35 : rows}
           value={editValue}
           onChange={(e) => setEditValue(e.target.value)}
           placeholder={placeholder}

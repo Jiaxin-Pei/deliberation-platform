@@ -73,8 +73,19 @@ const TextFieldWithPopupEditor: React.FC<TextFieldWithPopupEditorProps & TextFie
           placeholder={textFieldProps.placeholder}
           multiline={textFieldProps.multiline}
           rows={
-            textFieldProps.label?.toString().toLowerCase().includes('description') ? 30 :
-            typeof textFieldProps.rows === 'number' ? textFieldProps.rows : undefined
+            (() => {
+              const label = textFieldProps.label?.toString().toLowerCase() || '';
+              // Make it taller for landing/exit page content and system prompts
+              if (label.includes('content') || label.includes('system prompt') || label.includes('prompt')) {
+                return 35;
+              }
+              // Keep existing logic for descriptions
+              if (label.includes('description')) {
+                return 30;
+              }
+              // Use provided rows or default
+              return typeof textFieldProps.rows === 'number' ? textFieldProps.rows : undefined;
+            })()
           }
           maxLength={typeof textFieldProps.inputProps?.maxLength === 'number' ? textFieldProps.inputProps.maxLength : undefined}
           moduleOptions={moduleOptions}

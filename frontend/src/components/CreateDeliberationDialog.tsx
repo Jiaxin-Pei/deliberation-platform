@@ -224,17 +224,17 @@ const CreateDeliberationDialog: React.FC<CreateDeliberationDialogProps> = ({
         const { created_at, updated_at, id: originalId, ...moduleData } = module;
         return {
           ...moduleData,
-          id: uuidv4(), // Always generate new IDs for imported modules
+          id: originalId || uuidv4(), // Preserve user-specified IDs, generate only if missing
           pageIndex: typeof moduleData.pageIndex === 'number' ? moduleData.pageIndex : 0
         };
       });
 
-      // Clean pages - remove metadata and generate new IDs
+      // Clean pages - remove metadata and preserve user-specified IDs
       const updatedPages = pages.map((page: any, index: number) => {
         const { created_at, updated_at, id: originalId, ...pageData } = page;
         return {
           ...pageData,
-          id: uuidv4(), // Always generate new IDs for imported pages
+          id: originalId || uuidv4(), // Preserve user-specified IDs, generate only if missing
           title: pageData.title || `Page ${(pageData.order ?? index) + 1}`,
           order: typeof pageData.order === 'number' ? pageData.order : index,
           modules: cleanedModules

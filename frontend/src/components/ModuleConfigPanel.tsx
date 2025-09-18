@@ -702,15 +702,16 @@ const ModuleConfigPanel: React.FC<ModuleConfigPanelProps> = ({
               </Box>
             )}
             
-            <ModuleReferenceInput
+            <TextFieldWithPopupEditor
               fullWidth
               label="System Prompt"
               value={chatbotModule.systemPrompt || 'You are a helpful assistant.'}
-              onChange={(value) => handleFieldChange('systemPrompt', value)}
+              onChange={(e) => handleFieldChange('systemPrompt', e.target.value)}
               multiline
               rows={4}
               moduleOptions={moduleOptions}
               helperText="Define the AI's role and behavior. You can reference other modules."
+              supportModuleReferences={true}
             />
           </Stack>
         </AccordionDetails>

@@ -32,6 +32,7 @@ import {
   DialogContent,
   DialogActions,
 } from '@mui/material';
+import TextFieldWithPopupEditor from './common/TextFieldWithPopupEditor';
 import {
   ExpandMore as ExpandMoreIcon,
   Info as InfoIcon,
@@ -442,7 +443,7 @@ const LandingExitConfigPanel: React.FC<LandingExitConfigPanelProps> = ({
             
             {landingPage.enabled && (
               <>
-                <TextField
+                <TextFieldWithPopupEditor
                   fullWidth
                   label="Landing Page Title"
                   value={landingPage.title}
@@ -451,7 +452,7 @@ const LandingExitConfigPanel: React.FC<LandingExitConfigPanelProps> = ({
                   helperText="The title displayed on the landing page"
                 />
                 
-                <TextField
+                <TextFieldWithPopupEditor
                   fullWidth
                   label="Landing Page Content"
                   value={landingPage.content}
@@ -460,6 +461,7 @@ const LandingExitConfigPanel: React.FC<LandingExitConfigPanelProps> = ({
                   rows={6}
                   size="small"
                   helperText="The content displayed on the landing page. HTML tags are supported."
+                  supportHtml={true}
                 />
                 
                 <Divider sx={{ my: 2 }} />
@@ -533,7 +535,7 @@ const LandingExitConfigPanel: React.FC<LandingExitConfigPanelProps> = ({
             
             {landingPage.enabled && (
               <>
-                <TextField
+                <TextFieldWithPopupEditor
                   fullWidth
                   label="Landing Page Title"
                   value={landingPage.title}
@@ -542,7 +544,7 @@ const LandingExitConfigPanel: React.FC<LandingExitConfigPanelProps> = ({
                   helperText="The title displayed on the landing page"
                 />
                 
-                <TextField
+                <TextFieldWithPopupEditor
                   fullWidth
                   label="Landing Page Content"
                   value={landingPage.content}
@@ -551,6 +553,7 @@ const LandingExitConfigPanel: React.FC<LandingExitConfigPanelProps> = ({
                   rows={6}
                   size="small"
                   helperText="The content displayed on the landing page. HTML tags are supported."
+                  supportHtml={true}
                 />
                 
                 <Divider sx={{ my: 2 }} />
@@ -588,7 +591,7 @@ const LandingExitConfigPanel: React.FC<LandingExitConfigPanelProps> = ({
             
             {exitPage.enabled && (
               <>
-                <TextField
+                <TextFieldWithPopupEditor
                   fullWidth
                   label="Exit Page Title"
                   value={exitPage.title}
@@ -597,7 +600,7 @@ const LandingExitConfigPanel: React.FC<LandingExitConfigPanelProps> = ({
                   helperText="The title displayed on the exit page"
                 />
                 
-                <TextField
+                <TextFieldWithPopupEditor
                   fullWidth
                   label="Exit Page Content"
                   value={exitPage.content}
@@ -606,6 +609,7 @@ const LandingExitConfigPanel: React.FC<LandingExitConfigPanelProps> = ({
                   rows={6}
                   size="small"
                   helperText="The content displayed on the exit page after submission. HTML tags are supported."
+                  supportHtml={true}
                 />
                 
                 <Divider sx={{ my: 2 }} />
@@ -622,7 +626,7 @@ const LandingExitConfigPanel: React.FC<LandingExitConfigPanelProps> = ({
                 
                 {exitPage.buttonEnabled && (
                   <Stack spacing={2}>
-                    <TextField
+                    <TextFieldWithPopupEditor
                       fullWidth
                       label="Button Text"
                       value={exitPage.buttonText || ''}
@@ -632,7 +636,7 @@ const LandingExitConfigPanel: React.FC<LandingExitConfigPanelProps> = ({
                       placeholder="e.g., Continue to Survey"
                     />
                     
-                    <TextField
+                    <TextFieldWithPopupEditor
                       fullWidth
                       label="Button URL"
                       value={exitPage.buttonUrl || ''}
@@ -824,7 +828,7 @@ const LandingExitConfigPanel: React.FC<LandingExitConfigPanelProps> = ({
             
             {exitPage.enabled && (
               <>
-                <TextField
+                <TextFieldWithPopupEditor
                   fullWidth
                   label="Exit Page Title"
                   value={exitPage.title}
@@ -833,7 +837,7 @@ const LandingExitConfigPanel: React.FC<LandingExitConfigPanelProps> = ({
                   helperText="The title displayed on the exit page"
                 />
                 
-                <TextField
+                <TextFieldWithPopupEditor
                   fullWidth
                   label="Exit Page Content"
                   value={exitPage.content}
@@ -842,6 +846,7 @@ const LandingExitConfigPanel: React.FC<LandingExitConfigPanelProps> = ({
                   rows={6}
                   size="small"
                   helperText="The content displayed on the exit page after submission. HTML tags are supported."
+                  supportHtml={true}
                 />
                 
                 <Divider sx={{ my: 2 }} />
@@ -858,7 +863,7 @@ const LandingExitConfigPanel: React.FC<LandingExitConfigPanelProps> = ({
                 
                 {exitPage.buttonEnabled && (
                   <Stack spacing={2}>
-                    <TextField
+                    <TextFieldWithPopupEditor
                       fullWidth
                       label="Button Text"
                       value={exitPage.buttonText || ''}
@@ -868,7 +873,7 @@ const LandingExitConfigPanel: React.FC<LandingExitConfigPanelProps> = ({
                       placeholder="e.g., Continue to Survey"
                     />
                     
-                    <TextField
+                    <TextFieldWithPopupEditor
                       fullWidth
                       label="Button URL"
                       value={exitPage.buttonUrl || ''}
