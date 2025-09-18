@@ -778,6 +778,9 @@ const ModuleConfigEditor: React.FC<ModuleConfigEditorProps> = ({
                   <MenuItem value="gpt-4-turbo">GPT-4 Turbo</MenuItem>
                   <MenuItem value="gpt-4o">GPT-4o</MenuItem>
                   <MenuItem value="gpt-4o-mini">GPT-4o Mini</MenuItem>
+                  <MenuItem value="gpt-5">GPT-5</MenuItem>
+                  <MenuItem value="gpt-5-mini">GPT-5 Mini</MenuItem>
+                  <MenuItem value="gpt-5-nano">GPT-5 Nano</MenuItem>
                 </Select>
               </FormControl>
               

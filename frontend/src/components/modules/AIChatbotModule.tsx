@@ -79,6 +79,16 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
     return processModuleReferences(systemPrompt, moduleValues, module.id);
   };
 
+  // Helper function to get the appropriate temperature for the model
+  const getModelTemperature = (modelType: string): number => {
+    // GPT-5 series models only support temperature of 1 (default)
+    if (modelType.startsWith('gpt-5')) {
+      return 1;
+    }
+    // For other models (GPT-3.5, GPT-4, etc.), use 0.7
+    return 0.7;
+  };
+
   // Generate AI response based on messages
   const generateAIResponse = async (messagesForAPI: Message[]): Promise<Message | null> => {
     try {
@@ -112,7 +122,7 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
         body: JSON.stringify({
           model: module.modelType,
           messages: messagesForAPI,
-          temperature: 0.7,
+          temperature: getModelTemperature(module.modelType),
         })
       });
       
@@ -361,7 +371,7 @@ const AIChatbotModule: React.FC<AIChatbotModuleProps> = ({
           body: JSON.stringify({
             model: module.modelType,
             messages: messagesForAPI,
-            temperature: 0.7,
+            temperature: getModelTemperature(module.modelType),
           })
         });
         
