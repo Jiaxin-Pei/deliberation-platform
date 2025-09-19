@@ -912,8 +912,13 @@ const DeliberationDashboard: React.FC = () => {
           // For Likert scale, show distribution of ratings
           const likertValues: Record<string, number> = {};
           
-          // Initialize all possible Likert values from 1 to 5 (assuming standard 5-point scale)
-          for (let i = 1; i <= 5; i++) {
+          // Get the actual steps from the module configuration
+          const steps = (selectedModuleConfig as any).steps || 5;
+          const minLabel = (selectedModuleConfig as any).minLabel || 'Strongly Disagree';
+          const maxLabel = (selectedModuleConfig as any).maxLabel || 'Strongly Agree';
+          
+          // Initialize all possible Likert values based on actual steps
+          for (let i = 1; i <= steps; i++) {
             likertValues[i.toString()] = 0;
           }
           
@@ -925,11 +930,26 @@ const DeliberationDashboard: React.FC = () => {
             }
           });
           
-          // Convert to array format for charts
-          processedData = Object.entries(likertValues).map(([rating, count]) => ({
-            name: `Rating ${rating}`,
-            value: count
-          }));
+          // Convert to array format for charts with meaningful labels
+          processedData = Object.entries(likertValues)
+            .map(([rating, count]) => {
+              const numRating = parseInt(rating);
+              let displayName = rating;
+              
+              // Add meaningful labels for min/max values
+              if (numRating === 1) {
+                displayName = `1 (${minLabel.replace(/<[^>]*>/g, '')})`;
+              } else if (numRating === steps) {
+                displayName = `${steps} (${maxLabel.replace(/<[^>]*>/g, '')})`;
+              }
+              
+              return {
+                name: displayName,
+                value: count,
+                sortOrder: numRating // Keep numeric order for sorting
+              };
+            })
+            .sort((a, b) => a.sortOrder - b.sortOrder); // Sort by Likert scale order
           break;
           
         case 'select':

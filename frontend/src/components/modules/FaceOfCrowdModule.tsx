@@ -630,6 +630,12 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
                   padding={{ left: 20, right: 20 }}
                   tickMargin={15}
                   tick={{ fontSize: 16 }}
+                  tickFormatter={(value) => {
+                    // Show meaningful labels for min/max values
+                    if (value === 1) return `1 (${stripHtmlTags(likertModule.minLabel)})`;
+                    if (value === likertModule.steps) return `${likertModule.steps} (${stripHtmlTags(likertModule.maxLabel)})`;
+                    return value.toString();
+                  }}
                 >
                 </XAxis>
                 <YAxis 
@@ -737,6 +743,12 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
                   padding={{ left: 20, right: 20 }}
                   tickMargin={15}
                   tick={{ fontSize: 16 }}
+                  tickFormatter={(value) => {
+                    // Show meaningful labels for min/max values
+                    if (value === 1) return `1 (${stripHtmlTags(likertModule.minLabel)})`;
+                    if (value === likertModule.steps) return `${likertModule.steps} (${stripHtmlTags(likertModule.maxLabel)})`;
+                    return value.toString();
+                  }}
                 >
                   {/* Commented out Opinion Scale label
                   <Label 
@@ -949,6 +961,12 @@ const FaceOfCrowdModule: React.FC<FaceOfCrowdModuleProps> = ({
                   padding={{ left: 20, right: 20 }}
                   tickMargin={15}
                   tick={{ fontSize: 16 }}
+                  tickFormatter={(value) => {
+                    // Show meaningful labels for min/max values
+                    if (value === 1) return `1 (${stripHtmlTags(likertModule.minLabel)})`;
+                    if (value === likertModule.steps) return `${likertModule.steps} (${stripHtmlTags(likertModule.maxLabel)})`;
+                    return value.toString();
+                  }}
                 >
                   {/* Commented out Opinion Scale label
                   <Label 

@@ -558,7 +558,18 @@ const Space: React.FC = () => {
           value,
           percentage: total > 0 ? (value / total) * 100 : 0
         }))
-        .sort((a, b) => b.value - a.value); // Sort by count descending
+        .sort((a, b) => {
+          // For Likert scales, sort by numeric value (ascending order)
+          if (sourceModuleType === 'likert') {
+            const numA = parseInt(a.name);
+            const numB = parseInt(b.name);
+            if (!isNaN(numA) && !isNaN(numB)) {
+              return numA - numB;
+            }
+          }
+          // For other types, sort by count descending
+          return b.value - a.value;
+        });
     } else {
       // Show loading or no data state
       return (
@@ -620,7 +631,22 @@ const Space: React.FC = () => {
             <ResponsiveContainer width="100%" height={300}>
               <BarChart data={pieData}>
                 <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="name" />
+                <XAxis 
+                  dataKey="name" 
+                  tickFormatter={(value) => {
+                    // For Likert scales, show meaningful labels for min/max values
+                    if (sourceModuleType === 'likert' && sourceModule) {
+                      const numValue = parseInt(value);
+                      if (numValue === 1 && sourceModule.minLabel) {
+                        return `1 (${sourceModule.minLabel.replace(/<[^>]*>/g, '')})`;
+                      }
+                      if (numValue === sourceModule.steps && sourceModule.maxLabel) {
+                        return `${sourceModule.steps} (${sourceModule.maxLabel.replace(/<[^>]*>/g, '')})`;
+                      }
+                    }
+                    return value;
+                  }}
+                />
                 <YAxis tickFormatter={formatYAxisTick} />
                 <RechartsTooltip formatter={formatTooltipValue} />
                 <Bar dataKey="value" fill="#8884d8" />
