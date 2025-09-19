@@ -181,6 +181,20 @@ enum ChartType {
 const DeliberationDashboard: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+
+  // Helper function to generate display names for modules, including descriptions when titles are duplicated
+  const getModuleDisplayName = (modules: any[], currentModule: any) => {
+    const modulesWithSameTitle = modules.filter(m => 
+      m.title === currentModule.title && m.type !== 'plaintext'
+    );
+    
+    // If there are multiple modules with the same title, include description
+    if (modulesWithSameTitle.length > 1 && currentModule.description) {
+      return `${currentModule.title}: ${currentModule.description}`;
+    }
+    
+    return currentModule.title || currentModule.id;
+  };
   const { enqueueSnackbar } = useSnackbar();
   
   // State variables
@@ -2199,7 +2213,7 @@ const DeliberationDashboard: React.FC = () => {
                                   }}
                                   title={`Module Type: ${module.type}`}
                                 >
-                                  {module.title || module.id}
+                                  {getModuleDisplayName(deliberation.config.modules, module)}
                                 </TableCell>
                               ))
                           }
@@ -2479,7 +2493,7 @@ const DeliberationDashboard: React.FC = () => {
                       >
                         <CardContent>
                           <Typography variant="subtitle1" sx={{ fontWeight: 'bold', mb: 1 }}>
-                            {module.title || `Module ${index + 1}`}
+                            {deliberation?.config?.modules ? getModuleDisplayName(deliberation.config.modules, module) : module.title || `Module ${index + 1}`}
                           </Typography>
                           
                           <Box sx={{ display: 'flex', gap: 1, mb: 1 }}>
@@ -2719,7 +2733,7 @@ const DeliberationDashboard: React.FC = () => {
                             })
                             .map(module => (
                               <MenuItem key={module.id} value={module.id}>
-                                {module.title || module.id} ({module.type})
+                                {deliberation?.config?.modules ? getModuleDisplayName(deliberation.config.modules, module) : module.title} ({module.type})
                               </MenuItem>
                             ))}
                         </Select>
@@ -3024,7 +3038,7 @@ const DeliberationDashboard: React.FC = () => {
                   >
                     {getTextModules().map((module) => (
                       <MenuItem key={module.id} value={module.id}>
-                        {module.title} ({module.type})
+                        {deliberation?.config?.modules ? getModuleDisplayName(deliberation.config.modules, module) : module.title} ({module.type})
                       </MenuItem>
                     ))}
                   </Select>

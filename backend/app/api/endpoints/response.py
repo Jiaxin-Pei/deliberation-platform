@@ -408,14 +408,30 @@ def export_responses(
         'Participation URL', 'Page Visit Timestamps', 'Module Status'
     ]
     
+    # Helper function to generate display names for modules, including descriptions when titles are duplicated
+    def get_module_display_name(modules, current_module):
+        module_title = current_module.get('title', current_module.get('question', f"Module {current_module.get('id', '')}"))
+        
+        # Find modules with the same title (excluding plaintext modules)
+        modules_with_same_title = [
+            m for m in modules 
+            if m.get('title') == module_title and m.get('type') != 'plaintext'
+        ]
+        
+        # If there are multiple modules with the same title, include description
+        if len(modules_with_same_title) > 1 and current_module.get('description'):
+            return f"{module_title}: {current_module.get('description')}"
+        
+        return module_title
+
     # Add individual module columns
     for module in response_modules:
-        module_title = module.get('title', module.get('question', f"Module {module.get('id', '')}"))
-        headers.append(f"{module_title} ({module.get('type', 'unknown')})")
+        module_display_name = get_module_display_name(modules, module)
+        headers.append(f"{module_display_name} ({module.get('type', 'unknown')})")
         
         # Add message timestamps column for AI chatbot modules
         if module.get('type') == 'ai_chatbot':
-            headers.append(f"{module_title} - Message Timestamps")
+            headers.append(f"{module_display_name} - Message Timestamps")
     
     # Add full response metadata at the end
     headers.append('Full Response Metadata (JSON)')
