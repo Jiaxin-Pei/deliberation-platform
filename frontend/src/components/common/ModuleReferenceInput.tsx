@@ -215,12 +215,39 @@ const ModuleReferenceInput: React.FC<ModuleReferenceInputProps> = ({
     
     if (lastOpenBrace === -1) return;
     
+    // Check if there's already a closing brace after the cursor position
+    let nextCloseBrace = -1;
+    for (let i = cursorPosition; i < value.length; i++) {
+      if (value[i] === '}') {
+        nextCloseBrace = i;
+        break;
+      }
+      // Stop searching if we encounter another opening brace or significant content
+      if (value[i] === '{' || (value[i].trim() !== '' && value[i] !== '}')) {
+        break;
+      }
+    }
+    
     // Create the new value with the module reference inserted
-    const newValue = 
-      value.substring(0, lastOpenBrace + 1) + 
-      moduleId + 
-      '}' + 
-      value.substring(cursorPosition);
+    let newValue;
+    let newCursorPosition;
+    
+    if (nextCloseBrace !== -1 && nextCloseBrace <= cursorPosition + 10) {
+      // If there's a close brace nearby, use it instead of adding a new one
+      newValue = 
+        value.substring(0, lastOpenBrace + 1) + 
+        moduleId + 
+        value.substring(nextCloseBrace);
+      newCursorPosition = lastOpenBrace + moduleId.length + 2; // +1 for opening brace, +1 for closing brace
+    } else {
+      // No close brace found, add one
+      newValue = 
+        value.substring(0, lastOpenBrace + 1) + 
+        moduleId + 
+        '}' + 
+        value.substring(cursorPosition);
+      newCursorPosition = lastOpenBrace + moduleId.length + 2; // +2 for the braces
+    }
     
     onChange(newValue);
     
@@ -228,7 +255,6 @@ const ModuleReferenceInput: React.FC<ModuleReferenceInputProps> = ({
     setIsPopperOpen(false);
     
     // Set focus back to input and place cursor after inserted reference
-    const newCursorPosition = lastOpenBrace + moduleId.length + 2; // +2 for the braces
     setTimeout(() => {
       if (inputRef.current) {
         inputRef.current.focus();
@@ -300,12 +326,39 @@ const ModuleReferenceInput: React.FC<ModuleReferenceInputProps> = ({
     
     if (lastOpenBrace === -1) return;
     
+    // Check if there's already a closing brace after the cursor position
+    let nextCloseBrace = -1;
+    for (let i = cursorPosition; i < value.length; i++) {
+      if (value[i] === '}') {
+        nextCloseBrace = i;
+        break;
+      }
+      // Stop searching if we encounter another opening brace or significant content
+      if (value[i] === '{' || (value[i].trim() !== '' && value[i] !== '}')) {
+        break;
+      }
+    }
+    
     // Create the new value with the property reference inserted
-    const newValue = 
-      value.substring(0, lastDot + 1) + 
-      property + 
-      '}' + 
-      value.substring(cursorPosition);
+    let newValue;
+    let newCursorPosition;
+    
+    if (nextCloseBrace !== -1 && nextCloseBrace <= cursorPosition + 10) {
+      // If there's a close brace nearby, use it instead of adding a new one
+      newValue = 
+        value.substring(0, lastDot + 1) + 
+        property + 
+        value.substring(nextCloseBrace);
+      newCursorPosition = lastDot + property.length + 2; // +1 for the dot, +1 for the closing brace
+    } else {
+      // No close brace found, add one
+      newValue = 
+        value.substring(0, lastDot + 1) + 
+        property + 
+        '}' + 
+        value.substring(cursorPosition);
+      newCursorPosition = lastDot + property.length + 2; // +1 for the dot, +1 for the closing brace
+    }
     
     onChange(newValue);
     
@@ -313,7 +366,6 @@ const ModuleReferenceInput: React.FC<ModuleReferenceInputProps> = ({
     setIsPopperOpen(false);
     
     // Set focus back to input and place cursor after inserted reference
-    const newCursorPosition = lastDot + property.length + 2; // +1 for the dot, +1 for the closing brace
     setTimeout(() => {
       if (inputRef.current) {
         inputRef.current.focus();

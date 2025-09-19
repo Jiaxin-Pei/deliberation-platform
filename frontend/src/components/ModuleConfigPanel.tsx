@@ -38,7 +38,6 @@ import {
 } from '@mui/icons-material';
 import { Module, ModuleBase, TextModule, LikertModule, SelectModule, PlainTextModule, DistributionModule, AIChatbotModule, FaceOfCrowdModule, CommentVotingModule, SeedComment } from '../types/modules';
 import ModuleReferenceInput, { ModuleOption } from './common/ModuleReferenceInput';
-import TextFieldWithPopupEditor from './common/TextFieldWithPopupEditor';
 import ActionConditionConfig from './ActionConditionConfig';
 
 interface ModuleConfigPanelProps {
@@ -702,16 +701,15 @@ const ModuleConfigPanel: React.FC<ModuleConfigPanelProps> = ({
               </Box>
             )}
             
-            <TextFieldWithPopupEditor
+            <ModuleReferenceInput
               fullWidth
               label="System Prompt"
               value={chatbotModule.systemPrompt || 'You are a helpful assistant.'}
-              onChange={(e) => handleFieldChange('systemPrompt', e.target.value)}
+              onChange={(value) => handleFieldChange('systemPrompt', value)}
               multiline
               rows={4}
               moduleOptions={moduleOptions}
-              helperText="Define the AI's role and behavior. You can reference other modules."
-              supportModuleReferences={true}
+              helperText="Define the AI's role and behavior. You can reference other modules using {module_id} syntax."
             />
           </Stack>
         </AccordionDetails>
@@ -933,11 +931,11 @@ const ModuleConfigPanel: React.FC<ModuleConfigPanelProps> = ({
             </Typography>
             
             <Box sx={{ display: 'flex', gap: 1 }}>
-              <TextFieldWithPopupEditor
+              <ModuleReferenceInput
                 fullWidth
                 label="Add Seed Comment"
                 value={newSeedComment}
-                onChange={(e) => setNewSeedComment(e.target.value)}
+                onChange={setNewSeedComment}
                 size="small"
                 multiline
                 rows={2}
@@ -948,7 +946,6 @@ const ModuleConfigPanel: React.FC<ModuleConfigPanelProps> = ({
                   }
                 }}
                 moduleOptions={moduleOptions}
-                supportModuleReferences={true}
               />
               <Button
                 variant="contained"

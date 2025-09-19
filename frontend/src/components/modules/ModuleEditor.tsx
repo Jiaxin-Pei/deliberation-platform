@@ -24,7 +24,6 @@ import { Add as AddIcon, Delete as DeleteIcon, Info as InfoIcon } from '@mui/ico
 import { v4 as uuidv4 } from 'uuid';
 import { Module, ModuleType } from '../../types/modules';
 import ModuleReferenceInput, { ModuleOption } from '../common/ModuleReferenceInput';
-import TextFieldWithPopupEditor from '../common/TextFieldWithPopupEditor';
 
 interface ModuleEditorProps {
   open: boolean;
@@ -782,17 +781,16 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
                   <MenuItem value="gpt-5-nano">GPT-5 Nano</MenuItem>
                 </Select>
               </FormControl>
-              <TextFieldWithPopupEditor
+              <ModuleReferenceInput
                 fullWidth
                 label="System Prompt"
                 value={systemPrompt}
-                onChange={(e) => setSystemPrompt(e.target.value)}
+                onChange={setSystemPrompt}
                 multiline
                 rows={3}
                 required
                 moduleOptions={moduleOptions}
                 helperText="Instructions for how the AI should behave and respond. You can use {module_id} placeholders to include user's answers from other modules."
-                supportModuleReferences={true}
               />
               <Typography 
                 variant="caption" 

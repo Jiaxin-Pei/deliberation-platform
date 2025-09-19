@@ -413,6 +413,53 @@ const Participate: React.FC = () => {
     }
   };
   
+  // Function to find the first unfinished required module on a page
+  const findFirstUnfinishedModuleIndex = (pageIndex: number): number | null => {
+    const pageModules = getOrderedModulesForPage(pageIndex);
+    
+    for (let i = 0; i < pageModules.length; i++) {
+      const module = pageModules[i];
+      if (module.required || (module.type === 'ai_chatbot' && (module as any).minRounds > 0)) {
+        const moduleData = moduleValues[module.id];
+        const value = moduleData?.value;
+        let isComplete = false;
+        
+        switch (module.type) {
+          case 'text':
+            isComplete = value && value.trim() !== '';
+            if (isComplete && module.minLength) {
+              isComplete = value.trim().length >= module.minLength;
+            }
+            break;
+          case 'likert':
+            isComplete = value !== undefined && value !== null && value !== '';
+            break;
+          case 'select':
+            if (module.multiple) {
+              isComplete = Array.isArray(value) && value.length > 0;
+            } else {
+              isComplete = value !== undefined && value !== null && value !== '';
+            }
+            break;
+          case 'ai_chatbot':
+            const minRounds = (module as any).minRounds || 0;
+            const rounds = moduleData?.rounds || 0;
+            isComplete = rounds >= minRounds;
+            break;
+          default:
+            isComplete = value !== undefined && value !== null && value !== '';
+            break;
+        }
+        
+        if (!isComplete) {
+          return i;
+        }
+      }
+    }
+    
+    return null;
+  };
+
   // Function to get modules to display for a page (all modules or just current one)
   const getModulesToDisplay = (pageIndex: number): Module[] => {
     const allModules = getOrderedModulesForPage(pageIndex);
@@ -969,7 +1016,19 @@ const Participate: React.FC = () => {
     setPageValid(isValid);
     
     if (!isValid) {
-      // Scroll to and highlight the first incomplete module
+      // If in one-by-one mode, jump to the first unfinished module
+      if (isOneByOneMode(currentPage)) {
+        const firstUnfinishedIndex = findFirstUnfinishedModuleIndex(currentPage);
+        if (firstUnfinishedIndex !== null) {
+          setCurrentModuleIndexInPage(prev => ({
+            ...prev,
+            [currentPage]: firstUnfinishedIndex
+          }));
+          return;
+        }
+      }
+      
+      // For all-at-once mode, scroll to and highlight the first incomplete module
       setTimeout(() => {
         const moduleElement = document.getElementById(`module-${incompleteModuleId}`);
         if (moduleElement) {
@@ -1951,60 +2010,115 @@ const Participate: React.FC = () => {
               {!isReviewPage && !isCompletionPage && (
                 <Box>
                   {/* One-by-one navigation controls */}
-                  {isOneByOneMode(currentPage) && currentPageModules.length > 1 && (
-                    <Box sx={{ 
-                      display: 'flex', 
-                      justifyContent: 'space-between', 
-                      alignItems: 'center',
-                      mb: 3,
-                      p: 2,
-                      bgcolor: alpha(theme.palette.primary.main, 0.04),
-                      borderRadius: 2,
-                      border: `1px solid ${alpha(theme.palette.primary.main, 0.12)}`
-                    }}>
-                      <Button
-                        variant="outlined"
-                        onClick={() => handlePrevModule(currentPage)}
-                        disabled={getCurrentModuleIndex(currentPage) === 0}
-                        sx={{ 
-                          px: 3,
-                          borderRadius: 2,
-                          textTransform: 'none'
-                        }}
-                      >
-                        Previous Module
-                      </Button>
-                      
-                      <Box sx={{ textAlign: 'center' }}>
-                        <Typography variant="body2" color="text.secondary">
-                          Module {getCurrentModuleIndex(currentPage) + 1} of {currentPageModules.length}
-                        </Typography>
-                        <Typography variant="h6" sx={{ fontWeight: 600, mt: 0.5 }}>
-                          {currentPageModulesToDisplay[0]?.title}
-                        </Typography>
-                      </Box>
-                      
-                      <Button
-                        variant="outlined"
-                        onClick={() => handleNextModule(currentPage)}
-                        disabled={getCurrentModuleIndex(currentPage) === currentPageModules.length - 1}
-                        sx={{ 
-                          px: 3,
-                          borderRadius: 2,
-                          textTransform: 'none'
-                        }}
-                      >
-                        Next Module
-                      </Button>
-                    </Box>
-                  )}
+                   {isOneByOneMode(currentPage) && currentPageModules.length > 1 && (() => {
+                     const currentIndex = getCurrentModuleIndex(currentPage);
+                     const firstUnfinishedIndex = findFirstUnfinishedModuleIndex(currentPage);
+                     const hasUnfinishedModules = firstUnfinishedIndex !== null;
+                     
+                     return (
+                       <Box sx={{ 
+                         display: 'flex', 
+                         justifyContent: 'space-between', 
+                         alignItems: 'center',
+                         mb: 3,
+                         p: 2,
+                         bgcolor: alpha(theme.palette.primary.main, 0.04),
+                         borderRadius: 2,
+                         border: `1px solid ${alpha(theme.palette.primary.main, 0.12)}`
+                       }}>
+                         <Button
+                           variant="outlined"
+                           onClick={() => handlePrevModule(currentPage)}
+                           disabled={currentIndex === 0}
+                           sx={{ 
+                             px: 3,
+                             borderRadius: 2,
+                             textTransform: 'none'
+                           }}
+                         >
+                           Previous Module
+                         </Button>
+                         
+                         <Box sx={{ textAlign: 'center' }}>
+                           <Typography variant="body2" color="text.secondary">
+                             Module {currentIndex + 1} of {currentPageModules.length}
+                           </Typography>
+                           <Typography variant="h6" sx={{ fontWeight: 600, mt: 0.5 }}>
+                             {currentPageModulesToDisplay[0]?.title}
+                           </Typography>
+                           {hasUnfinishedModules && firstUnfinishedIndex !== currentIndex && (
+                             <Typography variant="caption" color="warning.main" sx={{ display: 'block', mt: 0.5 }}>
+                               ⚠️ Module {firstUnfinishedIndex + 1} needs completion
+                             </Typography>
+                           )}
+                         </Box>
+                         
+                         <Button
+                           variant="outlined"
+                           onClick={() => handleNextModule(currentPage)}
+                           disabled={currentIndex === currentPageModules.length - 1}
+                           sx={{ 
+                             px: 3,
+                             borderRadius: 2,
+                             textTransform: 'none'
+                           }}
+                         >
+                           Next Module
+                         </Button>
+                       </Box>
+                     );
+                   })()}
                   
-                  {currentPageModulesToDisplay.map((module, index) => (
-                    <Box 
-                      id={`module-${module.id}`}
-                      key={module.id} 
-                      sx={{ mb: 4 }}
-                    >
+                  {currentPageModulesToDisplay.map((module, index) => {
+                     // Check if this module is required and incomplete
+                     const isRequired = module.required || (module.type === 'ai_chatbot' && (module as any).minRounds > 0);
+                     const moduleData = moduleValues[module.id];
+                     const value = moduleData?.value;
+                     let isIncomplete = false;
+                     
+                     if (isRequired) {
+                       switch (module.type) {
+                         case 'text':
+                           isIncomplete = !value || value.trim() === '';
+                           if (!isIncomplete && module.minLength) {
+                             isIncomplete = value.trim().length < module.minLength;
+                           }
+                           break;
+                         case 'likert':
+                           isIncomplete = value === undefined || value === null || value === '';
+                           break;
+                         case 'select':
+                           if (module.multiple) {
+                             isIncomplete = !Array.isArray(value) || value.length === 0;
+                           } else {
+                             isIncomplete = value === undefined || value === null || value === '';
+                           }
+                           break;
+                         case 'ai_chatbot':
+                           const minRounds = (module as any).minRounds || 0;
+                           const rounds = moduleData?.rounds || 0;
+                           isIncomplete = rounds < minRounds;
+                           break;
+                         default:
+                           isIncomplete = value === undefined || value === null || value === '';
+                           break;
+                       }
+                     }
+                     
+                     return (
+                       <Box 
+                         id={`module-${module.id}`}
+                         key={module.id} 
+                         sx={{ 
+                           mb: 4,
+                           position: 'relative',
+                           ...(isOneByOneMode(currentPage) && isRequired && isIncomplete && {
+                             border: `2px solid ${theme.palette.warning.main}`,
+                             borderRadius: 2,
+                             p: 1
+                           })
+                         }}
+                       >
                       {moduleErrors[module.id] && (
                         <Alert 
                           severity="warning" 
@@ -2029,11 +2143,12 @@ const Participate: React.FC = () => {
                         moduleValues={allModuleValues}
                         moduleReferences={moduleValues}
                         existingModules={deliberation.config.modules}
-                        apiKeys={deliberation.config.apiKeys || {}}
-                      />
-                    </Box>
-                  ))}
-                </Box>
+                       apiKeys={deliberation.config.apiKeys || {}}
+                       />
+                     </Box>
+                     );
+                   })}
+                 </Box>
               )}
 
               {!isReviewPage && !isCompletionPage && currentPageModulesToDisplay.length === 0 && (
@@ -2132,23 +2247,28 @@ const Participate: React.FC = () => {
               >
                 {submitting ? 'Submitting...' : 'Submit Responses'}
               </Button>
-            ) : (
-              <Button
-                variant="contained"
-                onClick={handleNext}
-                disabled={!isMinimumTimeMet()}
-                color="primary"
-                sx={{ 
-                  px: 4,
-                  py: 1.5,
-                  borderRadius: 2,
-                  textTransform: 'none',
-                  fontWeight: 500
-                }}
-              >
-                Next
-              </Button>
-            )}
+            ) : (() => {
+              const hasUnfinishedModules = findFirstUnfinishedModuleIndex(currentPage) !== null;
+              const isOneByOne = isOneByOneMode(currentPage);
+              
+              return (
+                <Button
+                  variant="contained"
+                  onClick={handleNext}
+                  disabled={!isMinimumTimeMet()}
+                  color="primary"
+                  sx={{ 
+                    px: 4,
+                    py: 1.5,
+                    borderRadius: 2,
+                    textTransform: 'none',
+                    fontWeight: 500
+                  }}
+                >
+                  {isOneByOne && hasUnfinishedModules ? 'Jump to Unfinished Module' : 'Next'}
+                </Button>
+              );
+            })()}
           </Box>
         </Box>
       </Paper>
