@@ -54,6 +54,7 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
   const [minLength, setMinLength] = useState<number | undefined>();
   const [maxLength, setMaxLength] = useState<number | undefined>();
   const [placeholder, setPlaceholder] = useState('');
+  const [banCopyPaste, setBanCopyPaste] = useState(false);
   
   // Likert module settings
   const [minLabel, setMinLabel] = useState('');
@@ -254,7 +255,8 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
           type: 'text',
           minLength,
           maxLength,
-          placeholder: placeholder || undefined
+          placeholder: placeholder || undefined,
+          banCopyPaste
         };
         break;
 
@@ -358,6 +360,7 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
     setMinLength(undefined);
     setMaxLength(undefined);
     setPlaceholder('');
+    setBanCopyPaste(false);
     setMinLabel('');
     setMaxLabel('');
     setSteps(5);
@@ -515,6 +518,15 @@ const ModuleEditor: React.FC<ModuleEditorProps> = ({
                 value={placeholder}
                 onChange={setPlaceholder}
                 moduleOptions={moduleOptions}
+              />
+              <FormControlLabel
+                control={
+                  <Switch
+                    checked={banCopyPaste}
+                    onChange={(e) => setBanCopyPaste(e.target.checked)}
+                  />
+                }
+                label="Ban Copy & Paste"
               />
             </Stack>
           )}

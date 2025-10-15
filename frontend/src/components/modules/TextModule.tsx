@@ -93,6 +93,38 @@ const TextModule: React.FC<TextModuleProps> = ({
     lastFocusedRef.current = true;
   };
 
+  // Prevent copy and paste operations when banCopyPaste is enabled
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (module.banCopyPaste && !isEditing) {
+      // Prevent Ctrl+V (paste), Ctrl+C (copy), Ctrl+X (cut)
+      if (e.ctrlKey && (e.key === 'v' || e.key === 'c' || e.key === 'x')) {
+        e.preventDefault();
+      }
+      // Also prevent Cmd+V/C/X on Mac
+      if (e.metaKey && (e.key === 'v' || e.key === 'c' || e.key === 'x')) {
+        e.preventDefault();
+      }
+    }
+  };
+
+  const handlePaste = (e: React.ClipboardEvent) => {
+    if (module.banCopyPaste && !isEditing) {
+      e.preventDefault();
+    }
+  };
+
+  const handleCopy = (e: React.ClipboardEvent) => {
+    if (module.banCopyPaste && !isEditing) {
+      e.preventDefault();
+    }
+  };
+
+  const handleCut = (e: React.ClipboardEvent) => {
+    if (module.banCopyPaste && !isEditing) {
+      e.preventDefault();
+    }
+  };
+
   // Effect to scroll back to the text field after blur, primarily for mobile
   useEffect(() => {
     // Function to handle blur event
@@ -145,6 +177,10 @@ const TextModule: React.FC<TextModuleProps> = ({
           maxRows={10}
           value={value || ''}
           onChange={handleChange}
+          onKeyDown={handleKeyDown}
+          onPaste={handlePaste}
+          onCopy={handleCopy}
+          onCut={handleCut}
           placeholder={processedPlaceholder}
           disabled={isEditing || isDisabled}
           InputProps={{
@@ -159,6 +195,11 @@ const TextModule: React.FC<TextModuleProps> = ({
                 {textLength} characters
                 {module.minLength ? ` (min: ${module.minLength})` : ''}
                 {module.maxLength ? ` (max: ${module.maxLength})` : ''}
+                {module.banCopyPaste && !isEditing ? ' • Copy/paste disabled' : ''}
+              </Typography>
+            ) : module.banCopyPaste && !isEditing ? (
+              <Typography variant="caption" component="span">
+                Copy/paste disabled
               </Typography>
             ) : null
           }

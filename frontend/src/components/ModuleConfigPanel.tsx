@@ -280,6 +280,16 @@ const ModuleConfigPanel: React.FC<ModuleConfigPanelProps> = ({
               size="small"
               InputProps={{ inputProps: { min: 0 } }}
             />
+            
+            <FormControlLabel
+              control={
+                <Switch
+                  checked={textModule.banCopyPaste || false}
+                  onChange={(e) => handleFieldChange('banCopyPaste', e.target.checked)}
+                />
+              }
+              label="Ban Copy & Paste"
+            />
           </Stack>
         </AccordionDetails>
       </Accordion>

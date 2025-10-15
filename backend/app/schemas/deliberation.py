@@ -76,6 +76,7 @@ class TextModule(ModuleBase):
     minLength: Optional[int] = None
     maxLength: Optional[int] = None
     placeholder: Optional[str] = None
+    banCopyPaste: Optional[bool] = None
 
 class LikertModule(ModuleBase):
     type: Literal[ModuleType.LIKERT] = ModuleType.LIKERT

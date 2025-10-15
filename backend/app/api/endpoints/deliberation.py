@@ -130,7 +130,7 @@ def get_deliberation(
                 # print(f"[DEBUG] Processed select module: {filtered_module}")
             
             elif module_type == 'text':
-                # For text modules, ensure we have minLength, maxLength, placeholder
+                # For text modules, ensure we have minLength, maxLength, placeholder, banCopyPaste
                 filtered_module = {
                     'id': module.get('id', ''),
                     'type': module_type,
@@ -141,6 +141,7 @@ def get_deliberation(
                     'minLength': module.get('minLength'),
                     'maxLength': module.get('maxLength'),
                     'placeholder': module.get('placeholder'),
+                    'banCopyPaste': module.get('banCopyPaste'),
                     'actionConditions': module.get('actionConditions')
                 }
                 # Remove any None values
@@ -851,6 +852,8 @@ def export_deliberation_pdf(
                         module_data.append(['Max Length', str(module.get('maxLength'))])
                     if module.get('placeholder'):
                         module_data.append(['Placeholder', module.get('placeholder')])
+                    if module.get('banCopyPaste'):
+                        module_data.append(['Copy/Paste Ban', 'Enabled' if module.get('banCopyPaste') else 'Disabled'])
                         
                 elif module_type == 'likert':
                     module_data.extend([

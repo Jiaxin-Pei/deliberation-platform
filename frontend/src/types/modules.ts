@@ -66,6 +66,7 @@ export interface TextModule extends ModuleBase {
   minLength?: number;
   maxLength?: number;
   placeholder?: string;
+  banCopyPaste?: boolean;
 }
 
 export interface LikertModule extends ModuleBase {
