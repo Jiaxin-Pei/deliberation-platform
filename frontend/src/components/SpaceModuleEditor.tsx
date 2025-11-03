@@ -99,7 +99,17 @@ const SpaceModuleEditor: React.FC<SpaceModuleEditorProps> = ({
 
   const renderModuleSpecificConfig = () => {
     switch (formData.type) {
-            case 'comments':
+      case 'ai_summary':
+        return (
+          <Alert severity="info">
+            <Typography variant="body2">
+              <strong>AI Summary Module</strong> generates comprehensive summaries of the entire deliberation.
+              This module is automatically positioned at the top. Configure API key and model settings after creation.
+            </Typography>
+          </Alert>
+        );
+
+      case 'comments':
         const textModules = getAvailableSourceModules('text');
         return (
           <Stack spacing={2}>
@@ -332,6 +342,7 @@ const SpaceModuleEditor: React.FC<SpaceModuleEditorProps> = ({
 
   const getModuleTypeLabel = (type: string) => {
     switch (type) {
+      case 'ai_summary': return 'AI Summary';
       case 'response_status': return 'Response Status';
       case 'comments': return 'Comments';
       case 'opinion_distribution': return 'Opinion Distribution';
@@ -368,6 +379,7 @@ const SpaceModuleEditor: React.FC<SpaceModuleEditorProps> = ({
               }}
               label="Module Type"
             >
+              <MenuItem value="ai_summary">AI Summary</MenuItem>
               <MenuItem value="response_status">Response Status</MenuItem>
               <MenuItem value="opinion_distribution">Opinion Distribution</MenuItem>
               <MenuItem value="response_timeline">Response Timeline</MenuItem>

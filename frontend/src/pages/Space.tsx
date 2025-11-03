@@ -48,6 +48,7 @@ import {
   ThumbUp as ThumbUpIcon,
   Message as MessageIcon,
   Assessment as AssessmentIcon,
+  Close as CloseIcon,
 } from '@mui/icons-material';
 import {
   BarChart,
@@ -69,11 +70,18 @@ import { apiService } from '../utils/api';
 import { useAuth } from '../hooks/useAuth';
 import { SpaceModule } from '../types/modules';
 
+// Default system prompt for AI Summary module
+const DEFAULT_AI_SUMMARY_PROMPT = 'You are an expert assistant that creates comprehensive summaries of deliberations. Analyze all provided data including participant responses, comments, opinion distributions, and deliberation statistics. Format your response using HTML for better readability (use <h3> for section headers, <p> for paragraphs, <strong> for emphasis, <ul> and <li> for lists, <blockquote> for comment quotes). When discussing results from specific modules, always reference the module name in bold (e.g., "<strong>Module Name:</strong>"). Structure your summary to highlight: 1) Key themes and insights, 2) Opinion distributions and patterns (with module references), 3) Comments analysis - when discussing comment modules, identify high-frequency themes, provide representative example comments in blockquotes, and importantly include minority opinion comments that offer contrasting or unique perspectives, 4) Overall participation and engagement metrics. Be concise yet comprehensive.';
+
+// Default system prompt for Comment Summarization
+const DEFAULT_COMMENT_SUMMARY_PROMPT = 'You are a helpful assistant that summarizes comments from a deliberation. Format your response using HTML for better readability (use <h3> for section headers, <p> for paragraphs, <strong> for emphasis, <ul> and <li> for lists, <blockquote> for direct comment quotes). Analyze the provided comments and identify: 1) High-frequency themes and common concerns, 2) Representative example comments that illustrate major viewpoints (use blockquotes for direct quotes), 3) Minority opinions that offer contrasting or unique perspectives. Provide a concise summary highlighting key themes, concerns, and suggestions. Be balanced and ensure diverse perspectives are represented.';
+
 interface Deliberation {
   id: string;
   title: string;
   description: string;
   status: 'draft' | 'active' | 'paused' | 'completed';
+  apiKeys?: Record<string, string>;
   config: {
     space?: {
       enabled: boolean;
@@ -113,6 +121,12 @@ const Space: React.FC = () => {
   const [deliberation, setDeliberation] = useState<Deliberation | null>(null);
   const [responseData, setResponseData] = useState<ResponseData | null>(null);
   const [loading, setLoading] = useState(true);
+  
+  // State for comment summarization
+  const [showSummary, setShowSummary] = useState<Record<string, boolean>>({});
+  const [summaries, setSummaries] = useState<Record<string, string>>({});
+  const [loadingSummary, setLoadingSummary] = useState<Record<string, boolean>>({});
+  const [summaryErrors, setSummaryErrors] = useState<Record<string, string | null>>({});
   const [error, setError] = useState('');
   const [accessGranted, setAccessGranted] = useState(false);
   const [accessCode, setAccessCode] = useState(''); // Store the validated access code
@@ -126,6 +140,22 @@ const Space: React.FC = () => {
   const [loadingComments, setLoadingComments] = useState<Record<string, boolean>>({});
   const [moduleResponses, setModuleResponses] = useState<Record<string, any[]>>({});
   const [loadingModuleResponses, setLoadingModuleResponses] = useState<Record<string, boolean>>({});
+  
+  // State for AI summary
+  const [aiSummary, setAiSummary] = useState<Record<string, string>>({});
+  const [loadingAiSummary, setLoadingAiSummary] = useState<Record<string, boolean>>({});
+  const [aiSummaryErrors, setAiSummaryErrors] = useState<Record<string, string | null>>({});
+  
+  // Helper function to get height styles based on module config
+  const getModuleHeightStyle = (module: SpaceModule) => {
+    const height = module.config?.height || 'medium';
+    const heightMap = {
+      small: '300px',
+      medium: '400px',
+      large: '600px'
+    };
+    return { minHeight: heightMap[height as keyof typeof heightMap] || heightMap.medium };
+  };
   
   // Auto-refresh data every 30 seconds
   useEffect(() => {
@@ -445,8 +475,8 @@ const Space: React.FC = () => {
     if (!responseData) return null;
     
     return (
-      <Card elevation={2} sx={{ height: '100%' }}>
-        <CardContent>
+      <Card elevation={2} sx={{ ...getModuleHeightStyle(module), display: 'flex', flexDirection: 'column' }}>
+        <CardContent sx={{ flex: 1, overflow: 'auto' }}>
           <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
             <TrendingUpIcon color="primary" sx={{ mr: 1 }} />
             <Typography variant="h6" sx={{ fontWeight: 600 }}>
@@ -486,8 +516,8 @@ const Space: React.FC = () => {
     
     if (!sourceModuleId) {
       return (
-        <Card elevation={2} sx={{ height: '100%' }}>
-          <CardContent>
+        <Card elevation={2} sx={{ ...getModuleHeightStyle(module), display: 'flex', flexDirection: 'column' }}>
+          <CardContent sx={{ flex: 1, overflow: 'auto' }}>
             <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
               <PieChartIcon color="primary" sx={{ mr: 1 }} />
               <Typography variant="h6" sx={{ fontWeight: 600 }}>
@@ -573,8 +603,8 @@ const Space: React.FC = () => {
     } else {
       // Show loading or no data state
       return (
-        <Card elevation={2} sx={{ height: '100%' }}>
-          <CardContent>
+        <Card elevation={2} sx={{ ...getModuleHeightStyle(module), display: 'flex', flexDirection: 'column' }}>
+          <CardContent sx={{ flex: 1, overflow: 'auto' }}>
             <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
               <PieChartIcon color="primary" sx={{ mr: 1 }} />
               <Typography variant="h6" sx={{ fontWeight: 600 }}>
@@ -615,8 +645,8 @@ const Space: React.FC = () => {
     };
     
     return (
-      <Card elevation={2} sx={{ height: '100%' }}>
-        <CardContent>
+      <Card elevation={2} sx={{ ...getModuleHeightStyle(module), display: 'flex', flexDirection: 'column' }}>
+        <CardContent sx={{ flex: 1, overflow: 'auto' }}>
           <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
             <PieChartIcon color="primary" sx={{ mr: 1 }} />
             <Typography variant="h6" sx={{ fontWeight: 600 }}>
@@ -683,8 +713,8 @@ const Space: React.FC = () => {
     if (!responseData || !responseData.response_timeline) return null;
     
     return (
-      <Card elevation={2} sx={{ height: '100%' }}>
-        <CardContent>
+      <Card elevation={2} sx={{ ...getModuleHeightStyle(module), display: 'flex', flexDirection: 'column' }}>
+        <CardContent sx={{ flex: 1, overflow: 'auto' }}>
           <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
             <TimelineIcon color="primary" sx={{ mr: 1 }} />
             <Typography variant="h6" sx={{ fontWeight: 600 }}>
@@ -711,13 +741,146 @@ const Space: React.FC = () => {
     );
   };
 
+  const renderAiSummaryModule = (module: SpaceModule) => {
+    const moduleId = module.id;
+    
+    const handleGenerateSummary = async () => {
+      setLoadingAiSummary(prev => ({ ...prev, [moduleId]: true }));
+      setAiSummaryErrors(prev => ({ ...prev, [moduleId]: null }));
+      
+      try {
+        const response = await fetch(`/api/deliberations/${id}/generate-ai-summary`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            spaceModuleId: moduleId,
+            model: module.config?.aiSummaryModel || 'gpt-4',
+            systemPrompt: module.config?.aiSummarySystemPrompt || DEFAULT_AI_SUMMARY_PROMPT,
+          })
+        });
+
+        if (!response.ok) {
+          const errorData = await response.json().catch(() => ({ detail: 'Failed to generate AI summary' }));
+          throw new Error(errorData.detail || 'Failed to generate AI summary');
+        }
+
+        const data = await response.json();
+        setAiSummary(prev => ({ ...prev, [moduleId]: data.summary }));
+      } catch (error) {
+        console.error('Error generating AI summary:', error);
+        setAiSummaryErrors(prev => ({ ...prev, [moduleId]: error instanceof Error ? error.message : 'Failed to generate AI summary' }));
+      } finally {
+        setLoadingAiSummary(prev => ({ ...prev, [moduleId]: false }));
+      }
+    };
+
+    return (
+      <Card elevation={2} sx={{ ...getModuleHeightStyle(module), display: 'flex', flexDirection: 'column' }}>
+        <CardContent sx={{ flex: 1, overflow: 'auto' }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center' }}>
+              <AssessmentIcon color="primary" sx={{ mr: 1 }} />
+              <Typography variant="h6" sx={{ fontWeight: 600 }}>
+                {module.title}
+              </Typography>
+            </Box>
+            <Button
+              variant="contained"
+              size="small"
+              onClick={handleGenerateSummary}
+              disabled={loadingAiSummary[moduleId]}
+              startIcon={loadingAiSummary[moduleId] ? <CircularProgress size={16} /> : undefined}
+            >
+              {loadingAiSummary[moduleId] ? 'Generating...' : aiSummary[moduleId] ? 'Regenerate' : 'Generate Summary'}
+            </Button>
+          </Box>
+
+          {aiSummaryErrors[moduleId] && (
+            <Alert severity="error" sx={{ mb: 2 }} onClose={() => setAiSummaryErrors(prev => ({ ...prev, [moduleId]: null }))}>
+              {aiSummaryErrors[moduleId]}
+            </Alert>
+          )}
+
+          {aiSummary[moduleId] ? (
+            <Paper 
+              variant="outlined" 
+              sx={{ 
+                p: 3, 
+                bgcolor: (theme) => theme.palette.mode === 'dark' ? 'rgba(144, 202, 249, 0.08)' : 'rgba(25, 118, 210, 0.08)',
+                borderColor: 'primary.main',
+                maxHeight: 600,
+                overflowY: 'auto',
+                '& h3': {
+                  mt: 2,
+                  mb: 1,
+                  fontSize: '1.1rem',
+                  fontWeight: 600,
+                  color: 'primary.main'
+                },
+                '& p': {
+                  mb: 1.5,
+                  lineHeight: 1.7
+                },
+                '& ul': {
+                  mb: 1.5,
+                  pl: 3
+                },
+                '& li': {
+                  mb: 0.5
+                },
+                '& strong': {
+                  fontWeight: 600,
+                  color: 'text.primary'
+                },
+                '& blockquote': {
+                  borderLeft: '4px solid',
+                  borderColor: 'primary.light',
+                  pl: 2,
+                  py: 1,
+                  my: 1.5,
+                  ml: 0,
+                  mr: 0,
+                  fontStyle: 'italic',
+                  bgcolor: (theme) => theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.03)' : 'rgba(0, 0, 0, 0.02)',
+                  color: 'text.secondary'
+                }
+              }}
+            >
+              <Box 
+                sx={{ lineHeight: 1.7 }}
+                dangerouslySetInnerHTML={{ __html: aiSummary[moduleId] }}
+              />
+            </Paper>
+          ) : (
+            <Box sx={{ 
+              p: 4, 
+              textAlign: 'center',
+              bgcolor: (theme) => alpha(theme.palette.grey[500], 0.1),
+              borderRadius: 1
+            }}>
+              <Typography variant="body1" color="text.secondary">
+                Click "Generate Summary" to create an AI-powered summary of this deliberation.
+              </Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                The summary will include insights from all participant responses, comments, opinion distributions, and engagement metrics.
+              </Typography>
+            </Box>
+          )}
+        </CardContent>
+      </Card>
+    );
+  };
+
   const renderCommentsModule = (module: SpaceModule) => {
     const sourceTextModuleId = module.config?.sourceTextModuleId;
+    const moduleId = module.id;
     
     if (!sourceTextModuleId) {
       return (
-        <Card elevation={2} sx={{ height: '100%' }}>
-          <CardContent>
+        <Card elevation={2} sx={{ ...getModuleHeightStyle(module), display: 'flex', flexDirection: 'column' }}>
+          <CardContent sx={{ flex: 1, overflow: 'auto' }}>
             <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
               <CommentIcon color="primary" sx={{ mr: 1 }} />
               <Typography variant="h6" sx={{ fontWeight: 600 }}>
@@ -778,15 +941,138 @@ const Space: React.FC = () => {
 
     const displayedComments = sortedComments.slice(0, maxComments);
 
+    const handleSummarize = async () => {
+      if (commentsToUse.length === 0) {
+        setSummaryErrors(prev => ({ ...prev, [moduleId]: 'No comments available to summarize.' }));
+        return;
+      }
+
+      setLoadingSummary(prev => ({ ...prev, [moduleId]: true }));
+      setSummaryErrors(prev => ({ ...prev, [moduleId]: null }));
+      
+      try {
+        const response = await fetch(`/api/deliberations/${id}/summarize-comments`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            spaceModuleId: moduleId,
+            moduleId: sourceTextModuleId,
+            comments: commentsToUse,
+            model: module.config?.summarizationModel || 'gpt-4',
+            systemPrompt: module.config?.summarizationSystemPrompt || DEFAULT_COMMENT_SUMMARY_PROMPT,
+            includeVoteStats: module.config?.includeVoteStatsInSummary !== false
+          })
+        });
+
+        if (!response.ok) {
+          const errorData = await response.json().catch(() => ({ detail: 'Failed to generate summary' }));
+          throw new Error(errorData.detail || 'Failed to generate summary');
+        }
+
+        const data = await response.json();
+        setSummaries(prev => ({ ...prev, [moduleId]: data.summary }));
+        setShowSummary(prev => ({ ...prev, [moduleId]: true }));
+      } catch (error) {
+        console.error('Error generating summary:', error);
+        setSummaryErrors(prev => ({ ...prev, [moduleId]: error instanceof Error ? error.message : 'Failed to generate summary' }));
+      } finally {
+        setLoadingSummary(prev => ({ ...prev, [moduleId]: false }));
+      }
+    };
+
     return (
-      <Card elevation={2} sx={{ height: '100%' }}>
-        <CardContent>
-          <Box sx={{ display: 'flex', alignItems: 'center', mb: 2 }}>
-            <CommentIcon color="primary" sx={{ mr: 1 }} />
-            <Typography variant="h6" sx={{ fontWeight: 600 }}>
-              {module.title}
-            </Typography>
+      <Card elevation={2} sx={{ ...getModuleHeightStyle(module), display: 'flex', flexDirection: 'column' }}>
+        <CardContent sx={{ flex: 1, overflow: 'auto', display: 'flex', flexDirection: 'column' }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center' }}>
+              <CommentIcon color="primary" sx={{ mr: 1 }} />
+              <Typography variant="h6" sx={{ fontWeight: 600 }}>
+                {module.title}
+              </Typography>
+            </Box>
+            {module.config?.enableSummarization && commentsToUse.length > 0 && (
+              <Button
+                variant="outlined"
+                size="small"
+                onClick={handleSummarize}
+                disabled={loadingSummary[moduleId]}
+                startIcon={loadingSummary[moduleId] ? <CircularProgress size={16} /> : undefined}
+              >
+                {loadingSummary[moduleId] ? 'Summarizing...' : showSummary[moduleId] ? 'Regenerate Summary' : 'Summarize'}
+              </Button>
+            )}
           </Box>
+
+          {summaryErrors[moduleId] && (
+            <Alert severity="error" sx={{ mb: 2 }} onClose={() => setSummaryErrors(prev => ({ ...prev, [moduleId]: null }))}>
+              {summaryErrors[moduleId]}
+            </Alert>
+          )}
+
+          {showSummary[moduleId] && summaries[moduleId] && (
+            <Paper 
+              variant="outlined" 
+              sx={{ 
+                p: 2, 
+                mb: 2, 
+                bgcolor: (theme) => theme.palette.mode === 'dark' ? 'rgba(144, 202, 249, 0.08)' : 'rgba(25, 118, 210, 0.08)',
+                borderColor: 'primary.main',
+                '& h3': {
+                  mt: 2,
+                  mb: 1,
+                  fontSize: '1rem',
+                  fontWeight: 600,
+                  color: 'primary.main'
+                },
+                '& p': {
+                  mb: 1.5,
+                  lineHeight: 1.7
+                },
+                '& ul': {
+                  mb: 1.5,
+                  pl: 3
+                },
+                '& li': {
+                  mb: 0.5
+                },
+                '& strong': {
+                  fontWeight: 600,
+                  color: 'text.primary'
+                },
+                '& blockquote': {
+                  borderLeft: '4px solid',
+                  borderColor: 'primary.light',
+                  pl: 2,
+                  py: 1,
+                  my: 1.5,
+                  ml: 0,
+                  mr: 0,
+                  fontStyle: 'italic',
+                  bgcolor: (theme) => theme.palette.mode === 'dark' ? 'rgba(255, 255, 255, 0.03)' : 'rgba(0, 0, 0, 0.02)',
+                  color: 'text.secondary'
+                }
+              }}
+            >
+              <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', mb: 1 }}>
+                <Typography variant="subtitle2" color="primary" sx={{ fontWeight: 600 }}>
+                  AI Summary
+                </Typography>
+                <IconButton 
+                  size="small" 
+                  onClick={() => setShowSummary(prev => ({ ...prev, [moduleId]: false }))}
+                  sx={{ mt: -0.5, mr: -0.5 }}
+                >
+                  <CloseIcon fontSize="small" />
+                </IconButton>
+              </Box>
+              <Box 
+                sx={{ lineHeight: 1.7 }}
+                dangerouslySetInnerHTML={{ __html: summaries[moduleId] }}
+              />
+            </Paper>
+          )}
           
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
             {(sortBy === 'votes' || sortBy === 'votes_desc') && 'Sorted by most votes'}
@@ -893,6 +1179,8 @@ const Space: React.FC = () => {
     if (!module.enabled) return null;
     
     switch (module.type) {
+      case 'ai_summary':
+        return renderAiSummaryModule(module);
       case 'response_status':
         return renderResponseStatusModule(module);
       case 'opinion_distribution':
@@ -1003,7 +1291,14 @@ const Space: React.FC = () => {
   }
   
   const spaceConfig = deliberation.config.space;
-  const sortedModules = spaceConfig.modules.sort((a, b) => a.order - b.order);
+  // Sort modules by order, but ensure AI summary modules always come first
+  const sortedModules = spaceConfig.modules.sort((a, b) => {
+    // AI summary modules always at the top
+    if (a.type === 'ai_summary' && b.type !== 'ai_summary') return -1;
+    if (b.type === 'ai_summary' && a.type !== 'ai_summary') return 1;
+    // Otherwise sort by order
+    return a.order - b.order;
+  });
   
   return (
     <Container maxWidth="lg" sx={{ py: 4 }}>
@@ -1068,11 +1363,19 @@ const Space: React.FC = () => {
       
       {/* Modules */}
       <Grid container spacing={3}>
-        {sortedModules.map((module) => (
-          <Grid item xs={12} md={6} lg={6} key={module.id}>
-            {renderModule(module)}
-          </Grid>
-        ))}
+        {sortedModules.map((module) => {
+          // Determine grid sizing based on module width config
+          const isFullWidth = module.config?.width === 'full';
+          const gridProps = isFullWidth 
+            ? { xs: 12 } 
+            : { xs: 12, md: 6, lg: 6 };
+          
+          return (
+            <Grid item {...gridProps} key={module.id}>
+              {renderModule(module)}
+            </Grid>
+          );
+        })}
       </Grid>
       
       {sortedModules.length === 0 && (

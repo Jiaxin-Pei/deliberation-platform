@@ -517,7 +517,10 @@ const Dashboard: React.FC = () => {
                       WebkitBoxOrient: 'vertical',
                       WebkitLineClamp: 2,
                       lineHeight: 1.3,
-                      minHeight: '2.6em'
+                      minHeight: '2.6em',
+                      pr: 6, // Add right padding to avoid overlap with status chip
+                      wordBreak: 'break-word',
+                      hyphens: 'auto'
                     }}
                   >
                     {deliberation.title}
@@ -638,8 +641,18 @@ const Dashboard: React.FC = () => {
               >
                 <ListItemText
                   primary={
-                    <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                      <Typography variant="h6" component="span" sx={{ fontWeight: 600, mr: 2 }}>
+                    <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 2 }}>
+                      <Typography 
+                        variant="h6" 
+                        component="span" 
+                        sx={{ 
+                          fontWeight: 600, 
+                          flex: 1,
+                          lineHeight: 1.3,
+                          wordBreak: 'break-word',
+                          hyphens: 'auto'
+                        }}
+                      >
                         {deliberation.title}
                       </Typography>
                       <Chip
@@ -651,7 +664,11 @@ const Dashboard: React.FC = () => {
                           deliberation.status === 'completed' ? 'secondary' : 'default'
                         }
                         size="small"
-                        sx={{ fontWeight: 500 }}
+                        sx={{ 
+                          fontWeight: 500,
+                          flexShrink: 0,
+                          alignSelf: 'flex-start'
+                        }}
                       />
                     </Box>
                   }

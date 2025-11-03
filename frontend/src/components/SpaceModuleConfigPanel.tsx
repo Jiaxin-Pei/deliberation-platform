@@ -17,20 +17,33 @@ import {
   Paper,
   IconButton,
   Tooltip,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  InputAdornment,
 } from '@mui/material';
 import {
   Delete as DeleteIcon,
   Edit as EditIcon,
   Visibility as VisibilityIcon,
   VisibilityOff as VisibilityOffIcon,
+  OpenInFull as OpenInFullIcon,
 } from '@mui/icons-material';
 import { SpaceModule, Module } from '../types/modules';
+
+// Default system prompt for AI Summary module
+const DEFAULT_AI_SUMMARY_PROMPT = 'You are an expert assistant that creates comprehensive summaries of deliberations. Analyze all provided data including participant responses, comments, opinion distributions, and deliberation statistics. Format your response using HTML for better readability (use <h3> for section headers, <p> for paragraphs, <strong> for emphasis, <ul> and <li> for lists, <blockquote> for comment quotes). When discussing results from specific modules, always reference the module name in bold (e.g., "<strong>Module Name:</strong>"). Structure your summary to highlight: 1) Key themes and insights, 2) Opinion distributions and patterns (with module references), 3) Comments analysis - when discussing comment modules, identify high-frequency themes, provide representative example comments in blockquotes, and importantly include minority opinion comments that offer contrasting or unique perspectives, 4) Overall participation and engagement metrics. Be concise yet comprehensive.';
+
+// Default system prompt for Comment Summarization
+const DEFAULT_COMMENT_SUMMARY_PROMPT = 'You are a helpful assistant that summarizes comments from a deliberation. Format your response using HTML for better readability (use <h3> for section headers, <p> for paragraphs, <strong> for emphasis, <ul> and <li> for lists, <blockquote> for direct comment quotes). Analyze the provided comments and identify: 1) High-frequency themes and common concerns, 2) Representative example comments that illustrate major viewpoints (use blockquotes for direct quotes), 3) Minority opinions that offer contrasting or unique perspectives. Provide a concise summary highlighting key themes, concerns, and suggestions. Be balanced and ensure diverse perspectives are represented.';
 
 interface SpaceModuleConfigPanelProps {
   module: SpaceModule;
   onUpdate: (module: SpaceModule) => void;
   onDelete: (moduleId: string) => void;
   existingModules: Module[];
+  apiKeys?: Record<string, string>;
 }
 
 const SpaceModuleConfigPanel: React.FC<SpaceModuleConfigPanelProps> = ({
@@ -38,8 +51,11 @@ const SpaceModuleConfigPanel: React.FC<SpaceModuleConfigPanelProps> = ({
   onUpdate,
   onDelete,
   existingModules,
+  apiKeys = {},
 }) => {
   const [formData, setFormData] = useState<SpaceModule>(module);
+  const [promptEditorOpen, setPromptEditorOpen] = useState(false);
+  const [editingPrompt, setEditingPrompt] = useState('');
 
   // Update form data when module prop changes
   useEffect(() => {
@@ -76,6 +92,7 @@ const SpaceModuleConfigPanel: React.FC<SpaceModuleConfigPanelProps> = ({
 
   const getModuleTypeLabel = (type: string) => {
     switch (type) {
+      case 'ai_summary': return 'AI Summary';
       case 'response_status': return 'Response Status';
       case 'comments': return 'Comments';
       case 'opinion_distribution': return 'Opinion Distribution';
@@ -86,6 +103,143 @@ const SpaceModuleConfigPanel: React.FC<SpaceModuleConfigPanelProps> = ({
 
   const renderModuleSpecificConfig = () => {
     switch (formData.type) {
+      case 'ai_summary':
+        return (
+          <Stack spacing={2}>
+            <Alert severity="info">
+              <Typography variant="body2">
+                <strong>AI Summary Module</strong> generates comprehensive summaries of the entire deliberation, 
+                including all participant responses, comments, opinion distributions, and engagement statistics.
+                This module is automatically positioned at the top of all space modules.
+              </Typography>
+            </Alert>
+
+            <Divider sx={{ my: 2 }} />
+            <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 1.5 }}>
+              AI Configuration
+            </Typography>
+
+            <FormControl fullWidth size="small">
+              <InputLabel>LLM Model</InputLabel>
+              <Select
+                value={formData.config?.aiSummaryModel || 'gpt-4'}
+                onChange={(e) => handleConfigChange('aiSummaryModel', e.target.value)}
+                label="LLM Model"
+              >
+                <MenuItem value="gpt-3.5-turbo">GPT-3.5 Turbo</MenuItem>
+                <MenuItem value="gpt-4">GPT-4</MenuItem>
+                <MenuItem value="gpt-4-turbo">GPT-4 Turbo</MenuItem>
+                <MenuItem value="gpt-4o">GPT-4o</MenuItem>
+                <MenuItem value="gpt-4o-mini">GPT-4o Mini</MenuItem>
+                <MenuItem value="gpt-5">GPT-5</MenuItem>
+                <MenuItem value="gpt-5-mini">GPT-5 Mini</MenuItem>
+                <MenuItem value="gpt-5-nano">GPT-5 Nano</MenuItem>
+              </Select>
+              <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, mx: 1 }}>
+                Select which LLM model to use for generating the AI summary
+              </Typography>
+            </FormControl>
+
+            {/* API Key Selection */}
+            {Object.keys(apiKeys).length > 0 && (
+              <FormControl fullWidth size="small">
+                <InputLabel>API Key</InputLabel>
+                <Select
+                  value={formData.config?.useGlobalApiKey || 'custom'}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    const newConfig = { ...formData.config };
+                    
+                    if (value === 'custom') {
+                      // Remove useGlobalApiKey, keep apiKeyField
+                      delete newConfig.useGlobalApiKey;
+                    } else {
+                      // Set useGlobalApiKey, remove apiKeyField
+                      newConfig.useGlobalApiKey = value;
+                      delete newConfig.apiKeyField;
+                    }
+                    
+                    const updatedModule = {
+                      ...formData,
+                      config: newConfig
+                    };
+                    setFormData(updatedModule);
+                    onUpdate(updatedModule);
+                  }}
+                  label="API Key"
+                >
+                  <MenuItem value="custom">Enter custom API key</MenuItem>
+                  {Object.keys(apiKeys).map((keyName) => (
+                    <MenuItem key={keyName} value={keyName}>
+                      {keyName}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            )}
+
+            {/* Custom API Key Input */}
+            {(!formData.config?.useGlobalApiKey || Object.keys(apiKeys).length === 0) && (
+              <TextField
+                fullWidth
+                label="Custom API Key"
+                type="text"
+                value={formData.config?.apiKeyField || ''}
+                onChange={(e) => handleConfigChange('apiKeyField', e.target.value)}
+                size="small"
+                helperText="OpenAI API key for generating AI summaries"
+                autoComplete="off"
+                inputProps={{
+                  autoComplete: 'off',
+                  'data-form-type': 'other'
+                }}
+              />
+            )}
+
+            {/* Show selected API key info */}
+            {formData.config?.useGlobalApiKey && apiKeys[formData.config.useGlobalApiKey] && (
+              <Box sx={{ 
+                p: 1, 
+                bgcolor: 'primary.light', 
+                color: 'primary.contrastText',
+                borderRadius: 1,
+                fontSize: '0.875rem'
+              }}>
+                Using API key: {formData.config.useGlobalApiKey}
+              </Box>
+            )}
+
+            <TextField
+              fullWidth
+              multiline
+              rows={4}
+              size="small"
+              label="System Prompt"
+              value={formData.config?.aiSummarySystemPrompt !== undefined ? formData.config.aiSummarySystemPrompt : DEFAULT_AI_SUMMARY_PROMPT}
+              onChange={(e) => handleConfigChange('aiSummarySystemPrompt', e.target.value)}
+              helperText="Customize the AI prompt to control how the summary is generated. Click the expand icon to open full editor."
+              InputProps={{
+                endAdornment: (
+                  <InputAdornment position="end">
+                    <Tooltip title="Open full editor">
+                      <IconButton
+                        onClick={() => {
+                          setEditingPrompt(formData.config?.aiSummarySystemPrompt !== undefined ? formData.config.aiSummarySystemPrompt : DEFAULT_AI_SUMMARY_PROMPT);
+                          setPromptEditorOpen(true);
+                        }}
+                        edge="end"
+                        size="small"
+                      >
+                        <OpenInFullIcon />
+                      </IconButton>
+                    </Tooltip>
+                  </InputAdornment>
+                )
+              }}
+            />
+          </Stack>
+        );
+
       case 'comments':
         const textModules = getAvailableSourceModules('text');
         return (
@@ -174,6 +328,142 @@ const SpaceModuleConfigPanel: React.FC<SpaceModuleConfigPanelProps> = ({
                 How to order the comments for display (score = approve - disapprove votes)
               </Typography>
             </FormControl>
+
+            <Divider sx={{ my: 2 }} />
+            <Typography variant="subtitle2" sx={{ fontWeight: 600, mb: 1.5 }}>
+              Comment Summarization (LLM)
+            </Typography>
+
+            <FormControlLabel
+              control={
+                <Switch
+                  checked={formData.config?.enableSummarization || false}
+                  onChange={(e) => handleConfigChange('enableSummarization', e.target.checked)}
+                />
+              }
+              label="Enable AI Summarization"
+            />
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 2, ml: 0 }}>
+              Allow users to generate AI-powered summaries of all comments
+            </Typography>
+
+            {formData.config?.enableSummarization && (
+              <Stack spacing={2}>
+                <FormControl fullWidth size="small">
+                  <InputLabel>LLM Model</InputLabel>
+                  <Select
+                    value={formData.config?.summarizationModel || 'gpt-4'}
+                    onChange={(e) => handleConfigChange('summarizationModel', e.target.value)}
+                    label="LLM Model"
+                  >
+                    <MenuItem value="gpt-3.5-turbo">GPT-3.5 Turbo</MenuItem>
+                    <MenuItem value="gpt-4">GPT-4</MenuItem>
+                    <MenuItem value="gpt-4-turbo">GPT-4 Turbo</MenuItem>
+                    <MenuItem value="gpt-4o">GPT-4o</MenuItem>
+                    <MenuItem value="gpt-4o-mini">GPT-4o Mini</MenuItem>
+                    <MenuItem value="gpt-5">GPT-5</MenuItem>
+                    <MenuItem value="gpt-5-mini">GPT-5 Mini</MenuItem>
+                    <MenuItem value="gpt-5-nano">GPT-5 Nano</MenuItem>
+                  </Select>
+                  <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, mx: 1 }}>
+                    Select which LLM model to use for summarization
+                  </Typography>
+                </FormControl>
+
+                {/* API Key Selection */}
+                {Object.keys(apiKeys).length > 0 && (
+                  <FormControl fullWidth size="small">
+                    <InputLabel>API Key</InputLabel>
+                    <Select
+                      value={formData.config?.useGlobalApiKey || 'custom'}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        const newConfig = { ...formData.config };
+                        
+                        if (value === 'custom') {
+                          // Remove useGlobalApiKey, keep apiKeyField
+                          delete newConfig.useGlobalApiKey;
+                        } else {
+                          // Set useGlobalApiKey, remove apiKeyField
+                          newConfig.useGlobalApiKey = value;
+                          delete newConfig.apiKeyField;
+                        }
+                        
+                        const updatedModule = {
+                          ...formData,
+                          config: newConfig
+                        };
+                        setFormData(updatedModule);
+                        onUpdate(updatedModule);
+                      }}
+                      label="API Key"
+                    >
+                      <MenuItem value="custom">Enter custom API key</MenuItem>
+                      {Object.keys(apiKeys).map((keyName) => (
+                        <MenuItem key={keyName} value={keyName}>
+                          {keyName}
+                        </MenuItem>
+                      ))}
+                    </Select>
+                  </FormControl>
+                )}
+
+                {/* Custom API Key Input */}
+                {(!formData.config?.useGlobalApiKey || Object.keys(apiKeys).length === 0) && (
+                  <TextField
+                    fullWidth
+                    label="Custom API Key"
+                    type="text"
+                    value={formData.config?.apiKeyField || ''}
+                    onChange={(e) => handleConfigChange('apiKeyField', e.target.value)}
+                    size="small"
+                    helperText="OpenAI API key for summarization"
+                    autoComplete="off"
+                    inputProps={{
+                      autoComplete: 'off',
+                      'data-form-type': 'other'
+                    }}
+                  />
+                )}
+
+                {/* Show selected API key info */}
+                {formData.config?.useGlobalApiKey && apiKeys[formData.config.useGlobalApiKey] && (
+                  <Box sx={{ 
+                    p: 1, 
+                    bgcolor: 'primary.light', 
+                    color: 'primary.contrastText',
+                    borderRadius: 1,
+                    fontSize: '0.875rem'
+                  }}>
+                    Using API key: {formData.config.useGlobalApiKey}
+                  </Box>
+                )}
+
+                <TextField
+                  fullWidth
+                  multiline
+                  rows={4}
+                  size="small"
+                  label="System Prompt"
+                  value={formData.config?.summarizationSystemPrompt !== undefined ? formData.config.summarizationSystemPrompt : DEFAULT_COMMENT_SUMMARY_PROMPT}
+                  onChange={(e) => handleConfigChange('summarizationSystemPrompt', e.target.value)}
+                  helperText="Customize the AI prompt to control how comments are summarized. This default prompt ensures balanced representation of themes and perspectives."
+                />
+
+                <FormControlLabel
+                  control={
+                    <Switch
+                      checked={formData.config?.includeVoteStatsInSummary !== false}
+                      onChange={(e) => handleConfigChange('includeVoteStatsInSummary', e.target.checked)}
+                    />
+                  }
+                  label="Include Vote Statistics"
+                />
+                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: -1, ml: 0 }}>
+                  Include voting data (approve/disapprove/score) in the summarization
+                </Typography>
+              </Stack>
+            )}
           </Stack>
         );
 
@@ -406,6 +696,7 @@ const SpaceModuleConfigPanel: React.FC<SpaceModuleConfigPanelProps> = ({
                 }}
                 label="Module Type"
               >
+                <MenuItem value="ai_summary">AI Summary</MenuItem>
                 <MenuItem value="response_status">Response Status</MenuItem>
                 <MenuItem value="opinion_distribution">Opinion Distribution</MenuItem>
                 <MenuItem value="response_timeline">Response Timeline</MenuItem>
@@ -500,6 +791,54 @@ const SpaceModuleConfigPanel: React.FC<SpaceModuleConfigPanelProps> = ({
           </Alert>
         )}
       </Stack>
+
+      {/* System Prompt Editor Dialog */}
+      <Dialog 
+        open={promptEditorOpen} 
+        onClose={() => setPromptEditorOpen(false)}
+        maxWidth="md"
+        fullWidth
+      >
+        <DialogTitle>
+          Edit AI Summary System Prompt
+        </DialogTitle>
+        <DialogContent>
+          <TextField
+            fullWidth
+            multiline
+            rows={20}
+            value={editingPrompt}
+            onChange={(e) => setEditingPrompt(e.target.value)}
+            variant="outlined"
+            placeholder="Enter your system prompt here..."
+            sx={{ mt: 1 }}
+            helperText="Use HTML tags for formatting: <h3> for headers, <p> for paragraphs, <strong> for bold, <ul>/<li> for lists, <blockquote> for quotes"
+          />
+          <Box sx={{ mt: 2 }}>
+            <Button
+              size="small"
+              variant="outlined"
+              onClick={() => setEditingPrompt(DEFAULT_AI_SUMMARY_PROMPT)}
+            >
+              Reset to Default
+            </Button>
+          </Box>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setPromptEditorOpen(false)}>
+            Cancel
+          </Button>
+          <Button 
+            onClick={() => {
+              handleConfigChange('aiSummarySystemPrompt', editingPrompt);
+              setPromptEditorOpen(false);
+            }}
+            variant="contained"
+          >
+            Save
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Box>
   );
 };

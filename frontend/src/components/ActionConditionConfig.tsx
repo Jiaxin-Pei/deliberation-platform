@@ -111,7 +111,7 @@ const ActionConditionConfig: React.FC<ActionConditionConfigProps> = ({
 
   const updateCondition = (conditionId: string, updates: Partial<ActionCondition>) => {
     onChange(conditions.map(c => 
-      c.id === conditionId ? { ...c, ...updates } : c
+      c.id === conditionId ? { ...c, ...updates } as ActionCondition : c
     ));
   };
 
@@ -250,7 +250,7 @@ const ActionConditionConfig: React.FC<ActionConditionConfigProps> = ({
                   <InputLabel>Expected State</InputLabel>
                   <Select
                     value={(condition as ModuleStateCondition).expectedState}
-                    onChange={(e) => updateCondition(condition.id, { expectedState: e.target.value })}
+                    onChange={(e) => updateCondition(condition.id, { expectedState: e.target.value as 'displayed' | 'hidden' | 'disabled' | 'completed' | 'has_value' })}
                     label="Expected State"
                   >
                     <MenuItem value="displayed">Displayed</MenuItem>

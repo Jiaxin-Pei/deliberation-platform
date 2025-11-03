@@ -2624,6 +2624,7 @@ const DeliberationEditor: React.FC<DeliberationEditorProps> = ({
                 onUpdate={handleUpdateSpaceModule}
                 onDelete={handleDeleteSpaceModule}
                 existingModules={deliberationData.modules}
+                apiKeys={deliberationData.apiKeys || {}}
               />
             ) : (selectedType === 'landing' || selectedType === 'exit') ? (
               <LandingExitConfigPanel

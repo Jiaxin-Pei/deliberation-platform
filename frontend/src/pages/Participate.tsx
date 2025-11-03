@@ -289,7 +289,7 @@ const Participate: React.FC = () => {
     setRandomizedModuleOrders(randomizedOrders);
   };
 
-  // Function to evaluate conditions with cached random results
+  // Function to evaluate conditions with cached random results and proper dependency handling
   const evaluateConditionsWithCache = (
     modules: Module[],
     moduleValues: Record<string, any>,
@@ -304,74 +304,142 @@ const Participate: React.FC = () => {
       moduleDisabledState[module.id] = false;
     });
 
-    // Apply conditions for each module
-    modules.forEach(module => {
-      if (module.actionConditions) {
-        for (const condition of module.actionConditions) {
-          let conditionResult = false;
+    // Sort modules by pageIndex and then by their order within the page to ensure
+    // that earlier modules are processed before later modules that depend on them
+    const sortedModules = [...modules].sort((a, b) => {
+      // First sort by page
+      if (a.pageIndex !== b.pageIndex) {
+        return a.pageIndex - b.pageIndex;
+      }
+      // Then by order within page (if available) or by original array order
+      const aIndex = modules.findIndex(m => m.id === a.id);
+      const bIndex = modules.findIndex(m => m.id === b.id);
+      return aIndex - bIndex;
+    });
 
-          // Handle different condition types
-          if (condition.type === 'random_seed') {
-            // Use cached random result
-            const conditionKey = `${module.id}_${condition.id}`;
-            conditionResult = randomConditionResults[conditionKey] || false;
-          } else if (condition.type === 'always') {
-            conditionResult = true;
-          } else if (condition.type === 'never') {
-            conditionResult = false;
+    // Use iterative evaluation to handle dependencies properly
+    let hasChanges = true;
+    let iterations = 0;
+    const maxIterations = 5; // Prevent infinite loops
 
-          } else if (condition.type === 'module_state') {
-            // Evaluate module state conditions dynamically
-            const moduleCondition = condition as any; // ModuleStateCondition
-            const targetModule = modules.find(m => m.id === moduleCondition.targetModuleId);
-            
-            if (targetModule) {
-              const targetValue = moduleValues[moduleCondition.targetModuleId];
+    while (hasChanges && iterations < maxIterations) {
+      hasChanges = false;
+      iterations++;
+
+      // Apply conditions for each module in sorted order
+      sortedModules.forEach(module => {
+        if (module.actionConditions) {
+          for (const condition of module.actionConditions) {
+            let conditionResult = false;
+
+            // Handle different condition types
+            if (condition.type === 'random_seed') {
+              // Use cached random result
+              const conditionKey = `${module.id}_${condition.id}`;
+              conditionResult = randomConditionResults[conditionKey] || false;
+            } else if (condition.type === 'always') {
+              conditionResult = true;
+            } else if (condition.type === 'never') {
+              conditionResult = false;
+            } else if (condition.type === 'module_state') {
+              // Evaluate module state conditions dynamically
+              const moduleCondition = condition as any; // ModuleStateCondition
+              const targetModule = modules.find(m => m.id === moduleCondition.targetModuleId);
               
-              switch (moduleCondition.expectedState) {
-                case 'displayed':
-                  conditionResult = moduleVisibility[moduleCondition.targetModuleId] !== false;
-                  break;
+              if (targetModule) {
+                const targetValue = moduleValues[moduleCondition.targetModuleId];
+                
+                switch (moduleCondition.expectedState) {
+                  case 'displayed':
+                    conditionResult = moduleVisibility[moduleCondition.targetModuleId] !== false;
+                    break;
+                  case 'hidden':
+                    conditionResult = moduleVisibility[moduleCondition.targetModuleId] === false;
+                    break;
+                  case 'disabled':
+                    conditionResult = moduleDisabledState[moduleCondition.targetModuleId] === true;
+                    break;
+                  case 'completed':
+                  case 'has_value':
+                    // Improved value checking for different module types
+                    conditionResult = isModuleCompleted(targetModule, targetValue);
+                    break;
+                  default:
+                    conditionResult = false;
+                }
+              }
+            }
+
+            // Apply the action based on condition result
+            const actionToApply = conditionResult ? condition.action : condition.elseAction;
+            
+            if (actionToApply) {
+              const currentVisibility = moduleVisibility[module.id];
+              const currentDisabledState = moduleDisabledState[module.id];
+
+              switch (actionToApply) {
                 case 'hidden':
-                  conditionResult = moduleVisibility[moduleCondition.targetModuleId] === false;
+                  if (currentVisibility !== false) {
+                    moduleVisibility[module.id] = false;
+                    hasChanges = true;
+                  }
                   break;
                 case 'disabled':
-                  conditionResult = moduleDisabledState[moduleCondition.targetModuleId] === true;
+                  if (currentDisabledState !== true) {
+                    moduleDisabledState[module.id] = true;
+                    hasChanges = true;
+                  }
                   break;
-                case 'completed':
-                  conditionResult = targetValue !== undefined && targetValue !== null && targetValue !== '';
+                case 'display':
+                  if (currentVisibility !== true || currentDisabledState !== false) {
+                    moduleVisibility[module.id] = true;
+                    moduleDisabledState[module.id] = false;
+                    hasChanges = true;
+                  }
                   break;
-                case 'has_value':
-                  conditionResult = targetValue !== undefined && targetValue !== null && targetValue !== '';
-                  break;
-                default:
-                  conditionResult = false;
               }
             }
           }
-
-          // Apply the action based on condition result
-          const actionToApply = conditionResult ? condition.action : condition.elseAction;
-          
-          if (actionToApply) {
-            switch (actionToApply) {
-              case 'hidden':
-                moduleVisibility[module.id] = false;
-                break;
-              case 'disabled':
-                moduleDisabledState[module.id] = true;
-                break;
-              case 'display':
-                moduleVisibility[module.id] = true;
-                moduleDisabledState[module.id] = false;
-                break;
-            }
-          }
         }
-      }
-    });
+      });
+    }
 
     return { moduleVisibility, moduleDisabledState };
+  };
+
+  // Helper function to check if a module is completed based on its type and value
+  const isModuleCompleted = (module: Module, value: any): boolean => {
+    if (value === undefined || value === null) {
+      return false;
+    }
+
+    switch (module.type) {
+      case 'text':
+        return typeof value === 'string' && value.trim() !== '';
+      case 'likert':
+        return value !== null && value !== undefined && value !== '';
+      case 'select':
+        if (module.multiple) {
+          return Array.isArray(value) && value.length > 0;
+        } else {
+          return value !== undefined && value !== null && value !== '';
+        }
+      case 'ai_chatbot':
+        // For AI chatbot, check if minimum rounds are completed
+        const minRounds = (module as any).minRounds || 0;
+        if (typeof value === 'object' && value.round) {
+          return value.round > minRounds || value.completed === true;
+        }
+        return false;
+      case 'distribution':
+        return typeof value === 'object' && Object.keys(value).length > 0;
+      case 'comment_voting':
+        return typeof value === 'object' && Object.keys(value).length > 0;
+      case 'plaintext':
+        return true; // Plain text modules are always "completed"
+      default:
+        return value !== undefined && value !== null && value !== '';
+    }
   };
 
   // Function to get page configuration
@@ -711,13 +779,35 @@ const Participate: React.FC = () => {
     }
   }, [id]);
 
-  // Initialize randomized orders and random conditions when both deliberation and sessionId are available
+  // Initialize randomized orders, random conditions, and module values when both deliberation and sessionId are available
   useEffect(() => {
     if (deliberation?.config && sessionId) {
+      // Step 1: Initialize randomized orders first
       initializeRandomizedOrders(deliberation.config, sessionId);
+      
+      // Step 2: Cache random conditions
       evaluateAndCacheRandomConditions(deliberation.config.modules, sessionId);
+      
+      // Step 3: Initialize module values with defaults (only if not already initialized)
+      setModuleValues(prevValues => {
+        // Only initialize if we don't have values yet
+        if (Object.keys(prevValues).length === 0 && deliberation.config.modules) {
+          const initialValues: Record<string, any> = {};
+          deliberation.config.modules.forEach((module: Module) => {
+            initialValues[module.id] = {
+              // Module configuration
+              ...module,
+              
+              // Module value
+              value: getDefaultValueForModule(module)
+            };
+          });
+          return initialValues;
+        }
+        return prevValues;
+      });
     }
-  }, [deliberation, sessionId, id, randomConditionResults]);
+  }, [deliberation, sessionId, id]);
 
   // Memoize current module values to prevent unnecessary re-evaluations
   const currentModuleValues = useMemo(() => {
@@ -781,21 +871,8 @@ const Participate: React.FC = () => {
           setAccessGranted(true); // Grant access for public deliberations
         }
         
-        // Initialize the module values with empty data
-        const initialValues: Record<string, any> = {};
-        if (response.data.config && response.data.config.modules) {
-          response.data.config.modules.forEach((module: Module) => {
-            // Create comprehensive module data object with both module config and value
-            initialValues[module.id] = {
-              // Module configuration
-              ...module,
-              
-              // Module value
-              value: getDefaultValueForModule(module)
-            };
-          });
-        }
-        setModuleValues(initialValues);
+        // Note: Module values initialization moved to after sessionId is available
+        // to ensure proper condition evaluation order
 
         // After setting deliberation state, check for Face of Crowd modules that need data
         // Only fetch responses if access is granted (modules are present)
@@ -1286,17 +1363,7 @@ const Participate: React.FC = () => {
           // Update the deliberation data with the full content
           setDeliberation(response.data);
           
-          // Re-initialize module values with the full module data
-          const initialValues: Record<string, any> = {};
-          if (response.data.config && response.data.config.modules) {
-            response.data.config.modules.forEach((module: Module) => {
-              initialValues[module.id] = {
-                ...module,
-                value: getDefaultValueForModule(module)
-              };
-            });
-          }
-          setModuleValues(initialValues);
+          // Note: Module values will be initialized by the main effect after sessionId is available
           
           return true;
         } else {
@@ -1331,17 +1398,7 @@ const Participate: React.FC = () => {
           // Update the deliberation data with the full content
           setDeliberation(response.data);
           
-          // Re-initialize module values with the full module data
-          const initialValues: Record<string, any> = {};
-          if (response.data.config && response.data.config.modules) {
-            response.data.config.modules.forEach((module: Module) => {
-              initialValues[module.id] = {
-                ...module,
-                value: getDefaultValueForModule(module)
-              };
-            });
-          }
-          setModuleValues(initialValues);
+          // Note: Module values will be initialized by the main effect after sessionId is available
           
           return true;
         } else {

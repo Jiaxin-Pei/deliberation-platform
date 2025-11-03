@@ -9,6 +9,7 @@ import json
 from datetime import datetime
 from ...core.deps import get_db, get_current_user, get_optional_user
 from ...crud import deliberation as deliberation_crud
+from ...crud import response as response_crud
 from ...schemas.deliberation import (
     Deliberation,
     DeliberationCreate,
@@ -19,6 +20,34 @@ from ...schemas.deliberation import (
 from ...models.user import User
 
 router = APIRouter()
+
+# Default system prompt for AI Summary
+DEFAULT_AI_SUMMARY_PROMPT = (
+    'You are an expert assistant that creates comprehensive summaries of deliberations. '
+    'Analyze all provided data including participant responses, comments, opinion distributions, '
+    'and deliberation statistics. Format your response using HTML for better readability '
+    '(use <h3> for section headers, <p> for paragraphs, <strong> for emphasis, <ul> and <li> for lists, '
+    '<blockquote> for comment quotes). When discussing results from specific modules, always reference '
+    'the module name in bold (e.g., "<strong>Module Name:</strong>"). Structure your summary to highlight: '
+    '1) Key themes and insights, 2) Opinion distributions and patterns (with module references), '
+    '3) Comments analysis - when discussing comment modules, identify high-frequency themes, provide '
+    'representative example comments in blockquotes, and importantly include minority opinion comments '
+    'that offer contrasting or unique perspectives, 4) Overall participation and engagement metrics. '
+    'Be concise yet comprehensive.'
+)
+
+# Default system prompt for Comment Summarization
+DEFAULT_COMMENT_SUMMARY_PROMPT = (
+    'You are a helpful assistant that summarizes comments from a deliberation. '
+    'Format your response using HTML for better readability '
+    '(use <h3> for section headers, <p> for paragraphs, <strong> for emphasis, <ul> and <li> for lists, '
+    '<blockquote> for direct comment quotes). Analyze the provided comments and identify: '
+    '1) High-frequency themes and common concerns, '
+    '2) Representative example comments that illustrate major viewpoints (use blockquotes for direct quotes), '
+    '3) Minority opinions that offer contrasting or unique perspectives. '
+    'Provide a concise summary highlighting key themes, concerns, and suggestions. '
+    'Be balanced and ensure diverse perspectives are represented.'
+)
 
 @router.get("/", response_model=List[Deliberation])
 def list_deliberations(
@@ -951,4 +980,343 @@ def export_deliberation_pdf(
         print(f"[ERROR] Error exporting deliberation as PDF: {str(e)}")
         import traceback
         traceback.print_exc()
-        raise HTTPException(status_code=500, detail="Failed to export deliberation as PDF") 
+        raise HTTPException(status_code=500, detail="Failed to export deliberation as PDF")
+
+
+@router.post("/{deliberation_id}/summarize-comments")
+async def summarize_comments(
+    deliberation_id: UUID,
+    request_data: dict,
+    db: Session = Depends(get_db)
+):
+    """Generate an AI summary of comments from a deliberation module."""
+    try:
+        # Get deliberation to verify it exists and get API key
+        deliberation = deliberation_crud.get_deliberation(db=db, deliberation_id=deliberation_id)
+        if not deliberation:
+            raise HTTPException(status_code=404, detail="Deliberation not found")
+        
+        # Extract request parameters
+        comments = request_data.get('comments', [])
+        model = request_data.get('model', 'gpt-4')
+        system_prompt = request_data.get('systemPrompt', DEFAULT_COMMENT_SUMMARY_PROMPT)
+        include_vote_stats = request_data.get('includeVoteStats', True)
+        
+        # Get space module ID to look up its config
+        space_module_id = request_data.get('spaceModuleId', '')
+        
+        # Resolve API key from deliberation config
+        api_key = ''
+        
+        # Find the space module configuration
+        space_config = deliberation.config.get('space', {}) if deliberation.config else {}
+        space_modules = space_config.get('modules', [])
+        
+        # Find the specific space module
+        target_module = None
+        for module in space_modules:
+            if module.get('id') == space_module_id:
+                target_module = module
+                break
+        
+        if target_module and target_module.get('config'):
+            module_config = target_module['config']
+            
+            # Check if module uses a global API key
+            if module_config.get('useGlobalApiKey'):
+                global_key_name = module_config['useGlobalApiKey']
+                # Get API key from deliberation's apiKeys
+                deliberation_api_keys = deliberation.config.get('apiKeys', {}) if deliberation.config else {}
+                api_key = deliberation_api_keys.get(global_key_name, '')
+            # Otherwise check for custom API key in module config
+            elif module_config.get('apiKeyField'):
+                api_key = module_config['apiKeyField']
+        
+        if not api_key:
+            raise HTTPException(status_code=400, detail="No API key configured for this space module. Please configure an API key in the space module settings.")
+        
+        if not comments or len(comments) == 0:
+            raise HTTPException(status_code=400, detail="No comments provided for summarization")
+        
+        # Build the prompt with comments
+        comments_text = []
+        for i, comment in enumerate(comments, 1):
+            comment_line = f"{i}. {comment.get('text', '')}"
+            if include_vote_stats and comment.get('voteStats'):
+                vote_stats = comment['voteStats']
+                stats_parts = []
+                if 'approve' in vote_stats:
+                    stats_parts.append(f"Approve: {vote_stats['approve']}")
+                if 'disapprove' in vote_stats:
+                    stats_parts.append(f"Disapprove: {vote_stats['disapprove']}")
+                if 'score' in vote_stats:
+                    stats_parts.append(f"Score: {vote_stats['score']}")
+                if stats_parts:
+                    comment_line += f" [{', '.join(stats_parts)}]"
+            comments_text.append(comment_line)
+        
+        comments_formatted = "\n".join(comments_text)
+        
+        user_prompt = f"Please summarize the following {len(comments)} comments:\n\n{comments_formatted}"
+        
+        # Call OpenAI API
+        import httpx
+        async with httpx.AsyncClient() as client:
+            response = await client.post(
+                'https://api.openai.com/v1/chat/completions',
+                headers={
+                    'Content-Type': 'application/json',
+                    'Authorization': f'Bearer {api_key}'
+                },
+                json={
+                    'model': model,
+                    'messages': [
+                        {'role': 'system', 'content': system_prompt},
+                        {'role': 'user', 'content': user_prompt}
+                    ],
+                    'temperature': 0.7
+                },
+                timeout=60.0
+            )
+        
+        if response.status_code != 200:
+            error_detail = response.json().get('error', {}).get('message', 'OpenAI API request failed')
+            raise HTTPException(status_code=response.status_code, detail=error_detail)
+        
+        result = response.json()
+        summary = result['choices'][0]['message']['content']
+        
+        return {
+            'summary': summary,
+            'comment_count': len(comments),
+            'model': model
+        }
+    
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[ERROR] Error generating comment summary: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"Failed to generate summary: {str(e)}")
+
+
+@router.post("/{deliberation_id}/generate-ai-summary")
+async def generate_ai_summary(
+    deliberation_id: UUID,
+    request_data: dict,
+    db: Session = Depends(get_db)
+):
+    """Generate an AI summary of the entire deliberation using all available data."""
+    try:
+        # Get deliberation to verify it exists and get API key
+        deliberation = deliberation_crud.get_deliberation(db=db, deliberation_id=deliberation_id)
+        if not deliberation:
+            raise HTTPException(status_code=404, detail="Deliberation not found")
+        
+        # Extract request parameters
+        model = request_data.get('model', 'gpt-4')
+        system_prompt = request_data.get('systemPrompt', DEFAULT_AI_SUMMARY_PROMPT)
+        
+        # Get space module ID to look up its config
+        space_module_id = request_data.get('spaceModuleId', '')
+        
+        # Resolve API key from deliberation config
+        api_key = ''
+        
+        # Find the space module configuration
+        space_config = deliberation.config.get('space', {}) if deliberation.config else {}
+        space_modules = space_config.get('modules', [])
+        
+        # Find the specific space module
+        target_module = None
+        for module in space_modules:
+            if module.get('id') == space_module_id:
+                target_module = module
+                break
+        
+        if target_module and target_module.get('config'):
+            module_config = target_module['config']
+            
+            # Check if module uses a global API key
+            if module_config.get('useGlobalApiKey'):
+                global_key_name = module_config['useGlobalApiKey']
+                # Get API key from deliberation's apiKeys
+                deliberation_api_keys = deliberation.config.get('apiKeys', {}) if deliberation.config else {}
+                api_key = deliberation_api_keys.get(global_key_name, '')
+            # Otherwise check for custom API key in module config
+            elif module_config.get('apiKeyField'):
+                api_key = module_config['apiKeyField']
+        
+        if not api_key:
+            raise HTTPException(status_code=400, detail="No API key configured for this AI summary module. Please configure an API key in the space module settings.")
+        
+        # Get deliberation statistics
+        stats = response_crud.get_deliberation_stats(db=db, deliberation_id=deliberation_id)
+        
+        # Build comprehensive data summary
+        data_summary = []
+        
+        # 1. Basic deliberation info
+        data_summary.append(f"Deliberation: {deliberation.title}")
+        data_summary.append(f"Description: {deliberation.description or 'N/A'}")
+        data_summary.append(f"Status: {deliberation.status}")
+        data_summary.append(f"Total Responses: {stats.get('total_responses', 0)}")
+        data_summary.append("")
+        
+        # 2. Get module-by-module data
+        if deliberation.config and 'modules' in deliberation.config:
+            data_summary.append("MODULE RESPONSES:")
+            data_summary.append("=" * 50)
+            
+            for module in deliberation.config['modules']:
+                module_id = module.get('id')
+                module_type = module.get('type')
+                module_title = module.get('title', 'Untitled')
+                
+                # Skip plaintext modules (they don't collect data)
+                if module_type == 'plaintext':
+                    continue
+                
+                try:
+                    module_responses = response_crud.get_module_responses(
+                        db=db,
+                        deliberation_id=deliberation_id,
+                        module_id=module_id,
+                        include_flagged=False
+                    )
+                    
+                    if not module_responses:
+                        continue
+                    
+                    data_summary.append(f"\n{module_title} ({module_type}):")
+                    data_summary.append("-" * 40)
+                    
+                    if module_type == 'text':
+                        # For text modules, show sample comments
+                        sample_size = min(10, len(module_responses))
+                        data_summary.append(f"Total responses: {len(module_responses)}")
+                        data_summary.append(f"Sample comments (showing {sample_size}):")
+                        for i, response in enumerate(module_responses[:sample_size], 1):
+                            text = response if isinstance(response, str) else str(response)
+                            data_summary.append(f"  {i}. {text[:200]}..." if len(text) > 200 else f"  {i}. {text}")
+                    
+                    elif module_type == 'likert':
+                        # For likert, show distribution
+                        from collections import Counter
+                        distribution = Counter(module_responses)
+                        data_summary.append(f"Total responses: {len(module_responses)}")
+                        data_summary.append("Distribution:")
+                        for value, count in sorted(distribution.items()):
+                            percentage = (count / len(module_responses)) * 100
+                            data_summary.append(f"  {value}: {count} ({percentage:.1f}%)")
+                    
+                    elif module_type == 'select':
+                        # For select modules, show option distribution
+                        from collections import Counter
+                        all_selections = []
+                        for response in module_responses:
+                            if isinstance(response, list):
+                                all_selections.extend(response)
+                            else:
+                                all_selections.append(response)
+                        
+                        distribution = Counter(all_selections)
+                        data_summary.append(f"Total responses: {len(module_responses)}")
+                        data_summary.append("Option distribution:")
+                        for option, count in distribution.most_common():
+                            percentage = (count / len(all_selections)) * 100
+                            data_summary.append(f"  {option}: {count} ({percentage:.1f}%)")
+                    
+                    elif module_type == 'comment_voting':
+                        # Show voting statistics
+                        vote_stats = response_crud.calculate_comment_vote_statistics(
+                            db=db,
+                            deliberation_id=deliberation_id,
+                            comment_voting_module_id=module_id,
+                            include_flagged=False
+                        )
+                        
+                        if vote_stats:
+                            data_summary.append(f"Comments with votes: {len(vote_stats)}")
+                            # Show top voted comments
+                            sorted_comments = sorted(
+                                vote_stats.items(),
+                                key=lambda x: x[1].get('total', 0),
+                                reverse=True
+                            )[:5]
+                            
+                            data_summary.append("Top 5 most voted comments:")
+                            for comment_text, stats in sorted_comments:
+                                data_summary.append(f"  - {comment_text[:100]}...")
+                                data_summary.append(f"    Approve: {stats.get('approve', 0)}, "
+                                                  f"Disapprove: {stats.get('disapprove', 0)}, "
+                                                  f"Score: {stats.get('score', 0)}")
+                    
+                    elif module_type == 'ai_chatbot':
+                        # For AI chatbot, summarize conversation patterns
+                        data_summary.append(f"Total conversations: {len(module_responses)}")
+                        total_messages = sum(len(r.get('messages', [])) for r in module_responses if isinstance(r, dict))
+                        data_summary.append(f"Total messages exchanged: {total_messages}")
+                
+                except Exception as e:
+                    print(f"[WARNING] Error processing module {module_id}: {str(e)}")
+                    continue
+        
+        # 3. Response timeline
+        if 'response_timeline' in stats:
+            data_summary.append("\nRESPONSE TIMELINE:")
+            data_summary.append("=" * 50)
+            timeline = stats['response_timeline']
+            if timeline:
+                data_summary.append(f"First response: {timeline[0].get('date', 'N/A')}")
+                data_summary.append(f"Most recent: {timeline[-1].get('date', 'N/A')}")
+                data_summary.append(f"Peak day: {max(timeline, key=lambda x: x.get('count', 0)).get('date', 'N/A')} "
+                                  f"({max(timeline, key=lambda x: x.get('count', 0)).get('count', 0)} responses)")
+        
+        # Combine all data
+        data_text = "\n".join(data_summary)
+        
+        user_prompt = f"Please analyze the following deliberation data and provide a comprehensive summary:\n\n{data_text}"
+        
+        # Call OpenAI API
+        import httpx
+        async with httpx.AsyncClient() as client:
+            response = await client.post(
+                'https://api.openai.com/v1/chat/completions',
+                headers={
+                    'Content-Type': 'application/json',
+                    'Authorization': f'Bearer {api_key}'
+                },
+                json={
+                    'model': model,
+                    'messages': [
+                        {'role': 'system', 'content': system_prompt},
+                        {'role': 'user', 'content': user_prompt}
+                    ],
+                    'temperature': 0.7
+                },
+                timeout=90.0
+            )
+        
+        if response.status_code != 200:
+            error_detail = response.json().get('error', {}).get('message', 'OpenAI API request failed')
+            raise HTTPException(status_code=response.status_code, detail=error_detail)
+        
+        result = response.json()
+        summary = result['choices'][0]['message']['content']
+        
+        return {
+            'summary': summary,
+            'total_responses': stats.get('total_responses', 0),
+            'model': model,
+            'data_points': len(data_summary)
+        }
+    
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"[ERROR] Error generating AI summary: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"Failed to generate AI summary: {str(e)}") 

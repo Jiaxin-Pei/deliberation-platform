@@ -178,7 +178,7 @@ export interface DeliberationConfig {
 
 export interface SpaceModule {
   id: string;
-  type: 'response_status' | 'comments' | 'opinion_distribution' | 'response_timeline';
+  type: 'response_status' | 'comments' | 'opinion_distribution' | 'response_timeline' | 'ai_summary';
   title: string;
   enabled: boolean;
   order: number;
@@ -188,6 +188,18 @@ export interface SpaceModule {
     maxComments?: number;
     sortBy?: 'votes' | 'time' | 'random' | 'votes_asc' | 'votes_desc' | 'score_asc' | 'score_desc';
     displayVoteStats?: string[]; // Which vote statistics to display: ["approve", "disapprove", "pass", "approval_rate", "score", "total"]
+    
+    // Summarization settings for comments module
+    enableSummarization?: boolean;
+    summarizationModel?: string; // LLM model to use (e.g., 'gpt-4', 'gpt-3.5-turbo', 'gpt-5-latest')
+    summarizationSystemPrompt?: string; // Custom system prompt for summarization
+    includeVoteStatsInSummary?: boolean; // Whether to include voting statistics in the summary
+    useGlobalApiKey?: string; // Key name of global API key to use for summarization
+    apiKeyField?: string; // Custom API key for summarization
+    
+    // For ai_summary module
+    aiSummaryModel?: string; // LLM model to use for AI summary
+    aiSummarySystemPrompt?: string; // System prompt for AI summary
     
     // For opinion_distribution module
     sourceLikertModuleId?: string;

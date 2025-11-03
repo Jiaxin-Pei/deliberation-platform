@@ -227,7 +227,7 @@ def get_module_responses(
     """Get all responses for a specific module in a deliberation"""
     from . import deliberation as deliberation_crud
     
-    responses = get_responses(db, deliberation_id, include_flagged=include_flagged)
+    responses = get_all_responses(db, deliberation_id, include_flagged=include_flagged)
     
     # Get the deliberation to check module type
     deliberation = deliberation_crud.get_deliberation(db, deliberation_id)
