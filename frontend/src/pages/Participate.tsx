@@ -1978,6 +1978,7 @@ const Participate: React.FC = () => {
                                 // moduleReferences={moduleValues} // Already included in allModuleValues
                                 existingModules={deliberation.config.modules}
                                 apiKeys={deliberation.config.apiKeys || {}}
+                                deliberationId={id}
                               />
                             ) : (
                               // Render the response value
@@ -2201,6 +2202,7 @@ const Participate: React.FC = () => {
                         moduleReferences={moduleValues}
                         existingModules={deliberation.config.modules}
                        apiKeys={deliberation.config.apiKeys || {}}
+                       deliberationId={id}
                        />
                      </Box>
                      );

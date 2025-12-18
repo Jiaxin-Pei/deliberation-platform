@@ -178,7 +178,7 @@ export interface DeliberationConfig {
 
 export interface SpaceModule {
   id: string;
-  type: 'response_status' | 'comments' | 'opinion_distribution' | 'response_timeline' | 'ai_summary';
+  type: 'response_status' | 'comments' | 'opinion_distribution' | 'response_timeline' | 'ai_summary' | 'pure_display';
   title: string;
   enabled: boolean;
   order: number;
@@ -200,6 +200,7 @@ export interface SpaceModule {
     // For ai_summary module
     aiSummaryModel?: string; // LLM model to use for AI summary
     aiSummarySystemPrompt?: string; // System prompt for AI summary
+    allowSystemPromptEdit?: boolean; // Allow public users to edit system prompt before generating summary
     
     // For opinion_distribution module
     sourceLikertModuleId?: string;
@@ -214,6 +215,10 @@ export interface SpaceModule {
     // For response_status module
     showResponseRate?: boolean;
     showAverageTime?: boolean;
+    
+    // For pure_display module
+    content?: string;
+    variant?: 'default' | 'info' | 'warning' | 'success';
     
     // Common config
     width?: 'half' | 'full';

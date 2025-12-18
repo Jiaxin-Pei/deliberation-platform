@@ -99,12 +99,52 @@ const SpaceModuleEditor: React.FC<SpaceModuleEditorProps> = ({
 
   const renderModuleSpecificConfig = () => {
     switch (formData.type) {
+      case 'pure_display':
+        return (
+          <Stack spacing={2}>
+            <TextField
+              fullWidth
+              label="Content"
+              value={formData.config?.content || ''}
+              onChange={(e) => handleConfigChange('content', e.target.value)}
+              multiline
+              rows={6}
+              placeholder="Enter text content here. You can use HTML tags for formatting."
+              helperText="Supports HTML formatting and module references like {module_id.property}"
+            />
+            
+            <FormControl fullWidth size="small">
+              <InputLabel>Variant</InputLabel>
+              <Select
+                value={formData.config?.variant || 'default'}
+                onChange={(e) => handleConfigChange('variant', e.target.value)}
+                label="Variant"
+              >
+                <MenuItem value="default">Default</MenuItem>
+                <MenuItem value="info">Info (Blue)</MenuItem>
+                <MenuItem value="warning">Warning (Orange)</MenuItem>
+                <MenuItem value="success">Success (Green)</MenuItem>
+              </Select>
+              <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, mx: 1 }}>
+                Select visual style for the display module
+              </Typography>
+            </FormControl>
+            
+            <Alert severity="info">
+              <Typography variant="body2">
+                <strong>Pure Display Module</strong> shows static or dynamic content.
+                Use module references to include participant responses (e.g., {'{module_id.value}'}).
+              </Typography>
+            </Alert>
+          </Stack>
+        );
+      
       case 'ai_summary':
         return (
           <Alert severity="info">
             <Typography variant="body2">
               <strong>AI Summary Module</strong> generates comprehensive summaries of the entire deliberation.
-              This module is automatically positioned at the top. Configure API key and model settings after creation.
+              Configure API key and model settings after creation.
             </Typography>
           </Alert>
         );
@@ -342,6 +382,7 @@ const SpaceModuleEditor: React.FC<SpaceModuleEditorProps> = ({
 
   const getModuleTypeLabel = (type: string) => {
     switch (type) {
+      case 'pure_display': return 'Pure Display';
       case 'ai_summary': return 'AI Summary';
       case 'response_status': return 'Response Status';
       case 'comments': return 'Comments';
@@ -379,6 +420,7 @@ const SpaceModuleEditor: React.FC<SpaceModuleEditorProps> = ({
               }}
               label="Module Type"
             >
+              <MenuItem value="pure_display">Pure Display</MenuItem>
               <MenuItem value="ai_summary">AI Summary</MenuItem>
               <MenuItem value="response_status">Response Status</MenuItem>
               <MenuItem value="opinion_distribution">Opinion Distribution</MenuItem>

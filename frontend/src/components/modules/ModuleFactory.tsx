@@ -27,6 +27,7 @@ interface ModuleFactoryProps {
   existingModules?: Module[];
   showDebug?: boolean;
   apiKeys?: Record<string, string>;
+  deliberationId?: string;
 }
 
 const ModuleFactory: React.FC<ModuleFactoryProps> = ({
@@ -46,7 +47,8 @@ const ModuleFactory: React.FC<ModuleFactoryProps> = ({
   existingModuleIds = [],
   existingModules = [],
   showDebug = false,
-  apiKeys = {}
+  apiKeys = {},
+  deliberationId
 }) => {
   // Common props for all module types
   const baseProps = {
@@ -121,6 +123,7 @@ const ModuleFactory: React.FC<ModuleFactoryProps> = ({
           onChange={onChange}
           moduleValues={moduleValues}
           apiKeys={apiKeys}
+          deliberationId={deliberationId}
         />
       );
     

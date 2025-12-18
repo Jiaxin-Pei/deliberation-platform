@@ -56,6 +56,8 @@ const SpaceModuleConfigPanel: React.FC<SpaceModuleConfigPanelProps> = ({
   const [formData, setFormData] = useState<SpaceModule>(module);
   const [promptEditorOpen, setPromptEditorOpen] = useState(false);
   const [editingPrompt, setEditingPrompt] = useState('');
+  const [contentEditorOpen, setContentEditorOpen] = useState(false);
+  const [editingContent, setEditingContent] = useState('');
 
   // Update form data when module prop changes
   useEffect(() => {
@@ -92,6 +94,7 @@ const SpaceModuleConfigPanel: React.FC<SpaceModuleConfigPanelProps> = ({
 
   const getModuleTypeLabel = (type: string) => {
     switch (type) {
+      case 'pure_display': return 'Pure Display';
       case 'ai_summary': return 'AI Summary';
       case 'response_status': return 'Response Status';
       case 'comments': return 'Comments';
@@ -103,6 +106,64 @@ const SpaceModuleConfigPanel: React.FC<SpaceModuleConfigPanelProps> = ({
 
   const renderModuleSpecificConfig = () => {
     switch (formData.type) {
+      case 'pure_display':
+        return (
+          <Stack spacing={2}>
+            <TextField
+              fullWidth
+              label="Content"
+              value={formData.config?.content || ''}
+              onChange={(e) => handleConfigChange('content', e.target.value)}
+              multiline
+              rows={6}
+              placeholder="Enter text content here. You can use HTML tags for formatting."
+              helperText="Supports HTML formatting and module references like {module_id.property}. Click the expand icon to open full editor."
+              InputProps={{
+                endAdornment: (
+                  <InputAdornment position="end">
+                    <Tooltip title="Open full editor">
+                      <IconButton
+                        onClick={() => {
+                          setEditingContent(formData.config?.content || '');
+                          setContentEditorOpen(true);
+                        }}
+                        edge="end"
+                        size="small"
+                      >
+                        <OpenInFullIcon />
+                      </IconButton>
+                    </Tooltip>
+                  </InputAdornment>
+                )
+              }}
+            />
+            
+            <FormControl fullWidth size="small">
+              <InputLabel>Variant</InputLabel>
+              <Select
+                value={formData.config?.variant || 'default'}
+                onChange={(e) => handleConfigChange('variant', e.target.value)}
+                label="Variant"
+              >
+                <MenuItem value="default">Default</MenuItem>
+                <MenuItem value="info">Info (Blue)</MenuItem>
+                <MenuItem value="warning">Warning (Orange)</MenuItem>
+                <MenuItem value="success">Success (Green)</MenuItem>
+              </Select>
+              <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, mx: 1 }}>
+                Select visual style for the display module
+              </Typography>
+            </FormControl>
+            
+            <Alert severity="info">
+              <Typography variant="body2">
+                <strong>Pure Display Module</strong> shows static or dynamic content.
+                Use module references to include participant responses (e.g., {'{module_id.value}'}).
+              </Typography>
+            </Alert>
+          </Stack>
+        );
+      
       case 'ai_summary':
         return (
           <Stack spacing={2}>
@@ -110,7 +171,6 @@ const SpaceModuleConfigPanel: React.FC<SpaceModuleConfigPanelProps> = ({
               <Typography variant="body2">
                 <strong>AI Summary Module</strong> generates comprehensive summaries of the entire deliberation, 
                 including all participant responses, comments, opinion distributions, and engagement statistics.
-                This module is automatically positioned at the top of all space modules.
               </Typography>
             </Alert>
 
@@ -237,6 +297,19 @@ const SpaceModuleConfigPanel: React.FC<SpaceModuleConfigPanelProps> = ({
                 )
               }}
             />
+
+            <FormControlLabel
+              control={
+                <Switch
+                  checked={formData.config?.allowSystemPromptEdit || false}
+                  onChange={(e) => handleConfigChange('allowSystemPromptEdit', e.target.checked)}
+                />
+              }
+              label="Allow Public Users to Edit System Prompt"
+            />
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: -1, ml: 0 }}>
+              When enabled, visitors to the deliberation space can customize the system prompt before generating the AI summary
+            </Typography>
           </Stack>
         );
 
@@ -608,7 +681,7 @@ const SpaceModuleConfigPanel: React.FC<SpaceModuleConfigPanelProps> = ({
   };
 
   return (
-    <Box sx={{ p: 2 }}>
+    <Box sx={{ p: 2, height: '100%', overflow: 'auto' }}>
       <Stack spacing={3}>
         {/* Header */}
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -696,6 +769,7 @@ const SpaceModuleConfigPanel: React.FC<SpaceModuleConfigPanelProps> = ({
                 }}
                 label="Module Type"
               >
+                <MenuItem value="pure_display">Pure Display</MenuItem>
                 <MenuItem value="ai_summary">AI Summary</MenuItem>
                 <MenuItem value="response_status">Response Status</MenuItem>
                 <MenuItem value="opinion_distribution">Opinion Distribution</MenuItem>
@@ -832,6 +906,45 @@ const SpaceModuleConfigPanel: React.FC<SpaceModuleConfigPanelProps> = ({
             onClick={() => {
               handleConfigChange('aiSummarySystemPrompt', editingPrompt);
               setPromptEditorOpen(false);
+            }}
+            variant="contained"
+          >
+            Save
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      {/* Content Editor Dialog for Pure Display */}
+      <Dialog 
+        open={contentEditorOpen} 
+        onClose={() => setContentEditorOpen(false)}
+        maxWidth="md"
+        fullWidth
+      >
+        <DialogTitle>
+          Edit Pure Display Content
+        </DialogTitle>
+        <DialogContent>
+          <TextField
+            fullWidth
+            multiline
+            rows={20}
+            value={editingContent}
+            onChange={(e) => setEditingContent(e.target.value)}
+            variant="outlined"
+            placeholder="Enter your content here..."
+            sx={{ mt: 1 }}
+            helperText="Supports HTML formatting and module references like {module_id.property}. Use HTML tags: <h3> for headers, <p> for paragraphs, <strong> for bold, <ul>/<li> for lists, <br/> for line breaks"
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setContentEditorOpen(false)}>
+            Cancel
+          </Button>
+          <Button 
+            onClick={() => {
+              handleConfigChange('content', editingContent);
+              setContentEditorOpen(false);
             }}
             variant="contained"
           >

@@ -69,6 +69,7 @@ import {
 import { apiService } from '../utils/api';
 import { useAuth } from '../hooks/useAuth';
 import { SpaceModule } from '../types/modules';
+import { processModuleReferences } from '../utils/moduleReferences';
 
 // Default system prompt for AI Summary module
 const DEFAULT_AI_SUMMARY_PROMPT = 'You are an expert assistant that creates comprehensive summaries of deliberations. Analyze all provided data including participant responses, comments, opinion distributions, and deliberation statistics. Format your response using HTML for better readability (use <h3> for section headers, <p> for paragraphs, <strong> for emphasis, <ul> and <li> for lists, <blockquote> for comment quotes). When discussing results from specific modules, always reference the module name in bold (e.g., "<strong>Module Name:</strong>"). Structure your summary to highlight: 1) Key themes and insights, 2) Opinion distributions and patterns (with module references), 3) Comments analysis - when discussing comment modules, identify high-frequency themes, provide representative example comments in blockquotes, and importantly include minority opinion comments that offer contrasting or unique perspectives, 4) Overall participation and engagement metrics. Be concise yet comprehensive.';
@@ -110,7 +111,7 @@ interface ResponseData {
   }>;
 }
 
-const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#9370DB', '#FF6B6B'];
+const COLORS = ['#4A90E2', '#50C878', '#F39C12', '#E74C3C', '#9B59B6', '#34495E', '#16A085', '#D35400'];
 
 const Space: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -145,6 +146,8 @@ const Space: React.FC = () => {
   const [aiSummary, setAiSummary] = useState<Record<string, string>>({});
   const [loadingAiSummary, setLoadingAiSummary] = useState<Record<string, boolean>>({});
   const [aiSummaryErrors, setAiSummaryErrors] = useState<Record<string, string | null>>({});
+  const [customSystemPrompts, setCustomSystemPrompts] = useState<Record<string, string>>({});
+  const [editingSystemPrompt, setEditingSystemPrompt] = useState<{ moduleId: string; prompt: string } | null>(null);
   
   // Helper function to get height styles based on module config
   const getModuleHeightStyle = (module: SpaceModule) => {
@@ -679,7 +682,11 @@ const Space: React.FC = () => {
                 />
                 <YAxis tickFormatter={formatYAxisTick} />
                 <RechartsTooltip formatter={formatTooltipValue} />
-                <Bar dataKey="value" fill="#8884d8" />
+                <Bar dataKey="value">
+                  {pieData.map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                  ))}
+                </Bar>
               </BarChart>
             </ResponsiveContainer>
           ) : (
@@ -749,6 +756,9 @@ const Space: React.FC = () => {
       setAiSummaryErrors(prev => ({ ...prev, [moduleId]: null }));
       
       try {
+        // Use custom system prompt if available, otherwise use module config or default
+        const systemPrompt = customSystemPrompts[moduleId] || module.config?.aiSummarySystemPrompt || DEFAULT_AI_SUMMARY_PROMPT;
+        
         const response = await fetch(`/api/deliberations/${id}/generate-ai-summary`, {
           method: 'POST',
           headers: {
@@ -757,7 +767,7 @@ const Space: React.FC = () => {
           body: JSON.stringify({
             spaceModuleId: moduleId,
             model: module.config?.aiSummaryModel || 'gpt-4',
-            systemPrompt: module.config?.aiSummarySystemPrompt || DEFAULT_AI_SUMMARY_PROMPT,
+            systemPrompt: systemPrompt,
           })
         });
 
@@ -776,6 +786,29 @@ const Space: React.FC = () => {
       }
     };
 
+    const handleEditSystemPrompt = () => {
+      const currentPrompt = customSystemPrompts[moduleId] || module.config?.aiSummarySystemPrompt || DEFAULT_AI_SUMMARY_PROMPT;
+      setEditingSystemPrompt({ moduleId, prompt: currentPrompt });
+    };
+
+    const handleSaveSystemPrompt = () => {
+      if (editingSystemPrompt) {
+        setCustomSystemPrompts(prev => ({ 
+          ...prev, 
+          [editingSystemPrompt.moduleId]: editingSystemPrompt.prompt 
+        }));
+        setEditingSystemPrompt(null);
+      }
+    };
+
+    const handleResetSystemPrompt = () => {
+      setCustomSystemPrompts(prev => {
+        const newPrompts = { ...prev };
+        delete newPrompts[moduleId];
+        return newPrompts;
+      });
+    };
+
     return (
       <Card elevation={2} sx={{ ...getModuleHeightStyle(module), display: 'flex', flexDirection: 'column' }}>
         <CardContent sx={{ flex: 1, overflow: 'auto' }}>
@@ -786,16 +819,46 @@ const Space: React.FC = () => {
                 {module.title}
               </Typography>
             </Box>
-            <Button
-              variant="contained"
-              size="small"
-              onClick={handleGenerateSummary}
-              disabled={loadingAiSummary[moduleId]}
-              startIcon={loadingAiSummary[moduleId] ? <CircularProgress size={16} /> : undefined}
-            >
-              {loadingAiSummary[moduleId] ? 'Generating...' : aiSummary[moduleId] ? 'Regenerate' : 'Generate Summary'}
-            </Button>
+            <Box sx={{ display: 'flex', gap: 1 }}>
+              {module.config?.allowSystemPromptEdit && (
+                <>
+                  <Button
+                    variant="outlined"
+                    size="small"
+                    onClick={handleEditSystemPrompt}
+                  >
+                    Edit Prompt
+                  </Button>
+                  {customSystemPrompts[moduleId] && (
+                    <Tooltip title="Reset to default prompt">
+                      <IconButton
+                        size="small"
+                        onClick={handleResetSystemPrompt}
+                        color="primary"
+                      >
+                        <RefreshIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  )}
+                </>
+              )}
+              <Button
+                variant="contained"
+                size="small"
+                onClick={handleGenerateSummary}
+                disabled={loadingAiSummary[moduleId]}
+                startIcon={loadingAiSummary[moduleId] ? <CircularProgress size={16} /> : undefined}
+              >
+                {loadingAiSummary[moduleId] ? 'Generating...' : aiSummary[moduleId] ? 'Regenerate' : 'Generate'}
+              </Button>
+            </Box>
           </Box>
+
+          {customSystemPrompts[moduleId] && (
+            <Alert severity="info" sx={{ mb: 2 }}>
+              Using a custom system prompt for this summary generation.
+            </Alert>
+          )}
 
           {aiSummaryErrors[moduleId] && (
             <Alert severity="error" sx={{ mb: 2 }} onClose={() => setAiSummaryErrors(prev => ({ ...prev, [moduleId]: null }))}>
@@ -861,13 +924,78 @@ const Space: React.FC = () => {
               borderRadius: 1
             }}>
               <Typography variant="body1" color="text.secondary">
-                Click "Generate Summary" to create an AI-powered summary of this deliberation.
+                Click "Generate" to create AI-powered insights about this deliberation.
               </Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                The summary will include insights from all participant responses, comments, opinion distributions, and engagement metrics.
+                The generated content will analyze participant responses, comments, opinion distributions, and engagement metrics.
               </Typography>
             </Box>
           )}
+        </CardContent>
+      </Card>
+    );
+  };
+
+  const renderPureDisplayModule = (module: SpaceModule) => {
+    const content = module.config?.content || '';
+    const variant = module.config?.variant || 'default';
+    
+    // Process module references in the content
+    // Note: For space modules, we don't have moduleValues available like in participate mode
+    // This is a pure display, so references won't be resolved unless we fetch participant data
+    const processedContent = processModuleReferences(content, {}, module.id);
+    
+    // Get fixed height based on module config
+    const height = module.config?.height || 'medium';
+    const heightMap = {
+      small: '300px',
+      medium: '400px',
+      large: '600px'
+    };
+    const fixedHeight = heightMap[height as keyof typeof heightMap] || heightMap.medium;
+    
+    return (
+      <Card elevation={2} sx={{ height: fixedHeight, display: 'flex', flexDirection: 'column' }}>
+        <CardContent sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+          <Box sx={{ display: 'flex', alignItems: 'center', mb: 2, flexShrink: 0 }}>
+            <MessageIcon color="primary" sx={{ mr: 1 }} />
+            <Typography variant="h6" sx={{ fontWeight: 600 }}>
+              {module.title}
+            </Typography>
+          </Box>
+          
+          <Box sx={{ flex: 1, overflow: 'auto', minHeight: 0 }}>
+            <Paper
+              elevation={0}
+              sx={{
+                p: 3,
+                borderRadius: 2,
+                fontSize: '1rem',
+                lineHeight: 1.6,
+                fontFamily: '"Roboto", "Helvetica", "Arial", sans-serif',
+                ...(variant === 'info' && {
+                  backgroundColor: alpha(theme.palette.info.light, 0.1),
+                  borderLeft: `4px solid ${theme.palette.info.main}`,
+                }),
+                ...(variant === 'warning' && {
+                  backgroundColor: alpha(theme.palette.warning.light, 0.1),
+                  borderLeft: `4px solid ${theme.palette.warning.main}`,
+                }),
+                ...(variant === 'success' && {
+                  backgroundColor: alpha(theme.palette.success.light, 0.1),
+                  borderLeft: `4px solid ${theme.palette.success.main}`,
+                }),
+                ...(variant === 'default' && {
+                  bgcolor: 'transparent',
+                  p: 0
+                })
+              }}
+            >
+              <div 
+                dangerouslySetInnerHTML={{ __html: processedContent }}
+              />
+            </Paper>
+          </Box>
         </CardContent>
       </Card>
     );
@@ -1179,6 +1307,8 @@ const Space: React.FC = () => {
     if (!module.enabled) return null;
     
     switch (module.type) {
+      case 'pure_display':
+        return renderPureDisplayModule(module);
       case 'ai_summary':
         return renderAiSummaryModule(module);
       case 'response_status':
@@ -1291,14 +1421,8 @@ const Space: React.FC = () => {
   }
   
   const spaceConfig = deliberation.config.space;
-  // Sort modules by order, but ensure AI summary modules always come first
-  const sortedModules = spaceConfig.modules.sort((a, b) => {
-    // AI summary modules always at the top
-    if (a.type === 'ai_summary' && b.type !== 'ai_summary') return -1;
-    if (b.type === 'ai_summary' && a.type !== 'ai_summary') return 1;
-    // Otherwise sort by order
-    return a.order - b.order;
-  });
+  // Sort modules by order
+  const sortedModules = spaceConfig.modules.sort((a, b) => a.order - b.order);
   
   return (
     <Container maxWidth="lg" sx={{ py: 4 }}>
@@ -1388,6 +1512,71 @@ const Space: React.FC = () => {
           </Typography>
         </Paper>
       )}
+
+      {/* System Prompt Editor Dialog */}
+      <Dialog
+        open={!!editingSystemPrompt}
+        onClose={() => setEditingSystemPrompt(null)}
+        maxWidth="md"
+        fullWidth
+      >
+        <DialogTitle>
+          Edit System Prompt
+          <IconButton
+            aria-label="close"
+            onClick={() => setEditingSystemPrompt(null)}
+            sx={{
+              position: 'absolute',
+              right: 8,
+              top: 8,
+            }}
+          >
+            <CloseIcon />
+          </IconButton>
+        </DialogTitle>
+        <DialogContent dividers>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            Customize the system prompt to control how the AI summary is generated. This will only affect the next generation and won't be saved permanently.
+          </Typography>
+          <TextField
+            fullWidth
+            multiline
+            rows={15}
+            value={editingSystemPrompt?.prompt || ''}
+            onChange={(e) => setEditingSystemPrompt(prev => 
+              prev ? { ...prev, prompt: e.target.value } : null
+            )}
+            placeholder="Enter your custom system prompt..."
+            variant="outlined"
+            sx={{
+              '& .MuiInputBase-root': {
+                fontFamily: 'monospace',
+                fontSize: '0.875rem',
+              }
+            }}
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setEditingSystemPrompt(null)}>
+            Cancel
+          </Button>
+          <Button 
+            onClick={() => {
+              if (editingSystemPrompt) {
+                setCustomSystemPrompts(prev => ({ 
+                  ...prev, 
+                  [editingSystemPrompt.moduleId]: editingSystemPrompt.prompt 
+                }));
+                setEditingSystemPrompt(null);
+              }
+            }}
+            variant="contained"
+            disabled={!editingSystemPrompt?.prompt.trim()}
+          >
+            Save
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Container>
   );
 };

@@ -639,4 +639,67 @@ def _format_module_status(module_status: dict) -> str:
             else:
                 status_summary.append(f"{module_title}: Visible")
     
-    return "; ".join(status_summary) if status_summary else "All modules visible" 
+    return "; ".join(status_summary) if status_summary else "All modules visible"
+
+@router.delete("/{response_id}")
+def delete_response(
+    response_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Delete a single response (admin only)."""
+    response = response_crud.get_response(db=db, response_id=response_id)
+    if not response:
+        raise HTTPException(status_code=404, detail="Response not found")
+    
+    # Check if user is the creator of the deliberation
+    deliberation = deliberation_crud.get_deliberation(db=db, deliberation_id=response.deliberation_id)
+    if not deliberation or deliberation.creator_id != current_user.id:
+        raise HTTPException(status_code=403, detail="Not authorized to delete responses")
+    
+    success = response_crud.delete_response(db=db, response_id=response_id)
+    if not success:
+        raise HTTPException(status_code=500, detail="Failed to delete response")
+    
+    return {"message": "Response deleted successfully"}
+
+@router.post("/batch/delete")
+def delete_responses_batch(
+    response_ids: List[int],
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    """Delete multiple responses at once (admin only)."""
+    if not response_ids:
+        raise HTTPException(status_code=400, detail="No response IDs provided")
+    
+    # Verify all responses exist and belong to deliberations owned by the user
+    deleted_count = 0
+    errors = []
+    
+    for response_id in response_ids:
+        try:
+            response = response_crud.get_response(db=db, response_id=response_id)
+            if not response:
+                errors.append(f"Response {response_id} not found")
+                continue
+            
+            # Check if user is the creator of the deliberation
+            deliberation = deliberation_crud.get_deliberation(db=db, deliberation_id=response.deliberation_id)
+            if not deliberation or deliberation.creator_id != current_user.id:
+                errors.append(f"Not authorized to delete response {response_id}")
+                continue
+            
+            success = response_crud.delete_response(db=db, response_id=response_id)
+            if success:
+                deleted_count += 1
+            else:
+                errors.append(f"Failed to delete response {response_id}")
+        except Exception as e:
+            errors.append(f"Error deleting response {response_id}: {str(e)}")
+    
+    return {
+        "message": f"Deleted {deleted_count} response(s)",
+        "deleted_count": deleted_count,
+        "errors": errors if errors else None
+    } 

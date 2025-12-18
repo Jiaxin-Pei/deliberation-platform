@@ -21,6 +21,7 @@ import {
   CheckCircle as CheckCircleIcon,
   Schedule as ScheduleIcon,
   ErrorOutline as ErrorIcon,
+  Message as MessageIcon,
 } from '@mui/icons-material';
 import {
   BarChart,
@@ -38,6 +39,7 @@ import {
 } from 'recharts';
 import { SpaceModule, Module } from '../types/modules';
 import { apiService } from '../utils/api';
+import { processModuleReferences } from '../utils/moduleReferences';
 
 interface SpacePreviewProps {
   spaceConfig: {
@@ -63,7 +65,7 @@ interface RealDataState {
   error: string | null;
 }
 
-const COLORS = ['#0088FE', '#00C49F', '#FFBB28', '#FF8042', '#9370DB', '#FF6B6B'];
+const COLORS = ['#4A90E2', '#50C878', '#F39C12', '#E74C3C', '#9B59B6', '#34495E', '#16A085', '#D35400'];
 
 // Process module responses to create analytics data
 const processModuleResponsesForAnalytics = (responses: any[], moduleType?: string) => {
@@ -321,6 +323,61 @@ const SpacePreview: React.FC<SpacePreviewProps> = ({
     }
 
     switch (module.type) {
+      case 'pure_display':
+        const content = module.config?.content || '';
+        const variant = module.config?.variant || 'default';
+        
+        // Process module references in the content
+        const processedContent = processModuleReferences(content, {}, module.id);
+        
+        return (
+          <Grid item xs={12} md={getGridSize()} key={module.id}>
+            <Card elevation={2} sx={{ height: getHeight(), display: 'flex', flexDirection: 'column' }}>
+              <CardContent sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', mb: 2, flexShrink: 0 }}>
+                  <MessageIcon color="primary" sx={{ mr: 1 }} />
+                  <Typography variant="h6" sx={{ fontWeight: 600 }}>
+                    {module.title}
+                  </Typography>
+                </Box>
+                
+                <Box sx={{ flex: 1, overflow: 'auto', minHeight: 0 }}>
+                  <Paper
+                    elevation={0}
+                    sx={{
+                      p: 3,
+                      borderRadius: 2,
+                      fontSize: '1rem',
+                      lineHeight: 1.6,
+                      fontFamily: '"Roboto", "Helvetica", "Arial", sans-serif',
+                      ...(variant === 'info' && {
+                        backgroundColor: alpha(theme.palette.info.light, 0.1),
+                        borderLeft: `4px solid ${theme.palette.info.main}`,
+                      }),
+                      ...(variant === 'warning' && {
+                        backgroundColor: alpha(theme.palette.warning.light, 0.1),
+                        borderLeft: `4px solid ${theme.palette.warning.main}`,
+                      }),
+                      ...(variant === 'success' && {
+                        backgroundColor: alpha(theme.palette.success.light, 0.1),
+                        borderLeft: `4px solid ${theme.palette.success.main}`,
+                      }),
+                      ...(variant === 'default' && {
+                        bgcolor: 'transparent',
+                        p: 0
+                      })
+                    }}
+                  >
+                    <div 
+                      dangerouslySetInnerHTML={{ __html: processedContent }}
+                    />
+                  </Paper>
+                </Box>
+              </CardContent>
+            </Card>
+          </Grid>
+        );
+      
       case 'response_status':
         return (
           <Grid item xs={12} md={getGridSize()} key={module.id}>

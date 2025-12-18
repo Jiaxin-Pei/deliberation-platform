@@ -76,7 +76,8 @@ import {
   BubbleChartOutlined as BubbleChartIcon,
   ViewModule as SpaceIcon,
   Description as YamlIcon,
-  PictureAsPdf as PdfIcon
+  PictureAsPdf as PdfIcon,
+  Delete as DeleteIcon
 } from '@mui/icons-material';
 import {
   BarChart,
@@ -246,6 +247,11 @@ const DeliberationDashboard: React.FC = () => {
   const [moderationSheet, setModerationSheet] = useState({ open: false, response: null as Response | null });
   const [moduleResponses, setModuleResponses] = useState<Array<{ response: Response; moduleContent: any }>>([]);
   const [showFlaggedOnly, setShowFlaggedOnly] = useState(false);
+  
+  // Response selection and deletion state
+  const [selectedResponses, setSelectedResponses] = useState<Set<number>>(new Set());
+  const [deleteConfirmDialog, setDeleteConfirmDialog] = useState({ open: false, responseIds: [] as number[] });
+  const [deletingResponses, setDeletingResponses] = useState(false);
   
   // Fetch data
   useEffect(() => {
@@ -1309,6 +1315,73 @@ const DeliberationDashboard: React.FC = () => {
     }
   };
 
+  // Response selection handlers
+  const handleSelectResponse = (responseId: number) => {
+    setSelectedResponses(prev => {
+      const newSet = new Set(prev);
+      if (newSet.has(responseId)) {
+        newSet.delete(responseId);
+      } else {
+        newSet.add(responseId);
+      }
+      return newSet;
+    });
+  };
+
+  const handleSelectAllResponses = () => {
+    if (selectedResponses.size === responses.length) {
+      setSelectedResponses(new Set());
+    } else {
+      setSelectedResponses(new Set(responses.map(r => r.id)));
+    }
+  };
+
+  const handleDeleteSelectedResponses = () => {
+    if (selectedResponses.size === 0) return;
+    setDeleteConfirmDialog({ open: true, responseIds: Array.from(selectedResponses) });
+  };
+
+  const handleConfirmDelete = async () => {
+    try {
+      setDeletingResponses(true);
+      
+      if (deleteConfirmDialog.responseIds.length === 1) {
+        await apiService.deleteResponse(deleteConfirmDialog.responseIds[0]);
+      } else {
+        await apiService.deleteResponsesBatch(deleteConfirmDialog.responseIds);
+      }
+      
+      enqueueSnackbar(
+        `Successfully deleted ${deleteConfirmDialog.responseIds.length} response(s)`,
+        { variant: 'success' }
+      );
+      
+      // Clear selection
+      setSelectedResponses(new Set());
+      
+      // Close dialog
+      setDeleteConfirmDialog({ open: false, responseIds: [] });
+      
+      // Refresh responses and response count
+      const [responsesResponse, responseCountResponse] = await Promise.all([
+        apiService.getResponses(id || ''),
+        apiService.getResponseCount(id || '')
+      ]);
+      
+      setResponses(responsesResponse.data || []);
+      setTotalResponseCount(responseCountResponse.data?.total_responses || 0);
+      
+      setDeletingResponses(false);
+    } catch (error: any) {
+      console.error('Error deleting responses:', error);
+      setDeletingResponses(false);
+      enqueueSnackbar(
+        error.response?.data?.detail || 'Failed to delete responses. Please try again.',
+        { variant: 'error' }
+      );
+    }
+  };
+
   // Add this function to handle YAML export
   const handleExportYaml = async () => {
     try {
@@ -2157,18 +2230,39 @@ const DeliberationDashboard: React.FC = () => {
               <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
                 <Typography variant="h6" gutterBottom sx={{ fontWeight: 600 }}>
                   Responses ({totalResponseCount})
+                  {selectedResponses.size > 0 && (
+                    <Chip 
+                      label={`${selectedResponses.size} selected`} 
+                      size="small" 
+                      color="primary" 
+                      sx={{ ml: 2 }}
+                    />
+                  )}
                 </Typography>
                 
                 {responses.length > 0 && (
-                  <Button 
-                    variant="outlined" 
-                    startIcon={actionLoading === 'export' ? <CircularProgress size={20} color="inherit" /> : <DownloadIcon />}
-                    sx={{ borderRadius: 1.5 }}
-                    disabled={!!actionLoading}
-                    onClick={handleExportData}
-                  >
-                    Export Data
-                  </Button>
+                  <Box sx={{ display: 'flex', gap: 2 }}>
+                    {selectedResponses.size > 0 && (
+                      <Button 
+                        variant="contained" 
+                        color="error"
+                        startIcon={<DeleteIcon />}
+                        sx={{ borderRadius: 1.5 }}
+                        onClick={handleDeleteSelectedResponses}
+                      >
+                        Delete Selected ({selectedResponses.size})
+                      </Button>
+                    )}
+                    <Button 
+                      variant="outlined" 
+                      startIcon={actionLoading === 'export' ? <CircularProgress size={20} color="inherit" /> : <DownloadIcon />}
+                      sx={{ borderRadius: 1.5 }}
+                      disabled={!!actionLoading}
+                      onClick={handleExportData}
+                    >
+                      Export Data
+                    </Button>
+                  </Box>
                 )}
               </Box>
               
@@ -2178,6 +2272,13 @@ const DeliberationDashboard: React.FC = () => {
                     <Table size="medium">
                       <TableHead>
                         <TableRow>
+                          <TableCell padding="checkbox">
+                            <Checkbox
+                              indeterminate={selectedResponses.size > 0 && selectedResponses.size < responses.length}
+                              checked={responses.length > 0 && selectedResponses.size === responses.length}
+                              onChange={handleSelectAllResponses}
+                            />
+                          </TableCell>
                           <TableCell sx={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>Session ID</TableCell>
                           <TableCell sx={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>Submitted</TableCell>
                           <TableCell sx={{ fontWeight: 'bold', whiteSpace: 'nowrap' }}>Page Visits</TableCell>
@@ -2222,6 +2323,12 @@ const DeliberationDashboard: React.FC = () => {
                       <TableBody>
                         {responses.map((response) => (
                           <TableRow key={response.id} hover>
+                            <TableCell padding="checkbox">
+                              <Checkbox
+                                checked={selectedResponses.has(response.id)}
+                                onChange={() => handleSelectResponse(response.id)}
+                              />
+                            </TableCell>
                             <TableCell sx={{ whiteSpace: 'nowrap' }}>{response.session_id.substring(0, 8)}...</TableCell>
                             <TableCell sx={{ whiteSpace: 'nowrap' }}>{new Date(response.created_at).toLocaleString()}</TableCell>
                             <TableCell sx={{ whiteSpace: 'nowrap' }}>
@@ -3551,6 +3658,50 @@ const DeliberationDashboard: React.FC = () => {
             sx={{ borderRadius: 1.5 }}
           >
             End Study
+          </Button>
+        </DialogActions>
+      </Dialog>
+      
+      {/* Delete responses confirmation dialog */}
+      <Dialog
+        open={deleteConfirmDialog.open}
+        onClose={() => !deletingResponses && setDeleteConfirmDialog({ open: false, responseIds: [] })}
+        PaperProps={{
+          sx: {
+            borderRadius: 2,
+            boxShadow: '0 8px 32px rgba(0, 0, 0, 0.12)'
+          }
+        }}
+      >
+        <DialogTitle sx={{ fontWeight: 600, pb: 1 }}>Delete Responses</DialogTitle>
+        <DialogContent sx={{ width: '450px', maxWidth: '100%' }}>
+          <Typography variant="body1" sx={{ mb: 2 }}>
+            <strong>Are you sure you want to delete {deleteConfirmDialog.responseIds.length} response(s)?</strong>
+          </Typography>
+          <Box sx={{ mt: 2, p: 2, bgcolor: '#ffebee', borderRadius: 1 }}>
+            <Typography variant="body2" color="error" sx={{ fontWeight: 500 }}>
+              ⚠️ This action cannot be undone. The response data will be permanently removed.
+            </Typography>
+          </Box>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 3 }}>
+          <Button 
+            onClick={() => setDeleteConfirmDialog({ open: false, responseIds: [] })}
+            variant="text"
+            sx={{ borderRadius: 1.5 }}
+            disabled={deletingResponses}
+          >
+            Cancel
+          </Button>
+          <Button 
+            onClick={handleConfirmDelete} 
+            variant="contained"
+            color="error"
+            disabled={deletingResponses}
+            startIcon={deletingResponses ? <CircularProgress size={20} /> : <DeleteIcon />}
+            sx={{ borderRadius: 1.5 }}
+          >
+            {deletingResponses ? 'Deleting...' : 'Delete'}
           </Button>
         </DialogActions>
       </Dialog>

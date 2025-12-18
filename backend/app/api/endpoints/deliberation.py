@@ -245,7 +245,7 @@ def get_deliberation(
                 processed_modules.append(filtered_module)
             
             elif module_type == 'ai_chatbot':
-                # For AI chatbot modules
+                # For AI chatbot modules - don't expose API keys to frontend
                 filtered_module = {
                     'id': module.get('id', ''),
                     'type': module_type,
@@ -257,8 +257,10 @@ def get_deliberation(
                     'maxRounds': module.get('maxRounds', 5),
                     'minRounds': module.get('minRounds', 0),
                     'modelType': module.get('modelType', 'gpt-3.5-turbo'),
-                    'apiKeyField': module.get('apiKeyField'),
-                    'useGlobalApiKey': module.get('useGlobalApiKey'),
+                    # API keys should not be sent to frontend - backend will use them internally
+                    # 'apiKeyField': module.get('apiKeyField'),  # REMOVED for security
+                    'useGlobalApiKey': module.get('useGlobalApiKey'),  # Keep reference name only
+                    'hasApiKey': bool(module.get('apiKeyField') or module.get('useGlobalApiKey')),  # Indicate if key is configured
                     'actionConditions': module.get('actionConditions')
                 }
                 filtered_module = {k: v for k, v in filtered_module.items() if v is not None}
@@ -292,6 +294,21 @@ def get_deliberation(
         deliberation.config['modules'] = processed_modules
         # print(f"[DEBUG] Updated deliberation modules after processing: {len(processed_modules)}")
     
+    # Remove global API keys from config before sending to frontend (security)
+    if deliberation.config and 'apiKeys' in deliberation.config:
+        # Store the fact that API keys exist, but don't send the actual keys
+        has_api_keys = bool(deliberation.config['apiKeys'])
+        deliberation.config['apiKeys'] = {}
+        deliberation.config['hasApiKeys'] = has_api_keys
+    
+    # Also filter API keys from space modules
+    if deliberation.config and 'space' in deliberation.config and 'modules' in deliberation.config['space']:
+        for space_module in deliberation.config['space']['modules']:
+            if 'config' in space_module and 'apiKeyField' in space_module['config']:
+                # Indicate that API key exists but don't send it
+                space_module['config']['hasApiKey'] = bool(space_module['config']['apiKeyField'])
+                del space_module['config']['apiKeyField']
+    
     # Debug the response that will be sent to the frontend
     from ...schemas.deliberation import Deliberation as DeliberationSchema
     response_model = DeliberationSchema.model_validate(deliberation)
@@ -311,6 +328,38 @@ def get_deliberation(
     # print(f"[DEBUG] Successfully retrieved deliberation {deliberation_id} with title: {deliberation.title}")
     # print(deliberation)
     return deliberation
+
+def _filter_sensitive_data(config: dict) -> dict:
+    """Remove sensitive data like API keys from configuration."""
+    if not config:
+        return config
+    
+    # Create a deep copy to avoid modifying the original
+    import copy
+    filtered_config = copy.deepcopy(config)
+    
+    # Remove global API keys
+    if 'apiKeys' in filtered_config:
+        filtered_config['apiKeys'] = {}
+    
+    # Remove API keys from modules
+    if 'modules' in filtered_config:
+        for module in filtered_config['modules']:
+            if 'apiKeyField' in module:
+                del module['apiKeyField']
+            if 'useGlobalApiKey' in module:
+                # Keep the reference name but not the actual key
+                pass
+    
+    # Remove API keys from space modules
+    if 'space' in filtered_config and 'modules' in filtered_config['space']:
+        for space_module in filtered_config['space']['modules']:
+            if 'config' in space_module:
+                if 'apiKeyField' in space_module['config']:
+                    del space_module['config']['apiKeyField']
+    
+    return filtered_config
+
 
 @router.get("/{deliberation_id}/public", response_model=DeliberationPublic)
 def get_public_deliberation(
@@ -360,6 +409,9 @@ def get_public_deliberation(
         # Create a copy of the deliberation with filtered config
         filtered_config = deliberation.config.copy() if hasattr(deliberation.config, 'copy') else dict(deliberation.config)
         
+        # Remove sensitive data (API keys)
+        filtered_config = _filter_sensitive_data(filtered_config)
+        
         # Remove access codes from the config before sending to frontend
         if 'accessControl' in filtered_config and filtered_config['accessControl']:
             # Keep the access control structure but remove the actual codes
@@ -389,10 +441,14 @@ def get_public_deliberation(
         
         return filtered_deliberation
     
-    # For granted access, still remove access codes from the response
+    # For granted access, still remove access codes and API keys from the response
     if deliberation.access_type in ['group_code', 'individual_participation_code']:
         # Create a copy and remove codes
         safe_config = deliberation.config.copy() if hasattr(deliberation.config, 'copy') else dict(deliberation.config)
+        
+        # Remove sensitive data (API keys)
+        safe_config = _filter_sensitive_data(safe_config)
+        
         if 'accessControl' in safe_config and safe_config['accessControl']:
             safe_config['accessControl'] = {
                 'type': safe_config['accessControl'].get('type', 'public'),
@@ -416,8 +472,20 @@ def get_public_deliberation(
         
         return safe_deliberation
     
+    # For public deliberations, also filter sensitive data
+    safe_config = deliberation.config.copy() if hasattr(deliberation.config, 'copy') else dict(deliberation.config)
+    safe_config = _filter_sensitive_data(safe_config)
+    
+    safe_deliberation = DeliberationPublic(
+        id=deliberation.id,
+        title=deliberation.title,
+        description=deliberation.description,
+        config=safe_config,
+        status=deliberation.status
+    )
+    
     # print(f"[DEBUG] Successfully retrieved public deliberation {deliberation_id}")
-    return deliberation
+    return safe_deliberation
 
 @router.put("/{deliberation_id}", response_model=Deliberation)
 def update_deliberation(
@@ -1193,13 +1261,12 @@ async def generate_ai_summary(
                     data_summary.append("-" * 40)
                     
                     if module_type == 'text':
-                        # For text modules, show sample comments
-                        sample_size = min(10, len(module_responses))
+                        # For text modules, show all comments
                         data_summary.append(f"Total responses: {len(module_responses)}")
-                        data_summary.append(f"Sample comments (showing {sample_size}):")
-                        for i, response in enumerate(module_responses[:sample_size], 1):
+                        data_summary.append("All comments:")
+                        for i, response in enumerate(module_responses, 1):
                             text = response if isinstance(response, str) else str(response)
-                            data_summary.append(f"  {i}. {text[:200]}..." if len(text) > 200 else f"  {i}. {text}")
+                            data_summary.append(f"  {i}. {text}")
                     
                     elif module_type == 'likert':
                         # For likert, show distribution

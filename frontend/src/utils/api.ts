@@ -285,6 +285,10 @@ export const apiService = {
   flagResponse: (responseId: number, reason?: string) => api.post(`/api/responses/${responseId}/flag`, { reason }),
   unflagResponse: (responseId: number) => api.post(`/api/responses/${responseId}/unflag`),
   
+  // Response deletion
+  deleteResponse: (responseId: number) => api.delete(`/api/responses/${responseId}`),
+  deleteResponsesBatch: (responseIds: number[]) => api.post('/api/responses/batch/delete', responseIds),
+  
   // Analytics
   getDeliberationAnalytics: (deliberationId: string) => api.get(`/api/analytics/deliberation/${deliberationId}`),
   getModuleAnalytics: (deliberationId: string, moduleId: string) => api.get(`/api/analytics/deliberation/${deliberationId}/module/${moduleId}`),
