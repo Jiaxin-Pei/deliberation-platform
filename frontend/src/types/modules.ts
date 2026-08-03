@@ -24,7 +24,8 @@ export interface RandomSeedCondition extends BaseActionCondition {
 export interface ModuleStateCondition extends BaseActionCondition {
   type: 'module_state';
   targetModuleId: string;
-  expectedState: 'displayed' | 'hidden' | 'disabled' | 'completed' | 'has_value';
+  expectedState: 'displayed' | 'hidden' | 'disabled' | 'completed' | 'has_value' | 'value_equals';
+  expectedValue?: string;
 }
 
 export interface AlwaysCondition extends BaseActionCondition {
@@ -35,10 +36,10 @@ export interface NeverCondition extends BaseActionCondition {
   type: 'never';
 }
 
-export type ActionCondition = 
-  | RandomSeedCondition 
-  | ModuleStateCondition 
-  | AlwaysCondition 
+export type ActionCondition =
+  | RandomSeedCondition
+  | ModuleStateCondition
+  | AlwaysCondition
   | NeverCondition;
 
 export interface Page {
@@ -144,11 +145,11 @@ export interface CommentVotingModule extends ModuleBase {
   displayVoteStats?: string[]; // Which vote statistics to display: ["approve", "disapprove", "pass", "approval_rate", "score", "total"]
 }
 
-export type Module = 
-  | TextModule 
-  | LikertModule 
-  | SelectModule 
-  | DistributionModule 
+export type Module =
+  | TextModule
+  | LikertModule
+  | SelectModule
+  | DistributionModule
   | PlainTextModule
   | AIChatbotModule
   | FaceOfCrowdModule
@@ -188,7 +189,7 @@ export interface SpaceModule {
     maxComments?: number;
     sortBy?: 'votes' | 'time' | 'random' | 'votes_asc' | 'votes_desc' | 'score_asc' | 'score_desc';
     displayVoteStats?: string[]; // Which vote statistics to display: ["approve", "disapprove", "pass", "approval_rate", "score", "total"]
-    
+
     // Summarization settings for comments module
     enableSummarization?: boolean;
     summarizationModel?: string; // LLM model to use (e.g., 'gpt-4', 'gpt-3.5-turbo', 'gpt-5-latest')
@@ -196,32 +197,32 @@ export interface SpaceModule {
     includeVoteStatsInSummary?: boolean; // Whether to include voting statistics in the summary
     useGlobalApiKey?: string; // Key name of global API key to use for summarization
     apiKeyField?: string; // Custom API key for summarization
-    
+
     // For ai_summary module
     aiSummaryModel?: string; // LLM model to use for AI summary
     aiSummarySystemPrompt?: string; // System prompt for AI summary
     allowSystemPromptEdit?: boolean; // Allow public users to edit system prompt before generating summary
-    
+
     // For opinion_distribution module
     sourceLikertModuleId?: string;
     sourceSelectModuleId?: string;
     chartType?: 'pie' | 'bar' | 'doughnut';
     showPercentages?: boolean;
-    
+
     // For response_timeline module
     timeGranularity?: 'hour' | 'day' | 'week';
     showCumulative?: boolean;
-    
+
     // For response_status module
     showResponseRate?: boolean;
     showAverageTime?: boolean;
-    
+
     // For pure_display module
     content?: string;
     variant?: 'default' | 'info' | 'warning' | 'success';
-    
+
     // Common config
     width?: 'half' | 'full';
     height?: 'small' | 'medium' | 'large';
   };
-} 
+}

@@ -157,6 +157,10 @@ const ActionConditionConfig: React.FC<ActionConditionConfigProps> = ({
     }
   };
 
+  const getTargetModule = (condition: ModuleStateCondition): Module | undefined => {
+    return availableModules.find(module => module.id === condition.targetModuleId);
+  };
+
   const renderConditionConfig = (condition: ActionCondition) => {
     return (
       <Card key={condition.id} variant="outlined" sx={{ mb: 2 }}>
@@ -232,11 +236,21 @@ const ActionConditionConfig: React.FC<ActionConditionConfigProps> = ({
 
             {condition.type === 'module_state' && (
               <Box>
+                {(() => {
+                  const moduleCondition = condition as ModuleStateCondition;
+                  const targetModule = getTargetModule(moduleCondition);
+                  const supportsValueEquals = targetModule?.type === 'select';
+
+                  return (
+                    <>
                 <FormControl fullWidth size="small">
                   <InputLabel>Target Module</InputLabel>
                   <Select
-                    value={(condition as ModuleStateCondition).targetModuleId}
-                    onChange={(e) => updateCondition(condition.id, { targetModuleId: e.target.value })}
+                    value={moduleCondition.targetModuleId}
+                    onChange={(e) => updateCondition(condition.id, {
+                      targetModuleId: e.target.value,
+                      expectedValue: undefined,
+                    } as Partial<ModuleStateCondition>)}
                     label="Target Module"
                   >
                     {availableModules.map((module) => (
@@ -249,8 +263,11 @@ const ActionConditionConfig: React.FC<ActionConditionConfigProps> = ({
                 <FormControl fullWidth size="small" sx={{ mt: 1 }}>
                   <InputLabel>Expected State</InputLabel>
                   <Select
-                    value={(condition as ModuleStateCondition).expectedState}
-                    onChange={(e) => updateCondition(condition.id, { expectedState: e.target.value as 'displayed' | 'hidden' | 'disabled' | 'completed' | 'has_value' })}
+                    value={moduleCondition.expectedState}
+                    onChange={(e) => updateCondition(condition.id, {
+                      expectedState: e.target.value as ModuleStateCondition['expectedState'],
+                      expectedValue: e.target.value === 'value_equals' ? moduleCondition.expectedValue : undefined,
+                    } as Partial<ModuleStateCondition>)}
                     label="Expected State"
                   >
                     <MenuItem value="displayed">Displayed</MenuItem>
@@ -258,8 +275,39 @@ const ActionConditionConfig: React.FC<ActionConditionConfigProps> = ({
                     <MenuItem value="disabled">Disabled</MenuItem>
                     <MenuItem value="completed">Completed</MenuItem>
                     <MenuItem value="has_value">Has Value</MenuItem>
+                    <MenuItem value="value_equals">Answer Equals</MenuItem>
                   </Select>
                 </FormControl>
+
+                {moduleCondition.expectedState === 'value_equals' && (
+                  <>
+                    {supportsValueEquals ? (
+                      <FormControl fullWidth size="small" sx={{ mt: 1 }}>
+                        <InputLabel>Expected Value</InputLabel>
+                        <Select
+                          value={moduleCondition.expectedValue || ''}
+                          onChange={(e) => updateCondition(condition.id, {
+                            expectedValue: e.target.value,
+                          } as Partial<ModuleStateCondition>)}
+                          label="Expected Value"
+                        >
+                          {(targetModule as any).options.map((option: string) => (
+                            <MenuItem key={option} value={option}>
+                              {option}
+                            </MenuItem>
+                          ))}
+                        </Select>
+                      </FormControl>
+                    ) : (
+                      <Alert severity="warning" sx={{ mt: 1 }}>
+                        Answer Equals is currently supported for Select modules only.
+                      </Alert>
+                    )}
+                  </>
+                )}
+                    </>
+                  );
+                })()}
               </Box>
             )}
 

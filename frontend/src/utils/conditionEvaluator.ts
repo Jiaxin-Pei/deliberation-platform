@@ -9,6 +9,7 @@ import {
 // Interface for module state information
 export interface ModuleState {
   id: string;
+  value?: any;
   isDisplayed: boolean;
   isHidden: boolean;
   isDisabled: boolean;
@@ -47,6 +48,18 @@ export class SeededRandom {
     this.seed = (this.seed * 9301 + 49297) % 233280;
     return this.seed / 233280;
   }
+}
+
+function matchesExpectedValue(actualValue: any, expectedValue?: string): boolean {
+  if (expectedValue === undefined || expectedValue === null) {
+    return false;
+  }
+
+  if (Array.isArray(actualValue)) {
+    return actualValue.some(value => String(value) === expectedValue);
+  }
+
+  return String(actualValue) === expectedValue;
 }
 
 // Evaluate a single condition
@@ -96,6 +109,8 @@ export function evaluateCondition(
           return moduleState.isCompleted;
         case 'has_value':
           return moduleState.hasValue;
+        case 'value_equals':
+          return matchesExpectedValue(moduleState.value, moduleCondition.expectedValue);
         default:
           return false;
       }
@@ -140,15 +155,18 @@ export function createModuleState(
   isDisplayed: boolean = true,
   isDisabled: boolean = false
 ): ModuleState {
-  const hasValue = moduleValues[module.id] !== undefined && 
-    moduleValues[module.id] !== null && 
-    moduleValues[module.id] !== '';
+  const value = moduleValues[module.id];
+  const hasValue = value !== undefined &&
+    value !== null &&
+    value !== '' &&
+    (!Array.isArray(value) || value.length > 0);
 
   // Consider a module completed if it has a value and is required, or if it's not required
   const isCompleted = hasValue || !module.required;
 
   return {
     id: module.id,
+    value,
     isDisplayed,
     isHidden: !isDisplayed,
     isDisabled,

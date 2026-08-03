@@ -3,10 +3,10 @@ FROM node:16-alpine as build
 
 WORKDIR /app
 
-# Copy package.json and package-lock.json
-COPY package*.json ./
+# Copy package.json, package-lock.json, and npm config
+COPY package*.json .npmrc ./
 
-# Install dependencies
+# Install dependencies (legacy-peer-deps needed: react-scripts 5.x vs typescript 5.x)
 RUN npm ci
 
 # Copy the rest of the app

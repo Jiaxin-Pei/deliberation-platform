@@ -46,7 +46,7 @@ const generateSessionId = (): string => {
 const shuffleArrayWithSeed = (array: string[], seed: string): string[] => {
   const shuffled = [...array];
   const rng = new SeededRandom(seed);
-  
+
   for (let i = shuffled.length - 1; i > 0; i--) {
     const j = Math.floor(rng.next() * (i + 1));
     [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
@@ -156,32 +156,32 @@ const Participate: React.FC = () => {
   const [pageVisitTimestamps, setPageVisitTimestamps] = useState<Record<number, string>>({});
   const [moduleDisabledState, setModuleDisabledState] = useState<Record<string, boolean>>({});
   const [randomConditionResults, setRandomConditionResults] = useState<Record<string, boolean>>({});
-  
+
   // Add state for module randomization per page
   const [randomizedModuleOrders, setRandomizedModuleOrders] = useState<Record<number, string[]>>({});
-  
+
   // Add state for participation flow phases
   const [participationPhase, setParticipationPhase] = useState<'landing' | 'deliberation' | 'exit'>('landing');
-  
+
   // Add state for access control
   const [accessCodeEntry, setAccessCodeEntry] = useState('');
   const [accessCodeError, setAccessCodeError] = useState('');
   const [accessGranted, setAccessGranted] = useState(false);
   const [enteredAccessCode, setEnteredAccessCode] = useState('');
-  
+
   // Add state for minimum time tracking
   const [pageStartTime, setPageStartTime] = useState<number | null>(null);
   const [currentTime, setCurrentTime] = useState<number>(Date.now());
-  
+
   // Add state for one-by-one module navigation within pages
   const [currentModuleIndexInPage, setCurrentModuleIndexInPage] = useState<Record<number, number>>({});
-  
+
   const theme = useTheme();
 
   // Track page start time when page changes
   useEffect(() => {
     setPageStartTime(Date.now());
-    
+
     // Reset module index to 0 when page changes
     if (!(currentPage in currentModuleIndexInPage)) {
       setCurrentModuleIndexInPage(prev => ({
@@ -203,10 +203,10 @@ const Participate: React.FC = () => {
   // Helper function to check if minimum time requirement is met
   const isMinimumTimeMet = (): boolean => {
     if (!deliberation?.config.pages || !pageStartTime) return true;
-    
+
     const currentPageData = deliberation.config.pages.find(p => p.order === currentPage);
     if (!currentPageData?.minimumTimeSeconds) return true;
-    
+
     const timeSpent = Math.floor((currentTime - pageStartTime) / 1000);
     return timeSpent >= currentPageData.minimumTimeSeconds;
   };
@@ -214,10 +214,10 @@ const Participate: React.FC = () => {
   // Helper function to get remaining time
   const getRemainingTime = (): number => {
     if (!deliberation?.config.pages || !pageStartTime) return 0;
-    
+
     const currentPageData = deliberation.config.pages.find(p => p.order === currentPage);
     if (!currentPageData?.minimumTimeSeconds) return 0;
-    
+
     const timeSpent = Math.floor((currentTime - pageStartTime) / 1000);
     return Math.max(0, currentPageData.minimumTimeSeconds - timeSpent);
   };
@@ -225,17 +225,17 @@ const Participate: React.FC = () => {
   // Function to evaluate random conditions once and cache results
   const evaluateAndCacheRandomConditions = (modules: Module[], sessionId: string) => {
     const randomResults: Record<string, boolean> = {};
-    
+
     modules.forEach(module => {
       if (module.actionConditions) {
         module.actionConditions.forEach(condition => {
           if (condition.type === 'random_seed') {
             const conditionKey = `${module.id}_${condition.id}`;
-            
+
             // Only evaluate if not already cached
             if (!(conditionKey in randomConditionResults)) {
               const randomCondition = condition as any; // RandomSeedCondition
-              
+
               // Use seeded random based on sessionId, moduleId, and condition id
               const seedString = `${sessionId}_${module.id}_${condition.id}`;
               const seededRandom = new SeededRandom(seedString);
@@ -245,7 +245,7 @@ const Participate: React.FC = () => {
         });
       }
     });
-    
+
     // Update cached results
     if (Object.keys(randomResults).length > 0) {
       setRandomConditionResults(prev => ({ ...prev, ...randomResults }));
@@ -256,7 +256,7 @@ const Participate: React.FC = () => {
   const initializeRandomizedOrders = (config: DeliberationConfig, currentSessionId: string) => {
     const randomizedOrders: Record<number, string[]> = {};
     const sessionKey = `randomized_orders_${id}_${currentSessionId}`;
-    
+
     // Try to load existing randomized orders from localStorage
     const storedOrders = localStorage.getItem(sessionKey);
     if (storedOrders) {
@@ -266,16 +266,16 @@ const Participate: React.FC = () => {
         console.warn('Failed to parse stored randomized orders:', e);
       }
     }
-    
+
     // Generate randomized orders for pages that need them
     for (let pageIndex = 0; pageIndex < config.totalPages; pageIndex++) {
       const pageConfig = config.pages?.find(p => p.order === pageIndex);
       const shouldRandomize = pageConfig?.randomizeModules === true;
-      
+
       if (shouldRandomize && (!randomizedOrders[pageIndex] || randomizedOrders[pageIndex].length === 0)) {
         // Get modules for this page - they're stored in pageConfig.modules
         const moduleIds = pageConfig?.modules || [];
-        
+
         if (moduleIds.length > 0) {
           // Create deterministic randomized order using session ID as seed
           const seedForPage = `${currentSessionId}_page_${pageIndex}`;
@@ -283,7 +283,7 @@ const Participate: React.FC = () => {
         }
       }
     }
-    
+
     // Store randomized orders in localStorage and state
     localStorage.setItem(sessionKey, JSON.stringify(randomizedOrders));
     setRandomizedModuleOrders(randomizedOrders);
@@ -345,10 +345,10 @@ const Participate: React.FC = () => {
               // Evaluate module state conditions dynamically
               const moduleCondition = condition as any; // ModuleStateCondition
               const targetModule = modules.find(m => m.id === moduleCondition.targetModuleId);
-              
+
               if (targetModule) {
                 const targetValue = moduleValues[moduleCondition.targetModuleId];
-                
+
                 switch (moduleCondition.expectedState) {
                   case 'displayed':
                     conditionResult = moduleVisibility[moduleCondition.targetModuleId] !== false;
@@ -364,6 +364,9 @@ const Participate: React.FC = () => {
                     // Improved value checking for different module types
                     conditionResult = isModuleCompleted(targetModule, targetValue);
                     break;
+                  case 'value_equals':
+                    conditionResult = matchesExpectedValue(targetValue, moduleCondition.expectedValue);
+                    break;
                   default:
                     conditionResult = false;
                 }
@@ -372,7 +375,7 @@ const Participate: React.FC = () => {
 
             // Apply the action based on condition result
             const actionToApply = conditionResult ? condition.action : condition.elseAction;
-            
+
             if (actionToApply) {
               const currentVisibility = moduleVisibility[module.id];
               const currentDisabledState = moduleDisabledState[module.id];
@@ -405,6 +408,20 @@ const Participate: React.FC = () => {
     }
 
     return { moduleVisibility, moduleDisabledState };
+  };
+
+  // Helper function to compare module values for answer-based conditions.
+  // Single-select modules store a string; multi-select modules store a string array.
+  const matchesExpectedValue = (actualValue: any, expectedValue?: string): boolean => {
+    if (expectedValue === undefined || expectedValue === null) {
+      return false;
+    }
+
+    if (Array.isArray(actualValue)) {
+      return actualValue.some(value => String(value) === expectedValue);
+    }
+
+    return String(actualValue) === expectedValue;
   };
 
   // Helper function to check if a module is completed based on its type and value
@@ -446,18 +463,18 @@ const Participate: React.FC = () => {
   const getPageConfig = (pageIndex: number) => {
     return deliberation?.config.pages?.find(p => p.order === pageIndex);
   };
-  
+
   // Function to check if a page is in one-by-one display mode
   const isOneByOneMode = (pageIndex: number): boolean => {
     const pageConfig = getPageConfig(pageIndex);
     return pageConfig?.displayMode === 'one-by-one';
   };
-  
+
   // Function to get current module index for a page (default to 0)
   const getCurrentModuleIndex = (pageIndex: number): number => {
     return currentModuleIndexInPage[pageIndex] || 0;
   };
-  
+
   // Function to navigate to next module within a page
   const handleNextModule = (pageIndex: number) => {
     const pageModules = getOrderedModulesForPage(pageIndex);
@@ -469,7 +486,7 @@ const Participate: React.FC = () => {
       }));
     }
   };
-  
+
   // Function to navigate to previous module within a page
   const handlePrevModule = (pageIndex: number) => {
     const currentIndex = getCurrentModuleIndex(pageIndex);
@@ -480,18 +497,18 @@ const Participate: React.FC = () => {
       }));
     }
   };
-  
+
   // Function to find the first unfinished required module on a page
   const findFirstUnfinishedModuleIndex = (pageIndex: number): number | null => {
     const pageModules = getOrderedModulesForPage(pageIndex);
-    
+
     for (let i = 0; i < pageModules.length; i++) {
       const module = pageModules[i];
       if (module.required || (module.type === 'ai_chatbot' && (module as any).minRounds > 0)) {
         const moduleData = moduleValues[module.id];
         const value = moduleData?.value;
         let isComplete = false;
-        
+
         switch (module.type) {
           case 'text':
             isComplete = value && value.trim() !== '';
@@ -518,13 +535,13 @@ const Participate: React.FC = () => {
             isComplete = value !== undefined && value !== null && value !== '';
             break;
         }
-        
+
         if (!isComplete) {
           return i;
         }
       }
     }
-    
+
     return null;
   };
 
@@ -537,38 +554,38 @@ const Participate: React.FC = () => {
     }
     return allModules;
   };
-  
+
   // Function to get ordered modules for a page (with randomization if enabled)
   const getOrderedModulesForPage = (pageIndex: number): Module[] => {
     if (!deliberation?.config) return [];
-    
+
     // Get all modules for this page by pageIndex
     const allPageModules = deliberation.config.modules.filter(m => m.pageIndex === pageIndex);
-    
+
     // Apply action conditions to determine module visibility (but don't update state during render)
     // Only apply conditions if sessionId is available to prevent issues during initialization
     let visiblePageModules = allPageModules;
-    
+
     if (sessionId) {
       const { moduleVisibility } = evaluateConditionsWithCache(
         deliberation.config.modules,
         currentModuleValues,
         sessionId
       );
-      
+
       // Filter out hidden modules
       visiblePageModules = allPageModules.filter(m => moduleVisibility[m.id] !== false);
     }
-    
+
     // Check if this page has randomization enabled
     const pageConfig = deliberation.config.pages?.find(p => p.order === pageIndex);
     const shouldRandomize = pageConfig?.randomizeModules === true;
-    
+
     if (shouldRandomize && randomizedModuleOrders[pageIndex]) {
       // Use randomized order
       const randomOrder = randomizedModuleOrders[pageIndex];
       const orderedModules: Module[] = [];
-      
+
       // Add modules in the randomized order (only visible ones)
       randomOrder.forEach(moduleId => {
         const module = visiblePageModules.find(m => m.id === moduleId);
@@ -576,21 +593,21 @@ const Participate: React.FC = () => {
           orderedModules.push(module);
         }
       });
-      
+
       // Add any visible modules that weren't in the randomized order (fallback)
       visiblePageModules.forEach(module => {
         if (!orderedModules.find(m => m.id === module.id)) {
           orderedModules.push(module);
         }
       });
-      
+
       return orderedModules;
     } else {
       // Use original order (only visible modules)
       return visiblePageModules;
     }
   };
-  
+
   // Define module highlight animation styles
   const moduleHighlightStyles = `
     @keyframes moduleHighlight {
@@ -598,20 +615,20 @@ const Participate: React.FC = () => {
       70% { box-shadow: 0 0 0 10px rgba(255, 152, 0, 0); }
       100% { box-shadow: 0 0 0 0 rgba(255, 152, 0, 0); }
     }
-    
+
     .module-highlight {
       border-color: ${theme.palette.warning.main} !important;
       box-shadow: 0 0 8px 0 ${theme.palette.warning.main} !important;
       animation: moduleHighlight 2s ease-in-out;
     }
   `;
-  
+
   // Insert style tag for the module highlight animation
   useEffect(() => {
     const styleElement = document.createElement('style');
     styleElement.textContent = moduleHighlightStyles;
     document.head.appendChild(styleElement);
-    
+
     return () => {
       document.head.removeChild(styleElement);
     };
@@ -640,7 +657,7 @@ const Participate: React.FC = () => {
   const showReview = deliberation?.config.showReview ?? true;
   const isReviewPage = showReview && currentPage === totalPages;
   const isCompletionPage = !showReview && currentPage === totalPages;
-  
+
   // For progress calculation, don't include the review/submission page
   // Regular pages: 0 to totalPages-1, Review page: totalPages
   const progressPercentage = (isReviewPage || isCompletionPage)
@@ -665,10 +682,10 @@ const Participate: React.FC = () => {
     }
 
     const url = new URL(baseUrl);
-    
+
     // Get the same vote and opinion values that would be submitted
     let defaultVote = "";
-    const firstVoteModule = deliberation?.config.modules.find(m => 
+    const firstVoteModule = deliberation?.config.modules.find(m =>
       m.type === 'likert' || m.type === 'select');
     if (firstVoteModule && moduleValues[firstVoteModule.id]) {
       defaultVote = String(moduleValues[firstVoteModule.id].value);
@@ -682,7 +699,7 @@ const Participate: React.FC = () => {
 
     // Get the most current session ID (in case it was refreshed during submission)
     const currentSessionId = localStorage.getItem(`deliberation_session_${id}`) || sessionId;
-    
+
     // Prepare available variables from response data
     const availableVariables: Record<string, any> = {
       session_id: currentSessionId,
@@ -700,7 +717,7 @@ const Participate: React.FC = () => {
     Object.keys(moduleValues).forEach((moduleId) => {
       const moduleValue = moduleValues[moduleId];
       let responseValue = moduleValue;
-      
+
       if (moduleValue && typeof moduleValue === 'object') {
         // For modules that store value in a 'value' property
         if ('value' in moduleValue) {
@@ -719,31 +736,31 @@ const Participate: React.FC = () => {
           responseValue = JSON.stringify(moduleValue);
         }
       }
-      
+
       // Handle empty or null values
       if (responseValue === null || responseValue === undefined || responseValue === '') {
         responseValue = null; // Will be converted to 'unknown' later
       }
-      
+
       // Use the module ID as the key to avoid conflicts with base variables
       availableVariables[`module_${moduleId}`] = responseValue;
     });
 
     // Add URL parameters based on configured arguments
     const addedParams = new Set<string>();
-    
+
     urlArgs.forEach((arg: any) => {
       if (arg.name && arg.variable && availableVariables[arg.variable] !== undefined) {
         // Validate parameter name format
         const isValidName = /^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(arg.name) && arg.name.length <= 50;
-        
+
         // Skip invalid names or duplicates
         if (!isValidName || addedParams.has(arg.name)) {
           return;
         }
-        
+
         const value = availableVariables[arg.variable];
-        
+
         // Handle different value types appropriately
         let paramValue: string;
         if (value === null || value === undefined || value === '') {
@@ -757,7 +774,7 @@ const Participate: React.FC = () => {
           const stringValue = String(value).trim();
           paramValue = stringValue === '' ? 'unknown' : stringValue;
         }
-        
+
         // Always add the parameter (now with 'unknown' as fallback)
         url.searchParams.set(arg.name, paramValue);
         addedParams.add(arg.name);
@@ -766,7 +783,7 @@ const Participate: React.FC = () => {
 
     return url.toString();
   };
-  
+
   useEffect(() => {
     // Generate or retrieve session ID
     const storedSessionId = localStorage.getItem(`deliberation_session_${id}`);
@@ -784,10 +801,10 @@ const Participate: React.FC = () => {
     if (deliberation?.config && sessionId) {
       // Step 1: Initialize randomized orders first
       initializeRandomizedOrders(deliberation.config, sessionId);
-      
+
       // Step 2: Cache random conditions
       evaluateAndCacheRandomConditions(deliberation.config.modules, sessionId);
-      
+
       // Step 3: Initialize module values with defaults (only if not already initialized)
       setModuleValues(prevValues => {
         // Only initialize if we don't have values yet
@@ -797,7 +814,7 @@ const Participate: React.FC = () => {
             initialValues[module.id] = {
               // Module configuration
               ...module,
-              
+
               // Module value
               value: getDefaultValueForModule(module)
             };
@@ -834,7 +851,7 @@ const Participate: React.FC = () => {
       const hasChanged = Object.keys(newDisabledState).some(
         moduleId => prevState[moduleId] !== newDisabledState[moduleId]
       ) || Object.keys(prevState).length !== Object.keys(newDisabledState).length;
-      
+
       return hasChanged ? newDisabledState : prevState;
     });
   }, [deliberation, currentModuleValues, sessionId, randomConditionResults]);
@@ -848,16 +865,16 @@ const Participate: React.FC = () => {
         // Don't pass access code initially so participants can see the landing page
         const response = await apiService.getPublicDeliberation(id || '');
         setDeliberation(response.data);
-        
+
         // Set initial participation phase based on landing page configuration
         const hasLandingPage = response.data.config.landingPage?.enabled === true;
-        const hasGroupAccess = response.data.config.accessControl?.type === 'group_code' && 
+        const hasGroupAccess = response.data.config.accessControl?.type === 'group_code' &&
                                response.data.config.accessControl?.groups?.length > 0;
         const hasIndividualAccess = response.data.config.accessControl?.type === 'individual_participation_code';
-        
+
         // Check if deliberation content was filtered out (no modules means access not granted)
         const contentFiltered = (hasGroupAccess || hasIndividualAccess) && (!response.data.config.modules || response.data.config.modules.length === 0);
-        
+
         // If access control is configured, check the access first
         if (hasGroupAccess || hasIndividualAccess) {
           setParticipationPhase('landing'); // Always show landing first for access control
@@ -870,7 +887,7 @@ const Participate: React.FC = () => {
           setParticipationPhase(hasLandingPage ? 'landing' : 'deliberation');
           setAccessGranted(true); // Grant access for public deliberations
         }
-        
+
         // Note: Module values initialization moved to after sessionId is available
         // to ensure proper condition evaluation order
 
@@ -880,11 +897,11 @@ const Participate: React.FC = () => {
           const faceOfCrowdModules = response.data.config.modules.filter(
             (module: Module) => module.type === 'face_of_crowd'
           );
-          
+
           // For each Face of Crowd module, fetch responses for its source Likert module
           const responsePromises: Promise<void>[] = [];
           const modulesWithResponses: Record<string, any[]> = {};
-          
+
           for (const faceModule of faceOfCrowdModules) {
             const sourceLikertId = (faceModule as any).sourceLikertModule;
             if (sourceLikertId) {
@@ -892,7 +909,7 @@ const Participate: React.FC = () => {
               const responsePromise = fetchModuleResponses(sourceLikertId).then(responses => {
                 if (responses.length > 0) {
                   console.log(`Got ${responses.length} responses for Likert module ${sourceLikertId}`);
-                  
+
                   // Process the responses to ensure they're in the format expected by FaceOfCrowdModule
                   const processedResponses = responses.map(response => {
                     // If it's already a simple number, use it directly
@@ -915,7 +932,7 @@ const Participate: React.FC = () => {
                     // Default fallback
                     return response;
                   });
-                  
+
                   modulesWithResponses[sourceLikertId] = processedResponses;
                   console.log(`Processed responses for module ${sourceLikertId}:`, processedResponses);
                 } else {
@@ -925,7 +942,7 @@ const Participate: React.FC = () => {
               responsePromises.push(responsePromise);
             }
           }
-          
+
           // Wait for all response data to be fetched
           if (responsePromises.length > 0) {
             await Promise.all(responsePromises);
@@ -960,7 +977,7 @@ const Participate: React.FC = () => {
         return null; // Plain text modules don't need user input
       case 'ai_chatbot':
         // For AI chatbot, initialize with empty messages array and round counter
-        return { 
+        return {
           messages: [],
           round: 1,
           completed: false,
@@ -993,14 +1010,14 @@ const Participate: React.FC = () => {
     let valid = true;
     let firstIncompleteModuleId = '';
     const newModuleErrors: Record<string, string> = {};
-    
+
     for (const module of currentPageModules) {
       if (module.required || (module.type === 'ai_chatbot' && (module as any).minRounds > 0)) {
         const moduleData = moduleValues[module.id];
         const value = moduleData?.value;
         let moduleValid = true;
         let errorMessage = '';
-        
+
         switch (module.type) {
           case 'text':
             if (!value || value.trim() === '') {
@@ -1040,7 +1057,7 @@ const Participate: React.FC = () => {
             const voteCount = value ? Object.keys(value).filter(k => !k.startsWith('_')).length : 0;
             const commentCount = value && value._commentCount ? value._commentCount : 0;
             const requiredVotes = Math.min(minVotes, commentCount);
-            
+
             if (voteCount < requiredVotes) {
               moduleValid = false;
               if (commentCount < minVotes) {
@@ -1064,14 +1081,14 @@ const Participate: React.FC = () => {
                 moduleValid = false;
                 errorMessage = `Please complete at least ${requiredRounds} conversation rounds.`;
               }
-              
+
               if (moduleValid && value.round > 0) {
                 moduleValues[module.id].value.completed = true;
               }
             }
             break;
         }
-        
+
         if (!moduleValid) {
           if (valid) {
             firstIncompleteModuleId = module.id;
@@ -1081,17 +1098,17 @@ const Participate: React.FC = () => {
         }
       }
     }
-    
+
     setFirstIncompleteModuleId(firstIncompleteModuleId);
     setModuleErrors(newModuleErrors);
-    
+
     return { isValid: valid, incompleteModuleId: firstIncompleteModuleId };
   };
 
   const handleNext = () => {
     const { isValid, incompleteModuleId } = validateCurrentPage();
     setPageValid(isValid);
-    
+
     if (!isValid) {
       // If in one-by-one mode, jump to the first unfinished module
       if (isOneByOneMode(currentPage)) {
@@ -1104,26 +1121,26 @@ const Participate: React.FC = () => {
           return;
         }
       }
-      
+
       // For all-at-once mode, scroll to and highlight the first incomplete module
       setTimeout(() => {
         const moduleElement = document.getElementById(`module-${incompleteModuleId}`);
         if (moduleElement) {
           moduleElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          
+
           // Add a highlight animation
           moduleElement.classList.add('module-highlight');
-          
+
           // Remove highlight after animation completes
           setTimeout(() => {
             moduleElement.classList.remove('module-highlight');
           }, 2000);
         }
       }, 100);
-      
+
       return;
     }
-    
+
     // Check minimum time requirement
     if (!isMinimumTimeMet()) {
       // Show error message or scroll to timer
@@ -1131,15 +1148,15 @@ const Participate: React.FC = () => {
       const minutes = Math.floor(remainingTime / 60);
       const seconds = remainingTime % 60;
       const timeText = minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`;
-      
+
       // You could show a snackbar or alert here
       alert(`Please spend at least ${timeText} more on this page before continuing.`);
       return;
     }
-    
+
     // Clear module errors when successfully moving to next page
     setModuleErrors({});
-    
+
     if (currentPage < (deliberation?.config.totalPages || 1) - 1) {
       setCurrentPage(prev => prev + 1);
       window.scrollTo(0, 0);
@@ -1170,7 +1187,7 @@ const Participate: React.FC = () => {
       setSessionId(newSessionId);
       // Get a default vote value from the first likert or select module if available
       let defaultVote = "";
-      const firstVoteModule = deliberation.config.modules.find(m => 
+      const firstVoteModule = deliberation.config.modules.find(m =>
         m.type === 'likert' || m.type === 'select');
       if (firstVoteModule && moduleValues[firstVoteModule.id]) {
         defaultVote = String(moduleValues[firstVoteModule.id].value);
@@ -1191,7 +1208,7 @@ const Participate: React.FC = () => {
 
       // Add page visit timestamps to metadata
       responseMetadata._page_visits = pageVisitTimestamps;
-      
+
       // Add participation URL to metadata
       responseMetadata._participation_url = window.location.href;
 
@@ -1205,7 +1222,7 @@ const Participate: React.FC = () => {
 
         // Create comprehensive module status metadata
         const moduleStatusMetadata: Record<string, any> = {};
-        
+
         deliberation.config.modules.forEach(module => {
           const moduleStatus = {
             id: module.id,
@@ -1214,11 +1231,11 @@ const Participate: React.FC = () => {
             pageIndex: module.pageIndex,
             isVisible: moduleVisibility[module.id] !== false,
             isDisabled: moduleDisabledState[module.id] === true,
-            hasValue: moduleValues[module.id]?.value !== undefined && 
-                     moduleValues[module.id]?.value !== null && 
+            hasValue: moduleValues[module.id]?.value !== undefined &&
+                     moduleValues[module.id]?.value !== null &&
                      moduleValues[module.id]?.value !== '',
-            isCompleted: (moduleValues[module.id]?.value !== undefined && 
-                         moduleValues[module.id]?.value !== null && 
+            isCompleted: (moduleValues[module.id]?.value !== undefined &&
+                         moduleValues[module.id]?.value !== null &&
                          moduleValues[module.id]?.value !== '') || !module.required,
             conditions: module.actionConditions ? module.actionConditions.map(condition => {
               // Evaluate each condition and record the result
@@ -1265,7 +1282,7 @@ const Participate: React.FC = () => {
               };
             }) : []
           };
-          
+
           moduleStatusMetadata[module.id] = moduleStatus;
         });
 
@@ -1274,9 +1291,9 @@ const Participate: React.FC = () => {
         responseMetadata._random_condition_results = randomConditionResults;
         responseMetadata._randomized_module_orders = randomizedModuleOrders;
       }
-      
+
       // Add access control information to metadata
-      // Note: The backend will set the proper access control metadata, 
+      // Note: The backend will set the proper access control metadata,
       // including group name, since it has access to the real codes
       if (deliberation.config.accessControl?.type === 'group_code' && enteredAccessCode) {
         responseMetadata._access_control = {
@@ -1305,7 +1322,7 @@ const Participate: React.FC = () => {
         opinion_text: defaultOpinion || "", // Opinion text is optional
         response_metadata: responseMetadata  // This matches what the backend model expects
       }, enteredAccessCode || undefined);
-      
+
       setSubmitted(true);
       // Show exit page or set phase to exit
       handleShowExitPage();
@@ -1339,32 +1356,32 @@ const Participate: React.FC = () => {
       setAccessGranted(true);
       return true;
     }
-    
+
     if (deliberation.config.accessControl.type === 'group_code') {
       const groups = deliberation.config.accessControl.groups || [];
       if (groups.length === 0) {
         setAccessGranted(true);
         return true;
       }
-      
+
       // Clear any previous error
       setAccessCodeError('');
-      
+
       // Validate the code by trying to fetch the deliberation with the access code
       try {
         const response = await apiService.getPublicDeliberation(id || '', accessCodeEntry.trim());
-        
+
         // Check if we got the full deliberation content (modules present)
         if (response.data.config.modules && response.data.config.modules.length > 0) {
           setAccessGranted(true);
           setEnteredAccessCode(accessCodeEntry.trim());
           setAccessCodeError('');
-          
+
           // Update the deliberation data with the full content
           setDeliberation(response.data);
-          
+
           // Note: Module values will be initialized by the main effect after sessionId is available
-          
+
           return true;
         } else {
           setAccessCodeError('Invalid participation code. Please try again.');
@@ -1380,26 +1397,26 @@ const Participate: React.FC = () => {
           return false;
         }
     }
-    
+
     if (deliberation.config.accessControl.type === 'individual_participation_code') {
       // Clear any previous error
       setAccessCodeError('');
-      
+
       // Validate the code by trying to fetch the deliberation with the participation code
       try {
         const response = await apiService.getPublicDeliberation(id || '', accessCodeEntry.trim());
-        
+
         // Check if we got the full deliberation content (modules present)
         if (response.data.config.modules && response.data.config.modules.length > 0) {
           setAccessGranted(true);
           setEnteredAccessCode(accessCodeEntry.trim());
           setAccessCodeError('');
-          
+
           // Update the deliberation data with the full content
           setDeliberation(response.data);
-          
+
           // Note: Module values will be initialized by the main effect after sessionId is available
-          
+
           return true;
         } else {
           setAccessCodeError('Invalid participation code. Please try again.');
@@ -1415,7 +1432,7 @@ const Participate: React.FC = () => {
         return false;
       }
     }
-    
+
     return false;
   };
 
@@ -1425,24 +1442,24 @@ const Participate: React.FC = () => {
     if (!accessGranted && !(await validateAccessCode())) {
       return;
     }
-    
+
     // If access code was just validated, the deliberation data is already updated in validateAccessCode
     // We just need to fetch module responses if any Face of Crowd modules exist
     if ((deliberation?.config.accessControl?.type === 'group_code' || deliberation?.config.accessControl?.type === 'individual_participation_code') && enteredAccessCode) {
       try {
         // Get the current deliberation data (it should be updated from validateAccessCode)
         const currentDeliberation = deliberation;
-        
+
                  // Also re-fetch module responses if any Face of Crowd modules exist
         if (currentDeliberation.config && currentDeliberation.config.modules) {
           const faceOfCrowdModules = currentDeliberation.config.modules.filter(
             (module: any) => module.type === 'face_of_crowd'
           );
-          
+
           if (faceOfCrowdModules.length > 0) {
             const responsePromises: Promise<void>[] = [];
             const modulesWithResponses: Record<string, any[]> = {};
-            
+
             for (const faceModule of faceOfCrowdModules) {
               const sourceLikertId = (faceModule as any).sourceLikertModule;
               if (sourceLikertId) {
@@ -1452,7 +1469,7 @@ const Participate: React.FC = () => {
                 responsePromises.push(responsePromise);
               }
             }
-            
+
             if (responsePromises.length > 0) {
               await Promise.all(responsePromises);
               setModuleResponses(modulesWithResponses);
@@ -1464,7 +1481,7 @@ const Participate: React.FC = () => {
         // Don't block the user from continuing if module responses fail
       }
     }
-    
+
     setParticipationPhase('deliberation');
     window.scrollTo(0, 0);
   };
@@ -1477,13 +1494,13 @@ const Participate: React.FC = () => {
 
   if (loading) {
     return (
-      <Box 
-        sx={{ 
-          display: 'flex', 
+      <Box
+        sx={{
+          display: 'flex',
           flexDirection: 'column',
-          justifyContent: 'center', 
-          alignItems: 'center', 
-          minHeight: '80vh' 
+          justifyContent: 'center',
+          alignItems: 'center',
+          minHeight: '80vh'
         }}
       >
         <CircularProgress size={60} thickness={4} />
@@ -1497,13 +1514,13 @@ const Participate: React.FC = () => {
   if (!deliberation) {
     return (
       <Container maxWidth="md" sx={{ py: 8 }}>
-        <Alert 
-          severity="error" 
+        <Alert
+          severity="error"
           variant="filled"
-          sx={{ 
+          sx={{
             py: 2,
-            borderRadius: 2, 
-            boxShadow: theme.shadows[3] 
+            borderRadius: 2,
+            boxShadow: theme.shadows[3]
           }}
         >
           Deliberation not found
@@ -1515,13 +1532,13 @@ const Participate: React.FC = () => {
   if (deliberation.status !== 'active') {
     return (
       <Container maxWidth="md" sx={{ py: 8 }}>
-        <Alert 
+        <Alert
           severity="info"
-          variant="filled" 
-          sx={{ 
+          variant="filled"
+          sx={{
             py: 2,
-            borderRadius: 2, 
-            boxShadow: theme.shadows[3] 
+            borderRadius: 2,
+            boxShadow: theme.shadows[3]
           }}
         >
           This deliberation is not currently active
@@ -1536,7 +1553,7 @@ const Participate: React.FC = () => {
     const needsGroupCode = accessControl?.type === 'group_code' && accessControl.groups.length > 0 && !accessGranted;
     const needsIndividualCode = accessControl?.type === 'individual_participation_code' && !accessGranted;
     const needsAccessCode = needsGroupCode || needsIndividualCode;
-    
+
     return (
       <Container maxWidth="md" sx={{ py: 8 }}>
         <Card elevation={3} sx={{ borderRadius: 3 }}>
@@ -1544,18 +1561,18 @@ const Participate: React.FC = () => {
             <Typography variant="h4" gutterBottom color="primary">
               {deliberation.config.landingPage.title}
             </Typography>
-            <Typography 
-              variant="body1" 
-              sx={{ 
-                mb: 4, 
-                maxWidth: 800, 
+            <Typography
+              variant="body1"
+              sx={{
+                mb: 4,
+                maxWidth: 800,
                 mx: 'auto',
                 whiteSpace: 'pre-wrap',
                 '& *': { maxWidth: '100%' }
               }}
               dangerouslySetInnerHTML={{ __html: deliberation.config.landingPage.content }}
             />
-            
+
             {needsAccessCode && (
               <Box sx={{ mb: 4, maxWidth: 400, mx: 'auto' }}>
                 <Typography variant="h6" gutterBottom>
@@ -1593,9 +1610,9 @@ const Participate: React.FC = () => {
                 />
               </Box>
             )}
-            
-            <Button 
-              variant="contained" 
+
+            <Button
+              variant="contained"
               size="large"
               onClick={handleStartDeliberation}
               sx={{ mt: 2 }}
@@ -1612,7 +1629,7 @@ const Participate: React.FC = () => {
   // Render exit page
   if (participationPhase === 'exit' && submitted) {
     const exitPageConfig = deliberation?.config.finishingPage;
-    
+
     if (exitPageConfig?.enabled) {
       return (
         <Container maxWidth="md" sx={{ py: 8 }}>
@@ -1621,11 +1638,11 @@ const Participate: React.FC = () => {
               <Typography variant="h4" gutterBottom color="success.main">
                 {exitPageConfig.title}
               </Typography>
-              <Typography 
-                variant="body1" 
-                sx={{ 
-                  mb: 4, 
-                  maxWidth: 800, 
+              <Typography
+                variant="body1"
+                sx={{
+                  mb: 4,
+                  maxWidth: 800,
                   mx: 'auto',
                   whiteSpace: 'pre-wrap',
                   '& *': { maxWidth: '100%' }
@@ -1633,13 +1650,13 @@ const Participate: React.FC = () => {
                 dangerouslySetInnerHTML={{ __html: exitPageConfig.content }}
               />
               {exitPageConfig.buttonEnabled && exitPageConfig.buttonText && exitPageConfig.buttonUrl && (
-                <Button 
-                  variant="contained" 
+                <Button
+                  variant="contained"
                   color="primary"
                   size="large"
                   onClick={() => {
                     const redirectUrl = buildExitRedirectUrl(
-                      exitPageConfig.buttonUrl!, 
+                      exitPageConfig.buttonUrl!,
                       (exitPageConfig as any).buttonUrlArgs || []
                     );
                     window.open(redirectUrl, '_blank');
@@ -1666,7 +1683,7 @@ const Participate: React.FC = () => {
                 Your response has been recorded successfully.
               </Typography>
               <Typography variant="body1" sx={{ mb: 4, maxWidth: 600, mx: 'auto' }}>
-                Thank you for participating in this deliberation. Your input is valuable 
+                Thank you for participating in this deliberation. Your input is valuable
                 and will contribute to the discussion.
               </Typography>
             </CardContent>
@@ -1682,7 +1699,7 @@ const Participate: React.FC = () => {
     const needsGroupCode = accessControl?.type === 'group_code' && accessControl.groups.length > 0 && !accessGranted;
     const needsIndividualCode = accessControl?.type === 'individual_participation_code' && !accessGranted;
     const needsAccessCode = needsGroupCode || needsIndividualCode;
-    
+
     if (needsAccessCode) {
       return (
         <Container maxWidth="md" sx={{ py: 8 }}>
@@ -1694,7 +1711,7 @@ const Participate: React.FC = () => {
               <Typography variant="body1" sx={{ mb: 4 }}>
                 Please enter your participation code to access this deliberation.
               </Typography>
-              
+
               <Box sx={{ mb: 4, maxWidth: 400, mx: 'auto' }}>
                 <Typography variant="h6" gutterBottom>
                   Enter Participation Code
@@ -1730,9 +1747,9 @@ const Participate: React.FC = () => {
                   }}
                 />
               </Box>
-              
-              <Button 
-                variant="contained" 
+
+              <Button
+                variant="contained"
                 size="large"
                 onClick={handleStartDeliberation}
                 sx={{ mt: 2 }}
@@ -1764,54 +1781,54 @@ const Participate: React.FC = () => {
   };
 
   return (
-    <Container 
-      maxWidth="md" 
-      sx={{ 
-        py: { xs: 1, sm: 1 }, 
+    <Container
+      maxWidth="md"
+      sx={{
+        py: { xs: 1, sm: 1 },
         px: { xs: 0.5, sm: 2 },
         width: { xs: '100%' },
         maxWidth: { xs: '100%', sm: 'md' }
       }}
     >
-      <Paper 
-        elevation={3} 
-        sx={{ 
+      <Paper
+        elevation={3}
+        sx={{
           borderRadius: { xs: 0, sm: 3 },
           overflow: 'hidden',
           position: 'relative'
         }}
       >
         {/* Progress bar at the very top */}
-        <LinearProgress 
-          variant="determinate" 
-          value={progressPercentage} 
-          sx={{ 
-            height: 6, 
+        <LinearProgress
+          variant="determinate"
+          value={progressPercentage}
+          sx={{
+            height: 6,
             borderRadius: 0,
             '& .MuiLinearProgress-bar': {
               transition: 'transform 0.3s ease'
             }
-          }} 
+          }}
         />
-        
+
         {/* Mobile-friendly progress indicator with session ID */}
-        <Box sx={{ 
-          display: 'flex', 
-          justifyContent: 'space-between', 
+        <Box sx={{
+          display: 'flex',
+          justifyContent: 'space-between',
           alignItems: 'center',
-          px: 3, 
+          px: 3,
           py: 1,
           borderBottom: `1px solid ${alpha(theme.palette.divider, 0.1)}`
         }}>
           {/* Session ID display */}
-          <Tooltip 
+          <Tooltip
             title="Unique identifier for this participation session. Used for randomization and condition evaluation."
             arrow
             placement="bottom-start"
           >
-            <Typography 
-              variant="body2" 
-              sx={{ 
+            <Typography
+              variant="body2"
+              sx={{
                 fontWeight: 400,
                 color: 'text.secondary',
                 fontSize: { xs: '0.7rem', sm: '0.75rem' },
@@ -1822,37 +1839,37 @@ const Participate: React.FC = () => {
               Session: {sessionId || 'Loading...'}
             </Typography>
           </Tooltip>
-          
+
           {/* Progress indicator */}
-          <Typography 
-            variant="body2" 
-            sx={{ 
+          <Typography
+            variant="body2"
+            sx={{
               fontWeight: 500,
               color: 'text.secondary',
               fontSize: { xs: '0.75rem', sm: '0.875rem' }
             }}
           >
-            {isReviewPage 
+            {isReviewPage
               ? `Review & Submit (${Math.floor(progressPercentage)}% Complete)`
               : isCompletionPage
                 ? `Ready to Submit (${Math.floor(progressPercentage)}% Complete)`
                 : `Page ${currentPage + 1} of ${totalPages} (${Math.floor(progressPercentage)}% Complete)`}
           </Typography>
         </Box>
-        
+
         <Box sx={{ p: { xs: 2, md: 3 } }}>
-          <Typography 
-            variant="h4" 
+          <Typography
+            variant="h4"
             fontWeight="500"
             sx={{ mb: 1 }}
           >
             {deliberation.title}
           </Typography>
-          
+
           {!isReviewPage && !isCompletionPage && (
-            <Typography 
-              variant="body1" 
-              color="text.secondary" 
+            <Typography
+              variant="body1"
+              color="text.secondary"
               sx={{ mb: 4 }}
             >
               {deliberation.description}
@@ -1862,32 +1879,32 @@ const Participate: React.FC = () => {
           {isReviewPage ? (
             // Review page
             <Box>
-              <Typography 
-                variant="h5" 
-                sx={{ 
-                  mb: 3, 
-                  pb: 2, 
-                  borderBottom: `1px solid ${theme.palette.divider}` 
+              <Typography
+                variant="h5"
+                sx={{
+                  mb: 3,
+                  pb: 2,
+                  borderBottom: `1px solid ${theme.palette.divider}`
                 }}
               >
                 Review Your Responses
               </Typography>
-              
+
               {(() => {
                 // Apply visibility filtering before sorting - only show modules that were visible to the user
                 let modulesToShow = deliberation.config.modules;
-                
+
                 if (sessionId) {
                   const { moduleVisibility } = evaluateConditionsWithCache(
                     deliberation.config.modules,
                     currentModuleValues,
                     sessionId
                   );
-                  
+
                   // Filter out hidden modules
                   modulesToShow = deliberation.config.modules.filter(m => moduleVisibility[m.id] !== false);
                 }
-                
+
                 // Sort modules by pageIndex first, maintaining original order within pages
                 const sortedModules = [...modulesToShow].sort(
                   (a, b) => {
@@ -1895,7 +1912,7 @@ const Participate: React.FC = () => {
                       return a.pageIndex - b.pageIndex;
                     }
                     // Assuming original array order reflects order within the page
-                    return 0; 
+                    return 0;
                   }
                 );
 
@@ -1904,9 +1921,9 @@ const Participate: React.FC = () => {
                 return sortedModules.map((module, index) => {
                   // Check if we need to render a page header
                   const pageHeader = module.pageIndex !== currentPageIndex ? (
-                    <Typography 
-                      variant="h6" 
-                      sx={{ 
+                    <Typography
+                      variant="h6"
+                      sx={{
                         mt: currentPageIndex !== -1 ? 4 : 0, // Add top margin for subsequent pages
                         mb: 2,
                         pb: 1,
@@ -1916,23 +1933,23 @@ const Participate: React.FC = () => {
 {getPageTitle(module.pageIndex, deliberation.config)}
                     </Typography>
                   ) : null;
-                  
+
                   // Update the current page index *after* the check
                   currentPageIndex = module.pageIndex;
 
                   return (
                     <React.Fragment key={module.id}>
                       {pageHeader}
-                      <Card 
-                        variant="outlined" 
-                        sx={{ 
-                          mb: 3, 
+                      <Card
+                        variant="outlined"
+                        sx={{
+                          mb: 3,
                           borderRadius: 2,
                           borderColor: theme.palette.divider,
                           // Alternate background slightly for visual separation within a page if needed
-                          // backgroundColor: index % 2 === 0 ? 
-                          //   alpha(theme.palette.primary.light, 0.03) : 
-                          //   'background.paper' 
+                          // backgroundColor: index % 2 === 0 ?
+                          //   alpha(theme.palette.primary.light, 0.03) :
+                          //   'background.paper'
                           // Let's keep it simple for now
                           backgroundColor: 'background.paper'
                         }}
@@ -1941,13 +1958,13 @@ const Participate: React.FC = () => {
                           <Typography variant="h6" fontWeight="medium">
                             {module.title}
                           </Typography>
-                          
+
                           {module.description && (
-                            <Typography 
-                              variant="body2" 
+                            <Typography
+                              variant="body2"
                               color="text.secondary"
                               component="div"
-                              sx={{ 
+                              sx={{
                                 mb: 2,
                                 whiteSpace: 'pre-wrap',
                                 wordBreak: 'break-word',
@@ -1956,11 +1973,11 @@ const Participate: React.FC = () => {
                               dangerouslySetInnerHTML={{ __html: module.description }}
                             />
                           )}
-                          
-                          <Box 
-                            sx={{ 
-                              mt: 2, 
-                              p: 2, 
+
+                          <Box
+                            sx={{
+                              mt: 2,
+                              p: 2,
                               borderRadius: 2,
                               bgcolor: alpha(theme.palette.grey[100], 0.5), // Slightly different background for response
                               border: `1px solid ${theme.palette.divider}`
@@ -1995,21 +2012,21 @@ const Participate: React.FC = () => {
           ) : isCompletionPage ? (
             // Completion page when review is disabled
             <Box sx={{ textAlign: 'center', py: 6 }}>
-              <Typography 
-                variant="h5" 
-                sx={{ 
-                  mb: 3, 
+              <Typography
+                variant="h5"
+                sx={{
+                  mb: 3,
                   color: 'success.main',
                   fontWeight: 600
                 }}
               >
                 🎉 All Steps Complete!
               </Typography>
-              
-              <Typography 
-                variant="body1" 
-                color="text.secondary" 
-                sx={{ 
+
+              <Typography
+                variant="body1"
+                color="text.secondary"
+                sx={{
                   mb: 4,
                   maxWidth: 600,
                   mx: 'auto',
@@ -2019,8 +2036,8 @@ const Participate: React.FC = () => {
                 You have now finished all the steps. Please click the submit button to submit your response.
               </Typography>
 
-              <Box 
-                sx={{ 
+              <Box
+                sx={{
                   p: 3,
                   bgcolor: alpha(theme.palette.success.main, 0.1),
                   borderRadius: 2,
@@ -2040,31 +2057,31 @@ const Participate: React.FC = () => {
           ) : (
             // Regular module page
             <Box>
-              <Typography 
-                variant="h5" 
-                sx={{ 
-                  mb: 4, 
+              <Typography
+                variant="h5"
+                sx={{
+                  mb: 4,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between'
                 }}
               >
 {getPageTitle(currentPage, deliberation.config)}
-                <Typography 
-                  variant="body2" 
+                <Typography
+                  variant="body2"
                   color="text.secondary"
-                  sx={{ 
-                    fontSize: '0.875rem', 
-                    fontWeight: 'normal' 
+                  sx={{
+                    fontSize: '0.875rem',
+                    fontWeight: 'normal'
                   }}
                 >
-                  {isOneByOneMode(currentPage) 
+                  {isOneByOneMode(currentPage)
                     ? `${getCurrentModuleIndex(currentPage) + 1} of ${currentPageModules.length} module${currentPageModules.length !== 1 ? 's' : ''}`
                     : `${currentPageModules.length} module${currentPageModules.length !== 1 ? 's' : ''}`
                   }
                 </Typography>
               </Typography>
-              
+
               {!isReviewPage && !isCompletionPage && (
                 <Box>
                   {/* One-by-one navigation controls */}
@@ -2072,11 +2089,11 @@ const Participate: React.FC = () => {
                      const currentIndex = getCurrentModuleIndex(currentPage);
                      const firstUnfinishedIndex = findFirstUnfinishedModuleIndex(currentPage);
                      const hasUnfinishedModules = firstUnfinishedIndex !== null;
-                     
+
                      return (
-                       <Box sx={{ 
-                         display: 'flex', 
-                         justifyContent: 'space-between', 
+                       <Box sx={{
+                         display: 'flex',
+                         justifyContent: 'space-between',
                          alignItems: 'center',
                          mb: 3,
                          p: 2,
@@ -2088,7 +2105,7 @@ const Participate: React.FC = () => {
                            variant="outlined"
                            onClick={() => handlePrevModule(currentPage)}
                            disabled={currentIndex === 0}
-                           sx={{ 
+                           sx={{
                              px: 3,
                              borderRadius: 2,
                              textTransform: 'none'
@@ -2096,7 +2113,7 @@ const Participate: React.FC = () => {
                          >
                            Previous Module
                          </Button>
-                         
+
                          <Box sx={{ textAlign: 'center' }}>
                            <Typography variant="body2" color="text.secondary">
                              Module {currentIndex + 1} of {currentPageModules.length}
@@ -2110,12 +2127,12 @@ const Participate: React.FC = () => {
                              </Typography>
                            )}
                          </Box>
-                         
+
                          <Button
                            variant="outlined"
                            onClick={() => handleNextModule(currentPage)}
                            disabled={currentIndex === currentPageModules.length - 1}
-                           sx={{ 
+                           sx={{
                              px: 3,
                              borderRadius: 2,
                              textTransform: 'none'
@@ -2126,14 +2143,14 @@ const Participate: React.FC = () => {
                        </Box>
                      );
                    })()}
-                  
+
                   {currentPageModulesToDisplay.map((module, index) => {
                      // Check if this module is required and incomplete
                      const isRequired = module.required || (module.type === 'ai_chatbot' && (module as any).minRounds > 0);
                      const moduleData = moduleValues[module.id];
                      const value = moduleData?.value;
                      let isIncomplete = false;
-                     
+
                      if (isRequired) {
                        switch (module.type) {
                          case 'text':
@@ -2162,12 +2179,12 @@ const Participate: React.FC = () => {
                            break;
                        }
                      }
-                     
+
                      return (
-                       <Box 
+                       <Box
                          id={`module-${module.id}`}
-                         key={module.id} 
-                         sx={{ 
+                         key={module.id}
+                         sx={{
                            mb: 4,
                            position: 'relative',
                            ...(isOneByOneMode(currentPage) && isRequired && isIncomplete && {
@@ -2178,9 +2195,9 @@ const Participate: React.FC = () => {
                          }}
                        >
                       {moduleErrors[module.id] && (
-                        <Alert 
-                          severity="warning" 
-                          sx={{ 
+                        <Alert
+                          severity="warning"
+                          sx={{
                             mb: 2,
                             borderRadius: 2,
                             '& .MuiAlert-message': {
@@ -2211,13 +2228,13 @@ const Participate: React.FC = () => {
               )}
 
               {!isReviewPage && !isCompletionPage && currentPageModulesToDisplay.length === 0 && (
-                <Alert 
-                  severity="info" 
+                <Alert
+                  severity="info"
                   variant="outlined"
-                  sx={{ 
-                    mb: 3, 
+                  sx={{
+                    mb: 3,
                     p: 2,
-                    borderRadius: 2 
+                    borderRadius: 2
                   }}
                 >
                   This page has no questions. Click Next to continue.
@@ -2236,12 +2253,12 @@ const Participate: React.FC = () => {
               const isTimeMet = isMinimumTimeMet();
               const minutes = Math.floor(remainingTime / 60);
               const seconds = remainingTime % 60;
-              
+
               return (
                 <Box sx={{ mb: 3, textAlign: 'center' }}>
-                  <Alert 
+                  <Alert
                     severity={isTimeMet ? "success" : "info"}
-                    sx={{ 
+                    sx={{
                       display: 'inline-flex',
                       alignItems: 'center',
                       justifyContent: 'center',
@@ -2271,9 +2288,9 @@ const Participate: React.FC = () => {
             return null;
           })()}
 
-          <Box 
-            sx={{ 
-              display: 'flex', 
+          <Box
+            sx={{
+              display: 'flex',
               justifyContent: 'space-between'
             }}
           >
@@ -2281,7 +2298,7 @@ const Participate: React.FC = () => {
               variant="outlined"
               onClick={handleBack}
               disabled={currentPage === 0}
-              sx={{ 
+              sx={{
                 px: 3,
                 borderRadius: 2,
                 textTransform: 'none'
@@ -2289,14 +2306,14 @@ const Participate: React.FC = () => {
             >
               Back
             </Button>
-            
+
             {isReviewPage || isCompletionPage ? (
               <Button
                 variant="contained"
                 onClick={handleSubmit}
                 disabled={submitting}
                 color="primary"
-                sx={{ 
+                sx={{
                   px: 4,
                   py: 1.5,
                   borderRadius: 2,
@@ -2309,14 +2326,14 @@ const Participate: React.FC = () => {
             ) : (() => {
               const hasUnfinishedModules = findFirstUnfinishedModuleIndex(currentPage) !== null;
               const isOneByOne = isOneByOneMode(currentPage);
-              
+
               return (
                 <Button
                   variant="contained"
                   onClick={handleNext}
                   disabled={!isMinimumTimeMet()}
                   color="primary"
-                  sx={{ 
+                  sx={{
                     px: 4,
                     py: 1.5,
                     borderRadius: 2,
@@ -2344,8 +2361,8 @@ const Participate: React.FC = () => {
 
 // Helper function to render the response value based on module type
 const renderResponseValue = (
-  module: Module, 
-  value: any, 
+  module: Module,
+  value: any,
   moduleValues: Record<string, any> = {},
   theme?: any
 ): string | JSX.Element => {
@@ -2357,19 +2374,19 @@ const renderResponseValue = (
     case 'text':
       // For text modules, we should also process any module references that might be in the text
       return value ? processModuleReferences(value, moduleValues, module.id) : 'No text provided';
-    
+
     case 'likert':
       if ('steps' in module) {
         return `Rating: ${value} / ${module.steps}`;
       }
       return `${value}`;
-    
+
     case 'select':
       if (Array.isArray(value)) {
         return value.length > 0 ? value.join(', ') : 'No options selected';
       }
       return value || 'No option selected';
-    
+
     case 'distribution':
       if (typeof value === 'object' && value !== null) {
         return Object.entries(value)
@@ -2377,75 +2394,75 @@ const renderResponseValue = (
           .join(', ');
       }
       return 'No distribution provided';
-    
+
     case 'plaintext':
       // Plain text modules don't have a user response
       return 'Informational content only';
-    
+
     case 'comment_voting':
       if (typeof value === 'object' && value !== null) {
         // Filter out metadata fields (starting with _)
         const voteEntries = Object.entries(value).filter(([key]) => !key.startsWith('_'));
-        
+
         if (voteEntries.length === 0) {
           return 'No votes cast';
         }
-        
+
         // Count votes by type
         const voteCounts: Record<string, number> = {
           approve: 0,
           disapprove: 0,
           pass: 0
         };
-        
+
         voteEntries.forEach(([_, voteData]) => {
           if (voteData && typeof voteData === 'object' && 'type' in voteData) {
             const voteType = voteData.type as string;
             voteCounts[voteType] = (voteCounts[voteType] || 0) + 1;
           }
         });
-        
+
         // Get custom labels from module if available
         const approveLabel = (module as any).approveLabel || 'Approve';
         const disapproveLabel = (module as any).disapproveLabel || 'Disapprove';
         const passLabel = (module as any).passLabel || 'Pass';
-        
+
         // Calculate total votes and percentages
         const totalVotes = voteEntries.length;
         const approvePercent = Math.round((voteCounts.approve / totalVotes) * 100) || 0;
         const disapprovePercent = Math.round((voteCounts.disapprove / totalVotes) * 100) || 0;
         const passPercent = Math.round((voteCounts.pass / totalVotes) * 100) || 0;
-        
+
         return (
           <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
             <Typography variant="body1" sx={{ fontWeight: 'medium', mb: 1 }}>
               You voted on {voteEntries.length} comments:
             </Typography>
-            
+
             {/* Visual progress bar */}
             <Box sx={{ display: 'flex', height: 8, borderRadius: 4, overflow: 'hidden', mb: 1.5 }}>
               {approvePercent > 0 && (
-                <Box sx={{ 
-                  width: `${approvePercent}%`, 
+                <Box sx={{
+                  width: `${approvePercent}%`,
                   bgcolor: 'success.main',
                   borderRight: voteCounts.disapprove || voteCounts.pass ? '1px solid white' : 'none'
                 }} />
               )}
               {disapprovePercent > 0 && (
-                <Box sx={{ 
-                  width: `${disapprovePercent}%`, 
+                <Box sx={{
+                  width: `${disapprovePercent}%`,
                   bgcolor: 'error.main',
                   borderRight: voteCounts.pass ? '1px solid white' : 'none'
                 }} />
               )}
               {passPercent > 0 && (
-                <Box sx={{ 
-                  width: `${passPercent}%`, 
+                <Box sx={{
+                  width: `${passPercent}%`,
                   bgcolor: 'action.disabled'
                 }} />
               )}
             </Box>
-            
+
             <Box sx={{ display: 'flex', gap: 2, mb: 2 }}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
                 <ThumbUpIcon color="success" fontSize="small" />
@@ -2466,18 +2483,18 @@ const renderResponseValue = (
                 </Typography>
               </Box>
             </Box>
-            
+
             {/* Show individual comments and votes */}
             <Typography variant="subtitle2" sx={{ mt: 1, mb: 1 }}>
               Your votes on individual comments:
             </Typography>
-            
+
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               {voteEntries.map(([commentId, voteData]: [string, any]) => (
-                <Box 
+                <Box
                   key={commentId}
-                  sx={{ 
-                    p: 1.5, 
+                  sx={{
+                    p: 1.5,
                     borderRadius: 2,
                     border: '1px solid',
                     borderColor: theme ? alpha(theme.palette.divider, 0.1) : '#e0e0e0',
@@ -2488,8 +2505,8 @@ const renderResponseValue = (
                     <Typography variant="caption" color="text.secondary">
                       Comment ID: {commentId}
                     </Typography>
-                    <Box sx={{ 
-                      display: 'flex', 
+                    <Box sx={{
+                      display: 'flex',
                       alignItems: 'center',
                       px: 1.5,
                       py: 0.5,
@@ -2505,8 +2522,8 @@ const renderResponseValue = (
                       {voteData.type === 'approve' && <ThumbUpIcon color="success" fontSize="small" sx={{ mr: 0.5 }} />}
                       {voteData.type === 'disapprove' && <ThumbDownIcon color="error" fontSize="small" sx={{ mr: 0.5 }} />}
                       {voteData.type === 'pass' && <SkipNextIcon color="action" fontSize="small" sx={{ mr: 0.5 }} />}
-                      <Typography 
-                        variant="caption" 
+                      <Typography
+                        variant="caption"
                         fontWeight="medium"
                         color={(() => {
                           switch(voteData.type) {
@@ -2516,19 +2533,19 @@ const renderResponseValue = (
                           }
                         })()}
                       >
-                        {voteData.type === 'approve' ? approveLabel : 
+                        {voteData.type === 'approve' ? approveLabel :
                          voteData.type === 'disapprove' ? disapproveLabel : passLabel}
                       </Typography>
                     </Box>
                   </Box>
-                  
+
                   <Typography variant="body2">
                     {voteData.commentText || "Comment text not available"}
                   </Typography>
                 </Box>
               ))}
             </Box>
-            
+
             {value._commentCount && (
               <Typography variant="caption" color="text.secondary" sx={{ mt: 1 }}>
                 {value._commentCount > voteCounts.approve + voteCounts.disapprove + voteCounts.pass
@@ -2541,22 +2558,22 @@ const renderResponseValue = (
         );
       }
       return 'No votes cast';
-    
+
     case 'ai_chatbot':
       if (value && value.messages && Array.isArray(value.messages)) {
         const userMessages = value.messages.filter((m: {role: string, content: string}) => m.role === 'user');
         const assistantMessages = value.messages.filter((m: {role: string, content: string}) => m.role === 'assistant');
-        
+
         if (userMessages.length === 0) return 'No conversation yet';
-        
+
         // Show the full conversation instead of just a summary
         return (
           <Box sx={{ width: '100%' }}>
             {value.messages.filter((m: {role: string}) => m.role !== 'system').map((message: {role: string, content: string}, index: number) => (
-              <Box 
+              <Box
                 key={index}
-                sx={{ 
-                  display: 'flex', 
+                sx={{
+                  display: 'flex',
                   flexDirection: message.role === 'user' ? 'row-reverse' : 'row',
                   mb: 2
                 }}
@@ -2565,7 +2582,7 @@ const renderResponseValue = (
                   sx={{
                     p: 1.5,
                     maxWidth: '80%',
-                    backgroundColor: message.role === 'user' 
+                    backgroundColor: message.role === 'user'
                       ? (theme ? alpha(theme.palette.primary.light, 0.1) : '#f0f7ff')
                       : (theme ? alpha(theme.palette.secondary.light, 0.1) : '#f0f4f8'),
                     borderRadius: 2,
@@ -2590,10 +2607,10 @@ const renderResponseValue = (
         );
       }
       return 'No conversation recorded';
-    
+
     default:
       return JSON.stringify(value);
   }
 };
 
-export default Participate; 
+export default Participate;
