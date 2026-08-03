@@ -51,7 +51,8 @@ class RandomSeedCondition(BaseActionCondition):
 class ModuleStateCondition(BaseActionCondition):
     type: Literal[ActionConditionType.MODULE_STATE] = ActionConditionType.MODULE_STATE
     targetModuleId: str
-    expectedState: Literal["displayed", "hidden", "disabled", "completed", "has_value"]
+    expectedState: Literal["displayed", "hidden", "disabled", "completed", "has_value", "value_equals"]
+    expectedValue: Optional[str] = None
 
 class AlwaysCondition(BaseActionCondition):
     type: Literal[ActionConditionType.ALWAYS] = ActionConditionType.ALWAYS
@@ -145,10 +146,10 @@ class CommentVotingModule(ModuleBase):
     displayVoteStats: List[str] = Field(default_factory=list)  # Which vote statistics to display: ["approve", "disapprove", "pass", "approval_rate", "score", "total"]
 
 Module = Union[
-    TextModule, 
-    LikertModule, 
-    SelectModule, 
-    DistributionModule, 
+    TextModule,
+    LikertModule,
+    SelectModule,
+    DistributionModule,
     PlainTextModule,
     AIChatbotModule,
     FaceOfCrowdModule,
@@ -191,84 +192,84 @@ class DeliberationConfig(BaseModel):
             "groups": []
         }
     }, description="Space configuration for live deliberation status display")
-    
+
     @model_validator(mode='after')
     def validate_and_convert_modules(self):
         # Convert module dictionaries to proper module objects
         processed_modules = []
         module_ids = []
-        
+
         for module_data in self.modules:
             # Skip if not a dictionary or missing type
             if not isinstance(module_data, dict) or 'type' not in module_data:
                 processed_modules.append(module_data)
                 continue
-                
+
             # Check for duplicate module IDs
             module_id = module_data.get('id')
             if module_id:
                 if module_id in module_ids:
                     raise ValueError(f"Duplicate module ID found: '{module_id}'. Each module must have a unique ID.")
                 module_ids.append(module_id)
-                
+
             module_type = module_data.get('type')
             # Convert enum to string if needed
             if isinstance(module_type, ModuleType):
                 module_type = module_type.value
-            
+
             # Ensure all non-relevant fields are removed before validation
             if module_type == ModuleType.TEXT:
                 # Remove fields from other module types
                 keys_to_keep = set(TextModule.model_fields.keys())
                 filtered_data = {k: v for k, v in module_data.items() if k in keys_to_keep}
                 processed_modules.append(filtered_data)
-                
+
             elif module_type == ModuleType.LIKERT:
                 # Remove fields from other module types
                 keys_to_keep = set(LikertModule.model_fields.keys())
                 filtered_data = {k: v for k, v in module_data.items() if k in keys_to_keep}
                 processed_modules.append(filtered_data)
-                
+
             elif module_type == ModuleType.SELECT:
                 # Remove fields from other module types
                 keys_to_keep = set(SelectModule.model_fields.keys())
                 filtered_data = {k: v for k, v in module_data.items() if k in keys_to_keep}
                 processed_modules.append(filtered_data)
-                
+
             elif module_type == ModuleType.DISTRIBUTION:
                 # Remove fields from other module types
                 keys_to_keep = set(DistributionModule.model_fields.keys())
                 filtered_data = {k: v for k, v in module_data.items() if k in keys_to_keep}
                 processed_modules.append(filtered_data)
-                
+
             elif module_type == ModuleType.PLAINTEXT:
                 # Remove fields from other module types
                 keys_to_keep = set(PlainTextModule.model_fields.keys())
                 filtered_data = {k: v for k, v in module_data.items() if k in keys_to_keep}
                 processed_modules.append(filtered_data)
-                
+
             elif module_type == ModuleType.AI_CHATBOT:
                 # Remove fields from other module types
                 keys_to_keep = set(AIChatbotModule.model_fields.keys())
                 filtered_data = {k: v for k, v in module_data.items() if k in keys_to_keep}
                 processed_modules.append(filtered_data)
-                
+
             elif module_type == ModuleType.FACE_OF_CROWD:
                 # Remove fields from other module types
                 keys_to_keep = set(FaceOfCrowdModule.model_fields.keys())
                 filtered_data = {k: v for k, v in module_data.items() if k in keys_to_keep}
                 processed_modules.append(filtered_data)
-                
+
             elif module_type == ModuleType.COMMENT_VOTING:
                 # Remove fields from other module types
                 keys_to_keep = set(CommentVotingModule.model_fields.keys())
                 filtered_data = {k: v for k, v in module_data.items() if k in keys_to_keep}
                 processed_modules.append(filtered_data)
-                
+
             else:
                 # Unknown module type, keep as is
                 processed_modules.append(module_data)
-        
+
         self.modules = processed_modules
         return self
 
@@ -309,7 +310,7 @@ class DeliberationCreate(DeliberationBase):
                     # Log the error and continue with the next module
                     print(f"Error serializing module: {e}")
                     continue
-            
+
             # Preserve existing config data and add/update modules and totalPages
             existing_config = data.get("config", {})
             existing_config["modules"] = serialized_modules
@@ -346,15 +347,15 @@ class DeliberationInDBBase(DeliberationBase):
     def sync_access_control(self):
         # Sync access control between config.accessControl and separate columns
         # This ensures frontend compatibility while using separate columns in the database
-        
+
         # If we have separate access control columns, update the config
         if hasattr(self, 'access_type') and hasattr(self, 'access_groups'):
             if not self.config.accessControl:
                 self.config.accessControl = {}
-            
+
             self.config.accessControl['type'] = self.access_type
             self.config.accessControl['groups'] = self.access_groups
-        
+
         # If we have config.accessControl but no separate columns, sync the other way
         elif self.config.accessControl:
             access_control = self.config.accessControl
@@ -362,7 +363,7 @@ class DeliberationInDBBase(DeliberationBase):
                 self.access_type = access_control['type']
             if 'groups' in access_control:
                 self.access_groups = access_control['groups']
-        
+
         return self
 
 class Deliberation(DeliberationInDBBase):
@@ -380,4 +381,4 @@ class DeliberationPublic(BaseModel):
     status: DeliberationStatus
 
     class Config:
-        from_attributes = True 
+        from_attributes = True
